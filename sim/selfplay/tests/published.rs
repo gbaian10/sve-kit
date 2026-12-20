@@ -1088,7 +1088,7 @@ fn pooled_with_reprint(name: &str, available: &[bool]) -> Folder {
         json!({"key": key, "path": path, "purpose": key.split('/').next(), "region": "jp",
             "sha256": format!("sha256:{}", fixture::hex(text.as_bytes()))})
     };
-    let manifest = json!({"format_version": "4.2.0", "data_version": version, "files": [
+    let manifest = json!({"format_version": "4.3.0", "leader_portraits": {}, "data_version": version, "files": [
         described("card-location/jp", "blobs/locator.json", &locator),
         described("catalog", "blobs/catalog.json", &catalog)]})
     .to_string();

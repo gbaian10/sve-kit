@@ -7,9 +7,10 @@ from pathlib import Path
 from pydantic import JsonValue
 
 from sve_carddb.contracts.profiles import (
+    DEPENDENCY_PROFILES,
+    LEADER_PORTRAITS,
     MEDIA,
     PROFILES,
-    PROGRAM_DEPENDENCIES,
     PROGRAMS,
     Profile,
     profile,
@@ -142,7 +143,7 @@ def _program_dependencies(source: dict[str, JsonValue], selected: Profile) -> No
     manifest["required_capabilities"] = {
         "const": list[JsonValue](selected.capabilities)
     }
-    properties["format_version"] = version
+    properties["format_version"] = {"const": selected.payload_version("programs")}
     properties["printings"] = {
         "type": "object",
         "propertyNames": _ref("ID"),
@@ -172,6 +173,35 @@ def _program_dependencies(source: dict[str, JsonValue], selected: Profile) -> No
     programs["required"] = [*array(programs["required"]), "printings", "trigger_icons"]
 
 
+def _leader_portraits(source: dict[str, JsonValue]) -> None:
+    envelope = object_value(source["envelope"])
+    envelope["$comment"] = (
+        "4.3 leader portraits in the manifest, with unchanged 4.2 payloads."
+    )
+    manifest = object_value(object_value(source["definitions"])["Manifest"])
+    center: dict[str, JsonValue] = {"type": "integer", "minimum": 0, "maximum": 999999}
+    radius: dict[str, JsonValue] = {"type": "integer", "minimum": 1, "maximum": 1000000}
+    object_value(manifest["properties"])["leader_portraits"] = {
+        "type": "object",
+        "propertyNames": _ref("ID"),
+        "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": _ref("ID"),
+            "additionalProperties": _object(
+                {
+                    "x_ppm": center,
+                    "y_ppm": center,
+                    "radius_x_ppm": radius,
+                    "radius_y_ppm": radius,
+                    "head_percent": {"type": "integer", "minimum": 1, "maximum": 100},
+                }
+            ),
+        },
+    }
+    array(manifest["required"]).append("leader_portraits")
+
+
 def generate(format_version: str = MEDIA) -> bytes:
     """Regenerate from wire sources and the checkout's authoritative DSL schemas."""
     selected = profile(format_version)
@@ -189,8 +219,10 @@ def generate(format_version: str = MEDIA) -> bytes:
             source[section] = object_value(source[section]) | object_value(
                 overrides[section]
             )
-    if format_version == PROGRAM_DEPENDENCIES:
+    if format_version in DEPENDENCY_PROFILES:
         _program_dependencies(source, selected)
+    if format_version == LEADER_PORTRAITS:
+        _leader_portraits(source)
     _patterns(source)
     definitions = object_value(source["definitions"])
     if format_version != MEDIA:

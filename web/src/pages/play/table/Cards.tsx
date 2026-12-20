@@ -88,3 +88,38 @@ export function ArtCrop({
     </span>
   )
 }
+
+/** Use the whole card since the head may extend beyond the standard illustration crop. */
+export function LeaderAvatar({ card }: { readonly card: CardRef }) {
+  const cards = useCards()
+  const known = cards.find(card)
+  if (!known?.portrait) return <ArtCrop card={card} zoom={1.35} focus={25} />
+  const { printingId, faceId } = known.summary
+  const { left, top, width, height } = known.portrait
+  const source = cards.images?.cardImage(printingId, faceId)
+  return (
+    <span
+      className="bp-art"
+      data-hit-area=""
+      data-image-printing={printingId}
+      data-image-face={faceId}
+      aria-hidden="true"
+    >
+      {source && (
+        <img
+          className="bp-avatar-image"
+          data-hit-area=""
+          src={source.src}
+          alt=""
+          draggable={false}
+          style={{
+            left: `${String((-100 * left) / width)}%`,
+            top: `${String((-100 * top) / height)}%`,
+            width: `${String(100 / width)}%`,
+            height: `${String(100 / height)}%`,
+          }}
+        />
+      )}
+    </span>
+  )
+}

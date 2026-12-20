@@ -86,7 +86,7 @@ flowchart TD
 | 3   | 解析卡片輸入                           | 2                      | `card-data/` 新檔組與批次選取                                                                                            | `parsed-cards generate`、`validate`                                                                |
 | 4   | 詞彙採納與商品資料                     | 3                      | `authored/catalog/adoptions/vocabulary/`、`authored/products/`、卡包名稱 label                                           | 人工                                                                                               |
 | 5   | 身分登錄                               | 3、4；卡圖階段已收尾   | `authored/registry/`、`authored/ids/`、構築名稱宣告                                                                      | `python -m sve_carddb.domains.registry`                                                            |
-| 6   | 卡圖與卡面外觀                         | 5                      | 圖片索引與 WebP；主戰者卡名框、卡面標籤外觀                                                                              | `images build-index`                                                                               |
+| 6   | 卡圖與卡面外觀                         | 5                      | 圖片索引與 WebP、主戰者頭像取景、主戰者卡名框、卡面標籤外觀                                                              | `images build-index`                                                                               |
 | 7   | 第一次離線匯出                         | 5、6                   | 匯出報告與建置資料庫                                                                                                     | `snapshot export-offline`                                                                          |
 | 8   | 現行卡文與來源更正                     | 7                      | `authored/wording/`、`authored/registry/source-correction/`                                                              | 人工                                                                                               |
 | 9   | 翻譯                                   | 起草 2；寫入 5、7      | `authored/translations/` 的卡名、風味、Q&A、效果文                                                                       | 人工；`qa-translations check`                                                                      |
@@ -266,6 +266,11 @@ sve-carddb parsed-cards validate /absolute/checkout/card-data --previous /privat
 登錄測試釘了各區的下一個配號，游標前進後要跟著更新。PR 說明列出併卡、分卡與再錄的判斷。
 
 ### 步驟 6　卡圖與卡面外觀
+
+**先標主戰者頭部中心**。每個新增主戰者版次和換圖的卡面，依[主戰者頭像取景](../schema/images/leader-face-centers.md)
+逐張目視完整卡圖，在 `authored/images/leader-faces.yaml` 依來源鍵與原圖雜湊記錄整顆頭的中心、半徑及必要的占比覆寫。
+換圖保留舊列。重新產生檢查圖，並排核對整卡上的十字與頭部圓圈、放大圓形頭像及 46 px、30 px 預覽。
+歪頭時順著頭部方向比較四周留白。漏標會擋住建置，依錯誤列出的卡號及來源鍵補標後重跑，並核對報告的 `leader_faces`。
 
 用匯出配方（欄位見步驟 7）指定新的卡圖批次，只轉本輪的卡包：
 
@@ -580,7 +585,7 @@ PR 卡和卡包的流程幾乎相同，照 [§4](#4-逐步) 做，差別如下�
 - 解析輸入的家族是 `PR`，依卡號百位區段歸檔。
 - 身分登錄：PR 大多是既有卡的另一種印刷。同名、同數值、同效果就歸到既有卡；差集應恰好等於新 PR 的張數。
 - 不用做：商品資料、卡包名稱、再錄清單。
-- 多出來的事：卡面標籤外觀與主戰者卡名框（步驟 6）、標誌卡與編號卡（步驟 11）、舊卡的現行卡文重判（步驟 8）。
+- 多出來的事：主戰者頭像取景、卡面標籤外觀與主戰者卡名框（步驟 6）、標誌卡與編號卡（步驟 11）、舊卡的現行卡文重判（步驟 8）。
 - 稀有度只看卡面右下的標籤，不看官網稀有度欄；沒有標籤就是「PR（無標籤）」、卡片不顯示稀有度。照步驟 6 逐張辨識，含主戰者、EP、SEP 與 token。
 - 新版次常是異畫，開新的同圖組；與舊版次同圖的用 `extend-art` 加入舊組。
 - 卡文與卡圖都和勘誤後版本相同的新版次，照常處理並告知維護者。勘誤面板只對公告列出的版次顯示。

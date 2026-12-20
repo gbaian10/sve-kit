@@ -22,6 +22,7 @@ from sve_carddb.domains.translations.flavor import Shard as FlavorShard
 from sve_carddb.domains.translations.four_layer_authored import Shard
 from sve_carddb.domains.translations.recognition.rules import Rules
 from sve_carddb.images.crops import CropOverrides
+from sve_carddb.images.leader_faces import LeaderFaces
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -46,6 +47,7 @@ CASES = (
     ),
     (Rules, "translations/parameter-rules/current.yaml", "parameter_rule_format"),
     (CropOverrides, "images/crops.yaml", None),
+    (LeaderFaces, "images/leader-faces.yaml", None),
     (BadgeOverrides, "catalog/rarity-badges.yaml", None),
     (LeaderFrames, "catalog/leader-name-frames.yaml", None),
     (Reprints, "catalog/reprints.yaml", None),

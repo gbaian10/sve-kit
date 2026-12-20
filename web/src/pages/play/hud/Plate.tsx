@@ -9,7 +9,7 @@ import { CLASS_ICON } from "../../../components/card/classIcons"
 import { cn } from "../../../components/ui/cn"
 import { classStyle } from "../../../domain/classes"
 import { useCards } from "../battle-cards"
-import { ArtCrop } from "../table/Cards"
+import { LeaderAvatar } from "../table/Cards"
 
 /** One player's numbers beside the table; nothing here is hidden information. */
 export function Plate({
@@ -39,7 +39,7 @@ export function Plate({
     >
       {/* The art is cut to a circle; the overflow audit skips boxes marked `data-hit-area`. */}
       <div className="bp-avatar" data-hit-area="">
-        <ArtCrop card={leader} zoom={1.35} focus={25} />
+        <LeaderAvatar card={leader} />
       </div>
       <div className="bp-plate-body">
         <div className="bp-plate-name">

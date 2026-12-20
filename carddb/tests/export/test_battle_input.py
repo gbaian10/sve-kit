@@ -113,11 +113,14 @@ def source() -> Snapshot:
     return Snapshot({"regions": ["jp"]}, "sha256:" + "a" * 64, tables)
 
 
-def test_published_input_uses_an_adopted_face_for_missing_printed_wording() -> None:
+@pytest.mark.parametrize("version", ["4.2.0", "4.3.0"])
+def test_published_input_uses_an_adopted_face_for_missing_printed_wording(
+    version: str,
+) -> None:
     snapshot = source()
     snapshot.manifest.update(
         {
-            "format_version": "4.2.0",
+            "format_version": version,
             "files": [{"role": "programs"}],
         }
     )

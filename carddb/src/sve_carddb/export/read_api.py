@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 from jsonschema import ValidationError as SchemaError
 
-from sve_carddb.contracts.profiles import MEDIA, PROGRAM_DEPENDENCIES, profile
+from sve_carddb.contracts.profiles import DEPENDENCY_PROFILES, MEDIA, profile
 from sve_carddb.contracts.snapshot import definition, validate
 from sve_carddb.core.compression import verify_brotli
 from sve_carddb.core.json import (
@@ -359,7 +359,7 @@ def _snapshot(
     raw: bytes, manifest: Row, members: tuple[Member, ...], tables: dict[str, list[Row]]
 ) -> Snapshot:
     icons: Row = {}
-    if manifest["format_version"] == PROGRAM_DEPENDENCIES:
+    if manifest["format_version"] in DEPENDENCY_PROFILES:
         programs = next(
             row
             for row in map(object_value, array(manifest["files"]))
@@ -471,7 +471,7 @@ def _load(
             _check_content(
                 "Invalid snapshot changes file", verify_payload_bytes, row, raw
             )
-            if manifest["format_version"] == PROGRAM_DEPENDENCIES:
+            if manifest["format_version"] in DEPENDENCY_PROFILES:
                 value = _check_content(
                     "Invalid snapshot changes JSON: " + path, parse, raw
                 )
@@ -480,7 +480,7 @@ def _load(
                     validate,
                     "Changes",
                     value,
-                    PROGRAM_DEPENDENCIES,
+                    string(manifest["format_version"]),
                 )
         if include_brotli:
             encoded = _blob_representations(read, row, raw)

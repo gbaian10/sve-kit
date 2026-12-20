@@ -1,6 +1,6 @@
 # 快照機器契約與共用樣本
 
-套件 Schema、Python reader 與 TS 解碼器使用 `4.0.0`（空程式包）、`4.1.0`（DSL 1.0）與 `4.2.0`（DSL 1.0 及對戰版次關聯）profile，整合
+套件 Schema、Python reader 與 TS 解碼器使用 `4.0.0`（空程式包）、`4.1.0`（DSL 1.0）、`4.2.0`（DSL 1.0 及對戰版次關聯）與 `4.3.0`（主戰者頭像取景）profile，整合
 [公開 annotation 契約](public-annotation.md)的欄序、形狀、來源指標；格式與語義檢查在匯出及上傳前離線執行。
 [public-annotation.schema.json](public-annotation.schema.json)及
 [固定案例](public-annotation-cases.json)仍供指定邊界的元件驗證，完整快照以套件 Schema 與共用 golden 驗收。
@@ -28,17 +28,17 @@ bootstrap／detail descriptor 與完整 tuple 一致，不輸出 translation.sta
 
 ## 資源入口
 
-| `$defs` 名稱 | 用途 |
-| --- | --- |
-| Manifest、File、Blob、FileRef | 清單、精確檔案依賴與內容定址描述 |
-| Config、Types | 設定與固定巢狀 descriptor |
-| Container | 43 文字及 3 影像集合的 fragment 容器 |
-| CardLocations | 依區域及永久 card ID 查卡片與版次基本列檔的卡號索引投影 |
-| 集合名、`集合名_partition` | 完整邏輯 row tuple、各欄位分割 row tuple |
-| RegionView、PrintingFace、Section 等 | 固定巢狀 tuple，含 PrintingFaceBootstrap／Detail |
-| ParameterSchema、CorrectionValue | 保留為 JSON 的有限值域；field 與更正值另於所屬 tuple 綁定 |
-| Programs、DSLProgram（4.1／4.2） | 4.0 空程式包。4.1 承載展開後的 DSL 1.0。4.2 加上對戰版次關聯 |
-| Changes、Index、IndexEntry | 變動摘要與 index_format=2 的 current／previous 入口 |
+| `$defs` 名稱                          | 用途                                                         |
+| ------------------------------------- | ------------------------------------------------------------ |
+| Manifest、File、Blob、FileRef         | 清單、精確檔案依賴與內容定址描述                             |
+| Config、Types                         | 設定與固定巢狀 descriptor                                    |
+| Container                             | 43 文字及 3 影像集合的 fragment 容器                         |
+| CardLocations                         | 依區域及永久 card ID 查卡片與版次基本列檔的卡號索引投影      |
+| 集合名、`集合名_partition`            | 完整邏輯 row tuple、各欄位分割 row tuple                     |
+| RegionView、PrintingFace、Section 等  | 固定巢狀 tuple，含 PrintingFaceBootstrap／Detail             |
+| ParameterSchema、CorrectionValue      | 保留為 JSON 的有限值域；field 與更正值另於所屬 tuple 綁定    |
+| Programs、DSLProgram（4.1／4.2／4.3） | 4.0 空程式包。4.1 承載展開後的 DSL 1.0。4.2 加上對戰版次關聯 |
+| Changes、Index、IndexEntry            | 變動摘要與 index_format=2 的 current／previous 入口          |
 
 可直接以 `#/$defs/Manifest` 等片段作驗證入口。`x-columns`、`x-types`、`x-primary-key`、`x-fragments`、`x-tables` 是供固定 accessor 使用的註記；接受／拒絕 JSON 形狀使用標準 keywords。資料內 types 另以 const 驗完整 descriptor，不能讓 payload 的註記改變解碼方式。
 
@@ -67,10 +67,14 @@ uv --directory carddb run pytest tests/contracts/test_snapshot_contract.py
 
 4.2 資源產生到 `schema/v5/`。沿用 4.1 的 tuple、分片、config、changes 與 DSL AST Schema，另定義擴充的 manifest／Programs 封套與永久版次關聯。必要能力包含 `dsl-program-dependencies-v1`。非程式附件固定用 4.1 wire，程式包用 4.2。
 
+4.3 資源產生到 `schema/v6/`。manifest 增加必填的 `leader_portraits` 與能力 `leader-portraits-v1`，
+程式包及其餘資料沿用 4.2 profile 的原有封套。共用樣本 `leader-portraits-4.3.json` 覆蓋版號、能力和取景物件，
+完整 reader 依[傳輸契約 §2.2](snapshot-transport.md#22-主戰者頭像取景)檢查版次、卡面及圖片閉包。
+
 ## 格式指紋鎖定
 
 `.github/ci/snapshot-format.lock` 記錄
-`format_version → {fingerprint, frozen}`，保留歷史凍結紀錄。目前 4.0.0、4.1.0、4.2.0 均未凍結。
+`format_version → {fingerprint, frozen}`，保留歷史凍結紀錄。目前 4.0.0、4.1.0、4.2.0、4.3.0 均未凍結。
 `.github/ci/snapshot_format.py` 是正式的本機 hook／CI 檢查，不需私有資料或匯出根。
 
 指紋的來源只有正式定義：

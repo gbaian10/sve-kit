@@ -1,10 +1,10 @@
 # 公開快照候選匯出器
 
-匯出器產出 4.0.0；圖片 URL、版本與新鮮度依 [圖片發布契約](../images/image-variants.md#20-圖片-url版本與新鮮度)
+匯出器依內容選擇 4.0.0 至 4.3.0，含主戰者頭像取景時須使用 4.3.0。圖片 URL、版本與新鮮度依 [圖片發布契約](../images/image-variants.md#20-圖片-url版本與新鮮度)
 與 [傳輸 §5.4](snapshot-transport.md#54-卡包-media-與-id-圖片)。獨立圖片 producer 的配號狀態與快取放在公開根之外，文字匯出只讀[圖片索引](../images/image-index.md)，
 匯出不寫 current／previous 索引；開發桶的索引由上傳寫入，正式發布仍須另行建置並通過發布閘門。
 
-本文件說明目前 4.0.0 的 Python producer 邊界。基本目錄按每包每區裝檔，容量依
+本文件說明各版本共用的 Python producer 邊界。基本目錄按每包每區裝檔，容量依
 [size-budget](size-budget.md) 的單區冷載與一跳完整文字閉包計算；公開欄位與分片語意以
 [snapshot-format.md](snapshot-format.md)、[snapshot-transport.md](snapshot-transport.md)
 為準，機器契約以套件內 Schema 為準。

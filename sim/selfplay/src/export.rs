@@ -304,9 +304,10 @@ struct Index {
     formats: BTreeMap<String, FormatRules>,
 }
 
-/// The snapshot format read, registered exactly as the transport contract requires: the
-/// version of the manifest and the version its card-number locator and text containers carry.
-const FORMAT: (&str, &str) = ("4.2.0", "4.1.0");
+/// The manifest versions read, registered exactly as the transport contract requires.
+const MANIFEST_FORMATS: [&str; 2] = ["4.2.0", "4.3.0"];
+/// The version the card-number locator and text containers of those manifests carry.
+const TEXT_FORMAT: &str = "4.1.0";
 
 /// A region as the export's paths and files spell it.
 pub(crate) const fn spelled(region: Region) -> &'static str {
@@ -341,7 +342,7 @@ fn printing_rows(
     file: &Descriptor,
 ) -> Result<impl Iterator<Item = Vec<Value>>, String> {
     let container: Container = parse(&named(root, file)?, &file.key)?;
-    if container.format_version != FORMAT.1 {
+    if container.format_version != TEXT_FORMAT {
         return Err(format!("{}: unknown snapshot format", file.key));
     }
     Ok(container
@@ -425,7 +426,7 @@ impl Export {
             return Err(format!("{manifest_path}: not the snapshot of the inputs"));
         }
         let manifest: Manifest = parse(&manifest_text, &manifest_path)?;
-        if manifest.format_version != FORMAT.0 {
+        if !MANIFEST_FORMATS.contains(&manifest.format_version.as_str()) {
             return Err(format!("{manifest_path}: unknown snapshot format"));
         }
         let key = format!("card-location/{region}");
@@ -440,7 +441,7 @@ impl Export {
             ));
         }
         let locator: Locator = parse(&named(root, located)?, &key)?;
-        if locator.format_version != FORMAT.1 {
+        if locator.format_version != TEXT_FORMAT {
             return Err(format!("{key}: unknown snapshot format"));
         }
         let index_path = format!("construction/{snapshot}/{region}.json");

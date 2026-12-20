@@ -154,7 +154,7 @@ class RefreshWriter(Writer):
     def _existing(
         self, resource: Resource
     ) -> dict[str, tuple[archive.Descriptor, str]]:
-        source_id = archive._version_id(
+        source_id = archive.source_version_id(
             archive._source_key(resource), archive._raw_hash(resource)
         )
         path = (
@@ -495,7 +495,7 @@ class RefreshWriter(Writer):
             )
             if same_version and old != previous:
                 assert previous is not None
-                source_id = archive._version_id(
+                source_id = archive.source_version_id(
                     archive._source_key(previous), archive._raw_hash(previous)
                 )
                 same_version = (
@@ -597,7 +597,7 @@ class RefreshWriter(Writer):
                     )
                 )
                 if (
-                    archive._version_id(source_key, "sha256:" + evidence.sha256)
+                    archive.source_version_id(source_key, "sha256:" + evidence.sha256)
                     in versions
                 ):
                     marker = self.store.root / "observation-seals" / path.name
@@ -706,7 +706,7 @@ class RefreshWriter(Writer):
                 )
 
     def _gap_path(self, resource: Resource) -> Path:
-        source_id = archive._version_id(
+        source_id = archive.source_version_id(
             archive._source_key(resource), archive._raw_hash(resource)
         )
         return (
@@ -954,7 +954,7 @@ class RefreshWriter(Writer):
                 self.touched.add((updated.region.value, updated.kind.value))
                 with self._lock.suspended():
                     assert previous is not None
-                    source_id = archive._version_id(
+                    source_id = archive.source_version_id(
                         archive._source_key(previous), archive._raw_hash(previous)
                     )
                     version = (
@@ -976,7 +976,7 @@ class RefreshWriter(Writer):
     def _available_old(self, resource: Resource) -> bool:
         if self.local_state(resource.url) is LocalState.TRUSTED:
             return True
-        source_id = archive._version_id(
+        source_id = archive.source_version_id(
             archive._source_key(resource), archive._raw_hash(resource)
         )
         version = (

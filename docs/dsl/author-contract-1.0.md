@@ -10,7 +10,7 @@
 | `2 / effect_body_shard` | `dsl/effect-body-storage.schema.json` |
 | `1 / effects_index` | `dsl/effects-index.schema.json` |
 
-主檔與本體格式為 2；記憶體內材料化的完整能力樹仍用 format 1 author／expanded 資源。公開格式 4.1.0 與 4.2.0 可打包已准入且展開的 DSL 1.0 AST（含 light），其語法由 `dsl/program.schema.json` 定義；內部作者資料可同步修訂。
+主檔與本體格式為 2；記憶體內材料化的完整能力樹仍用 format 1 author／expanded 資源。公開格式 4.1.0、4.2.0 與 4.3.0 可打包已准入且展開的 DSL 1.0 AST（含 light），其語法由 `dsl/program.schema.json` 定義；內部作者資料可同步修訂。
 
 ## 2. 卡片、本體與用途
 

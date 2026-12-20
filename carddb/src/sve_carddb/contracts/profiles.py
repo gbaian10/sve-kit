@@ -1,10 +1,12 @@
 """Explicit wire profiles; callers cannot tune bucket counts or band widths."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 MEDIA = "4.0.0"
 PROGRAMS = "4.1.0"
 PROGRAM_DEPENDENCIES = "4.2.0"
+LEADER_PORTRAITS = "4.3.0"
+DEPENDENCY_PROFILES = (PROGRAM_DEPENDENCIES, LEADER_PORTRAITS)
 
 
 @dataclass(frozen=True)
@@ -38,9 +40,9 @@ class Profile:
         return f"{self.card_location_purpose}/{region}"
 
     def payload_version(self, role: str) -> str:
-        """Keep existing non-program blobs in the program-dependency profile."""
-        if self.version == PROGRAM_DEPENDENCIES and role != "programs":
-            return PROGRAMS
+        """4.3 only extends the manifest. Its blobs are identical to 4.2."""
+        if self.version in DEPENDENCY_PROFILES:
+            return PROGRAM_DEPENDENCIES if role == "programs" else PROGRAMS
         return self.version
 
     def width(self, purpose: str, family: str, region: str | None = None) -> int:
@@ -94,6 +96,16 @@ PROFILES += (
         text_bands=PROFILES[1].text_bands,
         image_bands=PROFILES[1].image_bands,
         global_detail_width=PROFILES[1].global_detail_width,
+    ),
+)
+
+
+PROFILES += (
+    replace(
+        PROFILES[2],
+        version=LEADER_PORTRAITS,
+        resource="v6",
+        capabilities=tuple(sorted((*PROFILES[2].capabilities, "leader-portraits-v1"))),
     ),
 )
 

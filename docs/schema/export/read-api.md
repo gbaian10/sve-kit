@@ -24,6 +24,9 @@ snapshot = load_published_snapshot(Path("/data/sve-snapshot"))
 print(snapshot.manifest["data_version"], len(snapshot.tables["printing"]))
 ```
 
+4.3.0 的 `snapshot.manifest["leader_portraits"][printing_id][face_id]` 提供[主戰者頭像取景](snapshot-transport.md#22-主戰者頭像取景)。
+舊快照沒有這個清單欄位。讀取 4.3.0 前須將套件升級到支援 `leader-portraits-v1` 的版本，既有資料表欄序不變。
+
 根目錄使用絕對路徑，並保留 CDN 的目錄結構。讀取器從
 `snapshots/versions/index.json` 選定 `current`，查驗它指向的快照清單，再按清單讀取
 原始 JSON blobs，包含有宣告時的變更摘要。傳入 `version="previous"` 可明確選擇上一版。

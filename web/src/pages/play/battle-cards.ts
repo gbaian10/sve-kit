@@ -7,6 +7,8 @@ import {
   type CardSummary,
   catalogOf,
   type ImageIndex,
+  type LeaderPortraitFrame,
+  leaderPortraitFrame,
   type SnapshotClient,
   snapshotClient,
   useSnapshotRoot,
@@ -19,6 +21,7 @@ import { usePrefs } from "../../settings"
 /** What the snapshot says about one card face a contract message refers to. */
 export interface KnownCard {
   readonly summary: CardSummary
+  readonly portrait?: LeaderPortraitFrame | undefined
   readonly name: DisplayedText
   /** The printed name, when `name` is a translation of it. */
   readonly original: DisplayedText | undefined
@@ -84,6 +87,7 @@ export function useBattleCards(
       const shown = displayName(summary.name, uiLanguage, nameDisplay)
       return {
         summary,
+        portrait: leaderPortraitFrame(snapshot.manifest, summary.printingId, summary.faceId),
         name: shown.primary,
         original:
           shown.primary.lang === summary.name.original.lang ? undefined : summary.name.original,

@@ -1,6 +1,6 @@
 # preview 建置與前端接線
 
-preview 供隔離開發使用，匯出器產出 4.0.0。圖片投影依 [圖片發布契約](../images/image-variants.md#20-圖片-url版本與新鮮度)
+preview 供隔離開發使用，匯出器依內容選用 4.0.0 至 4.3.0。圖片投影依 [圖片發布契約](../images/image-variants.md#20-圖片-url版本與新鮮度)
 與 [傳輸 §5.4](snapshot-transport.md#54-卡包-media-與-id-圖片)：從建置 hash path
 產生固定 ID key，卡包 media 提供版本／尺寸；圖片可受控覆寫，JSON 不可變。
 圖片流程獨立維護私有圖片索引、版本狀態與快取；文字匯出只產出 JSON。`sve-publish snapshot upload` 讀公開 JSON 根與遠端卡圖上傳清單，
@@ -26,7 +26,7 @@ uv --directory carddb run sve-carddb snapshot export-offline --inputs /private/i
 
 先以 `sve-carddb images build-index` 產出圖片與私有索引，操作見[圖片索引契約](../images/image-index.md)。
 文字匯出以 `--image-index` 釘住內容定址索引，只核對 metadata，不需要掛載 PNG、WebP、轉檔快取或圖片版本狀態。
-不提供索引時只產出無圖片 metadata 的文字預覽；已採用的圖片校正仍須提供索引。
+不提供索引時只產出無圖片 metadata 的文字預覽；已採用圖片校正或含主戰者的建置須提供索引。含主戰者時驗證所有頭像標註並產出 4.3.0。
 
 也可用 `--preview-dir` 明確指定（優先於 `SVE_EXPORT_DIR`）；兩者至少提供一個，preview 沒有預設位置。
 `SVE_EXPORT_DIR` 指到含 `snapshots/` 的那一層，而非 `snapshots/` 或 `snapshots/preview/`。

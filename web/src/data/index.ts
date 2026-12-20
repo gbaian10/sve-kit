@@ -68,6 +68,7 @@ export {
   mergeImageIndexes,
   retainedImageIndex,
 } from "./images"
+export { type LeaderPortraitFrame, leaderPortraitFrame } from "./leader-portrait"
 export { createLocator, GLOBAL_OWNER } from "./locator"
 export {
   type OfficialCardLink,

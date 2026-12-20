@@ -1,6 +1,7 @@
 """Synthetic 4.0 media, revision and independent wire counterexamples."""
 
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,7 @@ from sve_carddb.export.media import prepare_media
 from sve_carddb.export.media_urls import MAX_SAFE, display_url
 from sve_carddb.export.preview import Roots, write_preview
 from sve_carddb.export.preview.media_state import STATE, commit, reserve
+from sve_carddb.export.read_api import load_snapshot
 from sve_carddb.export.reader import read_index, read_snapshot
 from sve_carddb.export.transport import export_snapshot
 from sve_carddb.export.transport.measure import update
@@ -37,6 +39,41 @@ if TYPE_CHECKING:
     from .test_snapshot_preview_images import PublicImages
 
 GOLDEN = Path(__file__).resolve().parents[3] / "tests/fixtures/snapshot-contract/v3"
+
+
+def test_leader_manifest_roundtrip_and_closure(
+    images: PublicImages, tmp_path: Path
+) -> None:
+    sample = object_value(parse((GOLDEN / "leader-portraits-4.3.json").read_bytes()))
+    base = deepcopy(images.projection)
+    base.tables["face_revision"][0]["type_code"] = "leader"
+    next(row for row in base.tables["vocabulary"] if row["kind"] == "type")["code"] = (
+        "leader"
+    )
+    plan = prepare_media(base, images.library, revision=7)
+    old = replace(plan.projection, program_printings={})
+    previous = export_snapshot(old, images.ownership, BATCH)
+    projection = replace(
+        old, metadata=old.metadata | {"leader_portraits": sample["leader_portraits"]}
+    )
+    snapshot = export_snapshot(projection, images.ownership, BATCH)
+    assert {key: snapshot.manifest[key] for key in sample} == sample
+    assert previous.payloads == snapshot.payloads
+    snapshot.verify(projection)
+    roots = Roots(tmp_path / "preview", tmp_path / "private")
+    write_preview(snapshot, roots, {})
+    assert load_snapshot(roots.preview).manifest == snapshot.manifest
+    with pytest.raises(ValueError, match=r"4\.3\.0"):
+        export_snapshot(projection, images.ownership, BATCH, format_version="4.2.0")
+    raw = {key: blob.raw for key, blob in snapshot.payloads.items()}
+    for portraits in (
+        {},
+        {"other": object_value(sample["leader_portraits"])["printing"]},
+    ):
+        with pytest.raises(ValueError, match="Leader portraits differ"):
+            read_snapshot(snapshot.manifest | {"leader_portraits": portraits}, raw)
+    with pytest.raises(ValidationError):
+        read_snapshot(snapshot.manifest | {"leader_portraits": {"printing": {}}}, raw)
 
 
 def test_project_export_and_preview(images: PublicImages, tmp_path: Path) -> None:

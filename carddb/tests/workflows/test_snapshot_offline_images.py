@@ -70,6 +70,9 @@ def regional_images(
             ),
         }
     )
+    (recipe.repo / "authored/images/leader-faces.yaml").write_text(
+        "format: 1\nkind: leader_face_centers\nrecords: []\n"
+    )
     identities = ProductIdentities(recipe.revision, (), {}, {}, (), case.catalog)
     monkeypatch.setattr(
         offline, "load_product_identities", lambda *_args, **_kwargs: identities
@@ -225,6 +228,11 @@ def assert_crop_report(private: Path, index: Path, stdout: str, root: Path) -> N
     raw = (private / "image-report.json").read_bytes()
     report = object_value(parse(raw))
     assert report["image_index"] == "image-index/" + index.name
+    assert report["leader_faces"] == {
+        "applied_source_images": 0,
+        "unused": [],
+        "annotation_mismatches": [],
+    }
     crops = object_value(report["crops"])
     assert crops["applied_source_images"] == 1
     assert len(array(crops["unused"])) == 1
@@ -280,6 +288,12 @@ def test_independent_image_cli_requires_initial_state_and_reuses_versions(
     assert "Missing media-state.json" in str(first.exception)
     assert not (private / "media-state.json").exists()
     assert not output.exists()
+    with monkeypatch.context() as patch:
+        patch.setattr(producer, "type_spelling", lambda *_: "Leader")
+        first = runner.invoke(app, [*arguments, "--initial"])
+        assert first.exit_code != 0
+        assert "BP02-070EN source_key=sha256:" in str(first.exception)
+        assert not (private / "media-state.json").exists()
     first = runner.invoke(app, [*arguments, "--initial"])
     assert first.exit_code == 0, repr(first.exception)
     index = next((private / "image-index").glob("*.json"))

@@ -1,6 +1,7 @@
 """Manifest differences over a fake SDK, including representation and recovery cases."""
 
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING, override
@@ -133,6 +134,40 @@ def test_damaged_retained_envelopes_stop_gc_before_deletion(
     with memory_store(fake) as store, pytest.raises(ExportError, match=message):
         collect(store, SNAPSHOT_PREFIXES, execute=True)
     assert all(method == "GET" for method, _key in fake.requests)
+
+
+def test_leader_portraits_survive_publication(
+    images: PublicImages, roots: Roots
+) -> None:
+    projection = deepcopy(images.projection)
+    projection.tables["face_revision"][0]["type_code"] = "leader"
+    next(row for row in projection.tables["vocabulary"] if row["kind"] == "type")[
+        "code"
+    ] = "leader"
+    projection.metadata["leader_portraits"] = {
+        "printing": {
+            "face": {
+                "x_ppm": 500000,
+                "y_ppm": 250000,
+                "radius_x_ppm": 250000,
+                "radius_y_ppm": 178571,
+                "head_percent": 76,
+            }
+        }
+    }
+    export(images, roots, step=0, projection=replace(projection, program_printings={}))
+    loaded = load_export(roots.preview)
+    assert loaded.entry["format_version"] == "4.3.0"
+    assert "leader-portraits-v1" in array(loaded.entry["required_capabilities"])
+    assert (
+        manifest(loaded)["leader_portraits"] == projection.metadata["leader_portraits"]
+    )
+    fake = DelayedS3(delay=0)
+    ready(fake, roots)
+    with memory_store(fake) as store:
+        assert upload(store, loaded)["written_files"] == len(loaded.members) + len(
+            loaded.construction
+        )
 
 
 def test_first_publish_and_current_rerun_trust_the_committed_index(

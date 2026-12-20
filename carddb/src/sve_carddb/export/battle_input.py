@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sve_carddb.contracts.profiles import PROGRAM_DEPENDENCIES
+from sve_carddb.contracts.profiles import DEPENDENCY_PROFILES
 from sve_carddb.core.json import array, canonical, digest, integer, object_value, string
 from sve_carddb.export.battle_rules import rule_identities
 from sve_carddb.export.text_owners import TextOwners
@@ -44,10 +44,10 @@ def build_battle_inputs(
     """Keep the entire region's catalogue independently of decks or selected programs."""
     if published and (
         region != "jp"
-        or snapshot.manifest.get("format_version") != PROGRAM_DEPENDENCIES
+        or snapshot.manifest.get("format_version") not in DEPENDENCY_PROFILES
     ):
         raise ValueError(
-            f"Published battle inputs require format_version={PROGRAM_DEPENDENCIES} and region=jp"
+            f"Published battle inputs require format_version={' or '.join(DEPENDENCY_PROFILES)} and region=jp"
         )
     try:
         return _build(snapshot, region, published=published)
