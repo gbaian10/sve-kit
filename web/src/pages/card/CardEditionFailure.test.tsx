@@ -37,6 +37,8 @@ it("drops the previous card when the destination edition cannot load", async () 
   await within(card).findByRole("heading", { name: "BP01-002" })
   await waitFor(() => {
     expect(card).toHaveAttribute("aria-busy", "false")
+    // The first card's slug replacement can otherwise overwrite the next navigation.
+    expect(router.state.location.pathname).toContain("/cards/BP01-002/")
   })
 
   online = false
