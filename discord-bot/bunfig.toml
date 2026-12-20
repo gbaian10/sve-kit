@@ -10,6 +10,29 @@ maxWarnings = 0
 "bun:test/*" = "off"
 
 [[lint.overrides]]
+files = ["src/**"]
+excludeFiles = ["src/**/*.test.ts", "src/test-utils/**"]
+[lint.overrides.rules]
+no-restricted-globals = [
+    "error",
+    { globals = [
+        { name = "Bun", message = "The bot runs on Node.js. Use a Node.js API." },
+    ], checkGlobalObject = true, globalObjects = [
+        "global",
+    ] },
+]
+no-restricted-imports = [
+    "error",
+    { patterns = [
+        { regex = "^bun(?::|$)", message = "The bot runs on Node.js. Use a Node.js module." },
+    ] },
+]
+no-restricted-syntax = [
+    "error",
+    { selector = 'ImportExpression[source.value=/^bun(?::|$)/], CallExpression[callee.name="require"] > Literal.arguments[value=/^bun(?::|$)/]', message = "The bot runs on Node.js. Use a Node.js module." },
+]
+
+[[lint.overrides]]
 files = ["src/**/*.test.ts"]
 [lint.overrides.rules]
 "bun:test/consistent-test-filename" = "error"

@@ -16,7 +16,7 @@ export function escapeMarkdown(text: string): string {
 
 // Brackets start a link, a mention or an emoji. One pass with the backslash, so that nothing
 // escaped here is escaped a second time.
-const INLINE_AND_LINKS = /[\\*_~`|\[\]<>]/gu
+const INLINE_AND_LINKS = /[\\*_~`|[\]<>]/gu
 
 /** Like `escapeMarkdown`, for text from outside the card data, where a link must not start. */
 export function escapeLabel(text: string): string {
