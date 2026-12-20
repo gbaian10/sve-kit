@@ -588,7 +588,7 @@ describe("scriptedTable", () => {
 
     const redrawn = asking("mulligan")
     const order = need(mulligan(redrawn.own.question(), "p1")).hand.map((card) => card.id)
-    expect(await send(redrawn.seats.p1, mulliganAnswer(hand, [...order].reverse()))).toMatchObject(
+    expect(await send(redrawn.seats.p1, mulliganAnswer(hand, order.toReversed()))).toMatchObject(
       applied,
     )
     const after = boardOf(redrawn.own.last()).players[0].zones.hand

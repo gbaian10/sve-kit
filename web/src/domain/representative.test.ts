@@ -39,13 +39,13 @@ describe("rarity ladder", () => {
       const pair = printings.filter((candidate) => [lower, higher].includes(candidate.id.slice(5)))
       expect(pick(pair, "low")).toBe(`BP01-${lower}`)
       expect(pick(pair, "high")).toBe(`BP01-${higher}`)
-      expect(pick([...pair].reverse(), "low")).toBe(`BP01-${lower}`)
-      expect(pick([...pair].reverse(), "high")).toBe(`BP01-${higher}`)
+      expect(pick(pair.toReversed(), "low")).toBe(`BP01-${lower}`)
+      expect(pick(pair.toReversed(), "high")).toBe(`BP01-${higher}`)
     },
   )
 
   it("spans BR to SSP as a whole", () => {
-    expect(pick([...printings].reverse(), "low")).toBe("BP01-BR")
+    expect(pick(printings.toReversed(), "low")).toBe("BP01-BR")
     expect(pick(printings, "high")).toBe("BP01-SSP")
   })
 

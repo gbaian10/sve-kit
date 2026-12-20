@@ -227,7 +227,7 @@ export function PriceChart({
               <div className="mb-1 text-text-3">
                 {days[focus]} · {t.timezone}
               </div>
-              {[...lines].reverse().map(({ id, label, values, color, dash }) => (
+              {lines.toReversed().map(({ id, label, values, color, dash }) => (
                 <div key={id} className="flex justify-between gap-3">
                   <span className="inline-flex min-w-0 items-center gap-1.5">
                     <svg aria-hidden="true" className="h-2 w-4 shrink-0" viewBox="0 0 16 8">
