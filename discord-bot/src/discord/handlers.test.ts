@@ -1,5 +1,5 @@
 import { statSync } from "node:fs"
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, mock, spyOn } from "bun:test"
 
 import type { CardData } from "../data/load"
 import { samplePrices } from "../price/sample"
@@ -35,7 +35,7 @@ import { createHandlers, type Handlers, localeLang } from "./handlers"
 let handlers: Handlers
 let limited: Handlers
 let data: CardData
-const quiet = vi.spyOn(console, "log").mockImplementation(() => undefined)
+const quiet = spyOn(console, "log").mockReturnValue(undefined)
 const logged = (event: string) => loggedBy(quiet, event)
 
 beforeAll(async () => {
@@ -108,7 +108,7 @@ describe("messages", () => {
 
 describe("guilds", () => {
   it("leaves a guild that is not listed and stays in one that is", () => {
-    const leave = vi.fn(() => Promise.resolve())
+    const leave = mock(() => Promise.resolve())
     handlers.leaveIfUnlisted({ id: GUILD, leave })
     expect(leave).not.toHaveBeenCalled()
     handlers.leaveIfUnlisted({ id: STRANGER, leave })
@@ -310,14 +310,17 @@ describe("the button that takes the controls off a reply", () => {
     })
     await handlers.onInteraction(press.fake)
     expect(press.update).not.toHaveBeenCalled()
-    expect(sent(press.reply)).toEqual({ content: "卡片資料已更新，請重新查詢", flags: 64 })
+    expect<Partial<Sent>>(sent(press.reply)).toEqual({
+      content: "卡片資料已更新，請重新查詢",
+      flags: 64,
+    })
   })
 
   it("tells anyone else privately that only the asker can, and changes nothing", async () => {
     const press = interaction("button", { customId: closeId, user: { id: OTHER }, locale: "ja" })
     await handlers.onInteraction(press.fake)
     expect(press.update).not.toHaveBeenCalled()
-    expect(sent(press.reply)).toEqual({
+    expect<Partial<Sent>>(sent(press.reply)).toEqual({
       content: "操作バーを隠せるのは検索した人だけです",
       flags: 64,
     })
@@ -351,7 +354,10 @@ describe("a user install, outside the listed guilds", () => {
     for (const over of strangers) {
       const command = interaction("command", { ...typed, guildId: STRANGER, ...over })
       await handlers.onInteraction(command.fake)
-      expect(sent(command.reply)).toEqual({ content: "這個機器人目前不開放使用", flags: 64 })
+      expect<Partial<Sent>>(sent(command.reply)).toEqual({
+        content: "這個機器人目前不開放使用",
+        flags: 64,
+      })
       const typing = interaction("autocomplete", { ...typed, guildId: STRANGER, ...over })
       await handlers.onInteraction(typing.fake)
       expect(typing.respond.mock.calls[0]?.[0]).toEqual([])
@@ -553,9 +559,9 @@ describe("buttons and selects", () => {
 
     it("is uploaded after all when Discord does not take the kept file", async () => {
       quiet.mockClear()
-      const update = vi
-        .fn((_: Sent) => Promise.resolve())
-        .mockRejectedValueOnce(new Error("Invalid Form Body"))
+      const update = mock((_: Sent) => Promise.resolve()).mockRejectedValueOnce(
+        new Error("Invalid Form Body"),
+      )
       const press = interaction("button", {
         ...holding,
         customId: `v3:lang:l:1030:zh:0:1030:ja:0:${ASKER}`,
@@ -734,7 +740,10 @@ describe("buttons and selects", () => {
       const press = interaction("button", { customId })
       await handlers.onInteraction(press.fake)
       expect(press.update).not.toHaveBeenCalled()
-      expect(sent(press.reply)).toEqual({ content: "機器人已更新，請重新查詢", flags: 64 })
+      expect<Partial<Sent>>(sent(press.reply)).toEqual({
+        content: "機器人已更新，請重新查詢",
+        flags: 64,
+      })
     }
   })
 

@@ -1,0 +1,74 @@
+[test]
+preload = ["./bun-preload.ts"]
+clearMocks = true
+
+[lint]
+threads = 4
+maxWarnings = 0
+
+[lint.rules]
+"bun:test/*" = "off"
+
+[[lint.overrides]]
+files = ["src/**"]
+excludeFiles = ["src/**/*.test.ts", "src/test-utils/**"]
+[lint.overrides.rules]
+no-restricted-globals = [
+    "error",
+    { globals = [
+        { name = "Bun", message = "The bot runs on Node.js. Use a Node.js API." },
+    ], checkGlobalObject = true, globalObjects = [
+        "global",
+    ] },
+]
+no-restricted-imports = [
+    "error",
+    { patterns = [
+        { regex = "^bun(?::|$)", message = "The bot runs on Node.js. Use a Node.js module." },
+    ] },
+]
+no-restricted-syntax = [
+    "error",
+    { selector = 'ImportExpression[source.value=/^bun(?::|$)/], CallExpression[callee.name="require"] > Literal.arguments[value=/^bun(?::|$)/]', message = "The bot runs on Node.js. Use a Node.js module." },
+]
+
+[[lint.overrides]]
+files = ["src/**/*.test.ts"]
+[lint.overrides.rules]
+"bun:test/consistent-test-filename" = "error"
+"bun:test/expect-expect" = "error"
+"bun:test/no-alias-methods" = "error"
+"bun:test/no-commented-out-tests" = "error"
+"bun:test/no-conditional-tests" = "error"
+"bun:test/no-disabled-tests" = "error"
+"bun:test/no-done-callback" = "error"
+"bun:test/no-duplicate-hooks" = "error"
+"bun:test/no-export" = "error"
+"bun:test/no-focused-tests" = "error"
+"bun:test/no-identical-title" = "error"
+"bun:test/no-interpolation-in-snapshots" = "error"
+"bun:test/no-standalone-expect" = "error"
+"bun:test/no-test-prefixes" = "error"
+"bun:test/no-test-return-statement" = "error"
+"bun:test/no-unneeded-async-expect-function" = "error"
+"bun:test/prefer-equality-matcher" = "error"
+"bun:test/prefer-expect-type-of" = "error"
+"bun:test/prefer-mock-return-shorthand" = "error"
+"bun:test/prefer-to-be" = "error"
+"bun:test/prefer-to-have-length" = "error"
+"bun:test/valid-describe-callback" = "error"
+"bun:test/valid-expect" = "error"
+"bun:test/valid-expect-in-promise" = "error"
+"bun:test/valid-title" = "error"
+
+[[lint.overrides]]
+files = ["src/discord/price-handlers.test.ts"]
+[lint.overrides.rules]
+"bun:test/expect-expect" = [
+    "error",
+    { assertFunctionNames = [
+        "expect",
+        "expectTypeOf",
+        "expectRefused",
+    ] },
+]

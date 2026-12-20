@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 
 import type { TextLang } from "../../../web/src/domain/search"
 import { CARDS, testRecords } from "../test-utils/cards"

@@ -112,7 +112,7 @@ describe("scan model store", () => {
 
     cdn.setOffline(true)
     const models = await store.load("jp", "rec")
-    expect(models.runtime.length).toBe(RUNTIME.bytes)
+    expect(models.runtime).toHaveLength(RUNTIME.bytes)
     expect(new TextDecoder().decode(models.rec.bytes)).toBe("rec model 1")
     expect(Array.from(models.index.vectors.subarray(8, 12))).toEqual([0, 127, 0, 0])
     expect(models.index.scale[0]).toBeCloseTo(1 / 127)

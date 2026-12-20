@@ -131,8 +131,7 @@ it("exports the signed-in account, guards the last sign-in method and confirms a
   await userEvent.type(within(dialog).getByRole("textbox"), "DELETE")
   await userEvent.click(remove)
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("帳號服務暫時無法完成這次操作")
-  expect(deleteAttempts).toHaveBeenCalledOnce()
-  expect(deleteAttempts).toHaveBeenCalledWith('{"confirmation":"DELETE"}')
+  expect(deleteAttempts).toHaveBeenCalledExactlyOnceWith('{"confirmation":"DELETE"}')
 })
 
 it("shows the saved nickname and submits only a valid trimmed change", async () => {

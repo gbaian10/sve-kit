@@ -428,7 +428,7 @@ describe("Worker accounts", () => {
     expect((await call("/api/account", { method: "DELETE" }, owner)).status).toBe(400)
     expect((await removeAccount("delete")).status).toBe(400)
     expect((await removeAccount("DELETE ")).status).toBe(400)
-    expect((await list(owner)).length).toBe(2)
+    expect(await list(owner)).toHaveLength(2)
     expect((await call(`/api/deck-shares/${firstShare.code}`)).status).toBe(200)
     expect((await removeAccount("DELETE")).status).toBe(200)
     expect((await sessionRequest(otherSession)).account).toBeNull()

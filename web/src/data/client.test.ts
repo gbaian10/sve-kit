@@ -383,12 +383,12 @@ describe("createSnapshotClient", () => {
     await client.fragments(printingKey)
     const before = served.requests.length
     await client.fragments(printingKey)
-    expect(served.requests.length).toBe(before)
+    expect(served.requests).toHaveLength(before)
     await client.fragments(textKey)
     const afterText = served.requests.length
     await client.fragments(printingKey)
     expect(afterText).toBe(before)
-    expect(served.requests.length).toBe(afterText)
+    expect(served.requests).toHaveLength(afterText)
     await expect(client.fragments("programs")).rejects.toThrow("not a detail file")
     await expect(client.fragments("nope")).rejects.toThrow("unknown file")
   })
@@ -404,8 +404,8 @@ describe("createSnapshotClient: verified snapshot records", () => {
       (request) => !request.url.includes("/plans/") && !request.url.includes("/adopted-"),
     )
   // The record is written after the page had a chance to render, in short slices.
-  const persisted = (storage: CacheStorage) =>
-    expect
+  const persisted = async (storage: CacheStorage) => {
+    await expect
       .poll(
         async () => {
           const cache = await namespace(storage)
@@ -414,6 +414,7 @@ describe("createSnapshotClient: verified snapshot records", () => {
         { timeout: 10_000 },
       )
       .toBe(true)
+  }
   const phases = (client: ReturnType<typeof createSnapshotClient>) => {
     const seen: string[] = []
     client.subscribe(() => {

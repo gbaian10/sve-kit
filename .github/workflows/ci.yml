@@ -980,8 +980,17 @@ jobs:
           bun install --cwd discord-bot --frozen-lockfile
       - name: Discord bot types
         run: bun run --cwd discord-bot typecheck
-      - name: Vitest
-        run: bun run --cwd discord-bot test
+      - name: Discord bot test lint
+        run: bun run --cwd discord-bot lint
+      - name: Bun test (Discord bot)
+        env:
+          TEST_LOG: ${{ runner.temp }}/sve-discord-bot-test.log
+        run: |
+          umask 077
+          status=0
+          bun run --cwd discord-bot test > "$TEST_LOG" 2>&1 || status=$?
+          echo "bun test exit status: $status (raw output stays private)"
+          exit "$status"
 
   ci-ok:
     if: always()

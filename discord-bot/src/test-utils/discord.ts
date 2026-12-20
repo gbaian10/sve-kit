@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url"
+import { type Mock, mock } from "bun:test"
 import type { Interaction, Message } from "discord.js"
-import { type MockInstance, vi } from "vitest"
 
 import { directoryFetcher } from "../data/fetcher"
 import { type CardData, loadCardData } from "../data/load"
@@ -60,7 +60,7 @@ export const title = (body: Sent) => titleOf(drawn(body))
 export const controls = (body: Sent) => rowsOf(drawn(body)).flatMap((row) => row.components)
 
 export function message(content: string, over: Record<string, unknown> = {}) {
-  const reply = vi.fn((_: Sent) => Promise.resolve())
+  const reply = mock((_: Sent) => Promise.resolve())
   const fake = {
     author: { bot: false, id: ASKER },
     guildId: GUILD,
@@ -77,9 +77,9 @@ export function message(content: string, over: Record<string, unknown> = {}) {
 export type Kind = "autocomplete" | "command" | "button" | "select"
 export function interaction(kind: Kind, over: Record<string, unknown> = {}) {
   const calls = {
-    respond: vi.fn((_: { name: string; value: string }[]) => Promise.resolve()),
-    reply: vi.fn((_: Sent) => Promise.resolve()),
-    update: vi.fn((_: Sent) => Promise.resolve()),
+    respond: mock((_: { name: string; value: string }[]) => Promise.resolve()),
+    reply: mock((_: Sent) => Promise.resolve()),
+    update: mock((_: Sent) => Promise.resolve()),
   }
   const fake = {
     guildId: GUILD,
@@ -117,7 +117,7 @@ export const sent = (call: { mock: { calls: [Sent][] } }, index = 0): Sent => {
 }
 
 /** The lines logged for an event, as the objects that were written. */
-export const logged = (quiet: MockInstance<typeof console.log>, event: string) =>
+export const logged = (quiet: Mock<typeof console.log>, event: string) =>
   quiet.mock.calls
     .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
     .filter((line) => line["event"] === event)

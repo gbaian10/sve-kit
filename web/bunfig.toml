@@ -29,12 +29,13 @@ ignorePatterns = [
 # oxc/no-map-spread: measure copying costs before changing immutable updates.
 # @typescript-eslint/strict-boolean-expressions: agree on the allowed domain values first.
 # @typescript-eslint/no-unsafe-type-assertion: boundary checks and test doubles need separate review.
-# vitest/no-conditional-expect: revisit assertion paths when migrating to bun test.
-# vitest/require-mock-type-parameters: revisit mock types when migrating to bun test.
+# vitest/no-conditional-expect: audit parameterized cases and branches that can skip assertions.
+# vitest/require-mock-type-parameters: explicit types help bare mocks, but callbacks already infer them.
 # react-perf/jsx-no-new-function-as-prop: measure rendering costs before stabilizing callbacks.
 
 # React hooks apply to src only. The test suite runs on Vitest.
 "bun:test/*" = "off"
+"vitest/*" = "off"
 "react/jsx-uses-react" = "off"
 "react-hooks/rules-of-hooks" = "off"
 "react-hooks/exhaustive-deps" = "off"
@@ -815,3 +816,35 @@ excludeFiles = ["**/src/**/*.test.tsx", "src/assets/sign-in/provider-marks.tsx"]
         ], message = "Use a semantic colour token instead of a literal colour." },
     ] },
 ]
+
+[[lint.overrides]]
+files = ["**/*.test.{ts,tsx}"]
+[lint.overrides.rules]
+"vitest/consistent-test-filename" = "error"
+"vitest/consistent-vitest-vi" = "error"
+"vitest/expect-expect" = "error"
+"vitest/hoisted-apis-on-top" = "error"
+"vitest/no-alias-methods" = "error"
+"vitest/no-commented-out-tests" = "error"
+"vitest/no-conditional-tests" = "error"
+"vitest/no-disabled-tests" = "error"
+"vitest/no-duplicate-hooks" = "error"
+"vitest/no-focused-tests" = "error"
+"vitest/no-identical-title" = "error"
+"vitest/no-import-node-test" = "error"
+"vitest/no-interpolation-in-snapshots" = "error"
+"vitest/no-mocks-import" = "error"
+"vitest/no-test-prefixes" = "error"
+"vitest/no-test-return-statement" = "error"
+"vitest/no-unneeded-async-expect-function" = "error"
+"vitest/prefer-called-exactly-once-with" = "error"
+"vitest/prefer-equality-matcher" = "error"
+"vitest/prefer-expect-type-of" = "error"
+"vitest/prefer-importing-vitest-globals" = "error"
+"vitest/prefer-to-be" = "error"
+"vitest/prefer-to-have-length" = "error"
+"vitest/require-awaited-expect-poll" = "error"
+"vitest/require-local-test-context-for-concurrent-snapshots" = "error"
+"vitest/valid-describe-callback" = "error"
+"vitest/valid-expect-in-promise" = "error"
+"vitest/valid-title" = "error"

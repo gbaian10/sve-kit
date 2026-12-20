@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 
 import type { Fetcher } from "../../web/src/data/cdn"
 import { diskCachedFetcher, directoryFetcher } from "./data/fetcher"
@@ -607,7 +607,7 @@ describe("replies", () => {
       expect(button(reply, "在 svekit 看全部").url).toBe(`${SITE}/cards?q=BP01-0`)
       expect(componentsOf(reply).length).toBeLessThanOrEqual(40)
       const chinese = await read(reply, "繁中")
-      expect(textsOf(chinese)).toEqual([text])
+      expect<unknown>(textsOf(chinese)).toEqual([text])
       expect(rowsOf(chinese).map((row) => row.components.length)).toEqual([2, 1, 3])
     })
   })

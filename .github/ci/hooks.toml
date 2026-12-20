@@ -132,8 +132,11 @@ job = "web"
 [hooks.web-test]
 job = "web"
 
-# The discord-bot job runs both through the package.json scripts.
+# The discord-bot job runs these through the package.json scripts.
 [hooks.discord-bot-typecheck]
+job = "discord-bot"
+
+[hooks.discord-bot-lint]
 job = "discord-bot"
 
 [hooks.discord-bot-test]

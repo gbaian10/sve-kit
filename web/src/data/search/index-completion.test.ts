@@ -58,13 +58,14 @@ function expectExclusiveLocations(index: SearchIndex, edition: Region) {
   const total = query([]).total
   const members = new Map(PARENTS.map((parent) => [parent, query([parent]).items]))
   for (const [parent, items] of members) {
-    expect(items.length, parent).toBe(index.options.locationCounts[parent] ?? 0)
+    expect(items, parent).toHaveLength(index.options.locationCounts[parent] ?? 0)
     for (const other of PARENTS) {
       if (other === parent) continue
       const ids = new Set(members.get(other)?.map((item) => item.printingId))
-      expect(items.filter((item) => ids.has(item.printingId)).length, `${parent} ∩ ${other}`).toBe(
-        0,
-      )
+      expect(
+        items.filter((item) => ids.has(item.printingId)),
+        `${parent} ∩ ${other}`,
+      ).toHaveLength(0)
     }
   }
   expect(PARENTS.reduce((sum, parent) => sum + (members.get(parent)?.length ?? 0), 0)).toBe(total)

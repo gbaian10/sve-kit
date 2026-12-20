@@ -113,7 +113,7 @@ it("prepares route, basic wording and images without selecting another active re
         },
         "zh-Hant",
       ),
-    ).not.toBeUndefined()
+    ).toBeDefined()
   }
   expect(client.snapshot()?.region).toBe("jp")
 })

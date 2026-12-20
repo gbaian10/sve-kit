@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 
 import { EMOJI_FILES } from "./discord/emoji-sync"
 
@@ -12,14 +12,8 @@ import { EMOJI_FILES } from "./discord/emoji-sync"
 const REPO = fileURLToPath(new URL("../..", import.meta.url))
 const read = (file: string) => readFileSync(path.join(REPO, file), "utf8")
 
-// Vitest runs on Node. Use the same Bun installation that runs the bot's checks to parse YAML.
 function yaml<T>(source: string): T {
-  return JSON.parse(
-    execFileSync("bun", ["-p", "JSON.stringify(Bun.YAML.parse(await Bun.stdin.text()))"], {
-      input: source,
-      encoding: "utf8",
-    }),
-  ) as T
+  return Bun.YAML.parse(source) as T
 }
 
 interface WorkflowStep {

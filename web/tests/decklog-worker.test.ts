@@ -295,7 +295,14 @@ it("drops display text it cannot show safely", async () => {
   expect(body["className"]).toBeNull()
 })
 
+// Miniflare resets both counters at the wall-clock minute. The longer burst takes about 4 s.
+async function waitForRateLimitWindow() {
+  const remaining = 60_000 - (Date.now() % 60_000)
+  if (remaining < 6000) await new Promise((resolve) => setTimeout(resolve, remaining))
+}
+
 it("limits each address, stored decks included", async () => {
+  await waitForRateLimitWindow()
   upstream.mockResolvedValueOnce(Response.json(deckLogAnswer()))
   const get = client()
   const statuses: number[] = []
@@ -307,6 +314,7 @@ it("limits each address, stored decks included", async () => {
 })
 
 it("caps DeckLog requests per edition, from any address, but still serves stored decks", async () => {
+  await waitForRateLimitWindow()
   const env = environment({
     DECKLOG_UPSTREAM_LIMITER: proxy.env["DECKLOG_UPSTREAM_LIMITER"] as Limiter,
   })
