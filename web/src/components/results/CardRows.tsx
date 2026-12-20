@@ -818,7 +818,6 @@ export function CardList({
   )
 }
 
-/* eslint-disable jsx-a11y/no-interactive-element-to-noninteractive-role -- Focusable ARIA separators support resizing; this rule only recognizes static separators. */
 function ColumnResize({
   column,
   label,
@@ -954,4 +953,3 @@ function ColumnResize({
     />
   )
 }
-/* eslint-enable jsx-a11y/no-interactive-element-to-noninteractive-role */

@@ -2,13 +2,20 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // Stores export their factory for tests and use it in place; that alone is not a reason to split a file.
   "ignoreExportsUsedInFile": true,
+  // Knip does not read [lint]. These plugins run inside Bun's built-in lint command.
+  "ignoreDependencies": [
+    "eslint-plugin-better-tailwindcss",
+    "eslint-plugin-simple-import-sort",
+    "eslint-plugin-unused-imports",
+  ],
+  "ignoreBinaries": ["lint"],
   "ignore": [
     "tests/lint-fixtures/**",
     // wasm-bindgen output from `build:engine`; its exports are the engine's, not ours.
     "src/battle/engine/generated/**",
     // Vitest loads setup through its config in dev; it has no production entry.
     "tests/setup.ts",
-    // ESLint's Tailwind entry point for the battle screen (eslint.config.ts); nothing imports it.
+    // Bun's Tailwind entry point for the battle screen (bunfig.toml); nothing imports it.
     "src/pages/play/battle.lint.css",
     // `battle-contract` generates the contract types and validator; package scripts invoke it.
     "scripts/battle-contract/main.ts",

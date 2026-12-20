@@ -113,7 +113,11 @@ job = "repo"
 job = "repo"
 
 # The web job shares these checks through the prepared package.json scripts.
-[hooks.web-eslint]
+[hooks.web-lint-staged]
+job = "none"
+reason = "The pre-commit check reads the Git index. The web job lints the entire project."
+
+[hooks.web-lint]
 job = "web"
 
 [hooks.web-stylelint]

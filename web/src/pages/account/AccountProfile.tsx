@@ -41,6 +41,7 @@ export function AccountProfile({
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-13 text-text-2">
           {t("account.profile.nickname")}
           <input
+            // eslint-disable-next-line jsx-a11y/autocomplete-valid -- HTML allows nickname for a display name.
             autoComplete="nickname"
             aria-describedby={hintId}
             aria-invalid={value === null}

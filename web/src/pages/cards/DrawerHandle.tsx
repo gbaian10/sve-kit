@@ -8,7 +8,6 @@ import { prefsStore } from "../../settings"
 
 const KEY_STEP_PX = 40
 
-/* eslint-disable jsx-a11y/no-interactive-element-to-noninteractive-role -- a focusable separator is how a resizable edge is exposed; the rule only knows static separators. */
 /** The drawer's inner edge: drag or use the arrow keys to resize, saved as the drawer width preference. */
 export function DrawerHandle({ side }: { readonly side: DrawerSide }) {
   const { t } = useTranslation()
@@ -89,4 +88,3 @@ export function DrawerHandle({ side }: { readonly side: DrawerSide }) {
     />
   )
 }
-/* eslint-enable jsx-a11y/no-interactive-element-to-noninteractive-role */

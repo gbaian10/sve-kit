@@ -369,7 +369,6 @@ function QaGroup({
               role="tabpanel"
               id={`${idPrefix}-panel-${value}`}
               aria-labelledby={`${idPrefix}-${value}`}
-              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Static tabpanel content needs a keyboard entry point.
               tabIndex={0}
               hidden={index !== selectedIndex}
             >

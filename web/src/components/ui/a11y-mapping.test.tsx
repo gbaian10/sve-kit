@@ -5,7 +5,7 @@ import { renderInRouter } from "../../test-utils"
 import { Button } from "./Button"
 import { Link } from "./Link"
 
-// eslint.config.ts maps these components to native elements for jsx-a11y; this pins that mapping
+// bunfig.toml maps these components to native elements for jsx-a11y; this pins that mapping
 // to what actually renders, so a refactor cannot silently break the lint coverage.
 describe("jsx-a11y component mapping", () => {
   it("Button renders a real <button> with type=button by default", async () => {

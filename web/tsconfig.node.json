@@ -6,6 +6,6 @@
     "types": ["node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["*.config.ts", "tests/*.ts", "types", "scripts/**/*.ts"],
+  "include": ["*.config.ts", "tests/*.ts", "scripts/**/*.ts"],
   "exclude": ["tests/setup.ts"]
 }
