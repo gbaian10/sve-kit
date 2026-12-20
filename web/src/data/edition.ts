@@ -1,7 +1,7 @@
 import { type CardRouteInput, locateCard } from "./card-route"
 import { appendPrintings, type CardSummary, type Catalog, catalogOf, printingBase } from "./catalog"
 import type { LoadedSnapshot, SnapshotClient } from "./client"
-import { type Row } from "./format-v3/decode"
+import type { Row } from "./format-v3/decode"
 import { arrayValue, objectValue, stringValue } from "./format-v3/json"
 
 /** Complete printing locators for the requested cards without rebuilding search membership. */

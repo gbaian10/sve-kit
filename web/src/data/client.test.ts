@@ -6,7 +6,7 @@ import { CARDS } from "../../scripts/fixture/cards"
 import { memoryCache } from "../test-utils/cache"
 import { cardPrintingSnapshot } from "./card-location"
 import { catalogOf } from "./catalog"
-import { type Fetcher } from "./cdn"
+import type { Fetcher } from "./cdn"
 import { createSnapshotClient } from "./client"
 import { SNAPSHOT_DECODER_ID } from "./decoder-id"
 import {

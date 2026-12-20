@@ -1,8 +1,14 @@
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
 import type { PackCounts } from "../../domain/sets"
-import type { QueryFailure, SearchPage, SearchQuery, SetRelease } from "./index"
-import type { RecentSummary, SuggestedSummary } from "./index"
+import type {
+  QueryFailure,
+  RecentSummary,
+  SearchPage,
+  SearchQuery,
+  SetRelease,
+  SuggestedSummary,
+} from "./index"
 import type {
   AbilityPreview,
   LoadRequest,

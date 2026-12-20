@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { type Row } from "../../data"
+import type { Row } from "../../data"
 import { printingGroups } from "./printing-order"
 
 const printing = (cardNo: string, rarity: string | null, region = "jp", premium = false): Row => ({

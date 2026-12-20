@@ -1,3 +1,5 @@
+import "./results.css"
+
 import {
   type CSSProperties,
   memo,
@@ -12,7 +14,7 @@ import {
 import { useNavigate } from "react-router"
 
 import { useAbilityPreview } from "../../app/snapshot"
-import { type ImageSource } from "../../data"
+import type { ImageSource } from "../../data"
 import { classStyle } from "../../domain/classes"
 import type { QueryState } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
@@ -38,7 +40,7 @@ import { UnlistedBadge } from "../card/UnlistedBadge"
 import { Badge } from "../ui/Badge"
 import { cn } from "../ui/cn"
 import { ArtThumb } from "./ArtThumb"
-import { type CardGridProps, type GridCell } from "./CardGrid"
+import type { CardGridProps, GridCell } from "./CardGrid"
 import { sameCardImage, sameImageSource } from "./image-props"
 import { type ResultLabels, useResultLabels } from "./labels"
 import { activateCell } from "./plain-click"

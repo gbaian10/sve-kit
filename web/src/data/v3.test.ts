@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest"
 
 import { memoryCache } from "../test-utils/cache"
-import { type Fetcher } from "./cdn"
+import type { Fetcher } from "./cdn"
 import { createSnapshotClient } from "./client"
 import {
   arrayValue,

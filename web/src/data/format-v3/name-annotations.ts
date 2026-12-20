@@ -1,6 +1,6 @@
 import { canonicalText, type JsonObject, objectValue, stringValue, utf8 } from "./json"
 import { digest } from "./sha256"
-import { TextOwners } from "./text-owners"
+import type { TextOwners } from "./text-owners"
 
 export function wholeName(unit: JsonObject, concept: string): JsonObject {
   const length = Array.from(stringValue(unit["text"])).length
