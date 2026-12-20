@@ -56,3 +56,26 @@ export const Modes = () => (
     {copyIcon("text")}
   </>
 )
+
+// case: literal template in a child and in a title -> no-restricted-syntax, no-restricted-syntax
+export const Count = ({ n }: { readonly n: string }) => (
+  <span title={`Cards: ${n}`}>{`${n} 枚`}</span>
+)
+
+// case: CJK punctuation in a direct template -> no-restricted-syntax
+export const Divider = ({ n }: { readonly n: string }) => <span>{`・${n}`}</span>
+
+// case: accessible value text is copy -> no-restricted-syntax
+export const Level = () => <progress value={1} aria-valuetext="Done" />
+
+// case: role descriptions are copy -> no-restricted-syntax
+export const Region = () => <div role="group" aria-roledescription="Deck" />
+
+// case: an aria placeholder is copy -> no-restricted-syntax
+export const Hint = () => <input aria-placeholder="Enter a name" />
+
+// case: nested translation keys and ratios are not copy -> none
+export const Ratio = ({ n }: { readonly n: string }) => {
+  const { t } = useTranslation()
+  return <span title={t(`count.${n}`)}>{`${n}/10`}</span>
+}

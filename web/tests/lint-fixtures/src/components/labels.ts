@@ -19,26 +19,26 @@ export const japanese = (n: string) => ({ label: `コスト${n}` })
 // case: Chinese text with interpolation -> no-restricted-syntax
 export const chinese = (n: string) => ({ label: `費用 ${n}` })
 
-// case: text on the left of + -> no-restricted-syntax
+// case: text on the left of + -> no-restricted-syntax, prefer-template
 export const concatLeft = (n: string) => ({ label: "Cost " + n })
 
-// case: text on the right of + -> no-restricted-syntax
+// case: text on the right of + -> no-restricted-syntax, prefer-template
 export const concatRight = (n: string) => ({ label: n + " cards" })
 
-// case: text on the right end of a + chain -> no-restricted-syntax
+// case: text on the right end of a + chain -> no-restricted-syntax, prefer-template
 export const concatChainEnd = (a: string, b: string, c: string) => ({ label: a + b + c + " cards" })
 
-// case: text at the deepest covered + level -> no-restricted-syntax
+// case: text at the deepest covered + level -> no-restricted-syntax, prefer-template
 export const concatDeepest = (a: string, b: string, c: string, d: string) => ({
   label: "Cost" + a + b + c + d,
 })
 
-// bypass: text one + level deeper than covered -> none
+// bypass: text one + level deeper than covered -> prefer-template
 export const concatTooDeep = (a: string, b: string, c: string, d: string, e: string) => ({
   label: "Cost" + a + b + c + d + e,
 })
 
-// case: letter-bearing template inside + -> no-restricted-syntax
+// case: letter-bearing template inside + -> no-restricted-syntax, prefer-template
 export const concatTemplate = (a: string, b: string) => ({ label: a + `枚${b}` })
 
 // case: interpolation with a slash -> none
@@ -65,7 +65,7 @@ export const joined = (n: string, m: string) => ({ label: `${n}${m}` })
 // case: single interpolation is caught by typescript-eslint instead -> @typescript-eslint/no-unnecessary-template-expression
 export const single = (cardNo: string) => ({ label: `${cardNo}` })
 
-// case: + without letters -> none
+// case: + without letters -> prefer-template
 export const plusNoLetters = (n: string) => ({ label: n + " / " + n })
 
 // case: translated label with interpolation -> none

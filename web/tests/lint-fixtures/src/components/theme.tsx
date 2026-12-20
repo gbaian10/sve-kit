@@ -67,3 +67,17 @@ export const StyleVariable = () => <div style={raw} />
 
 // bypass: custom property inside style -> none
 export const StyleCustomProperty = () => <div style={{ "--surface": "red" } as object} />
+
+// case: literal SVG colour -> bun/no-restricted-text
+export const Swatch = () => <svg fill="#12ABEF" />
+
+// case: colour function in a custom property -> bun/no-restricted-text
+export const Tint = () => <div style={{ "--surface": "rgb(12 34 56)" } as object} />
+
+// case: colour function in a template -> bun/no-restricted-text
+export const Fade = ({ alpha }: { readonly alpha: string }) => (
+  <svg stroke={`oklch(60% 0 0 / ${alpha})`} />
+)
+
+// case: inherited fill and semantic stroke -> none
+export const Icon = () => <svg fill="currentColor" stroke="var(--text-1)" />
