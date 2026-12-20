@@ -46,6 +46,8 @@ async function loadRegion(base: string, region: Region, options: LoadOptions): P
     fetch: options.fetch,
     entry: options.entry,
     region,
+    // The gateway and CLI bundles do not ship a separate snapshot worker script.
+    useWorker: false,
     ...(options.detailCacheSize !== undefined ? { detailCacheSize: options.detailCacheSize } : {}),
   })
   await client.load()

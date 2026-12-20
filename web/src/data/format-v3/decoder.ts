@@ -6,7 +6,7 @@ interface Decoder {
   (request: DecodeRequest): Promise<DecodeResult>
   cancel: () => void
 }
-export function createDecoder(): Decoder {
+export function createDecoder(useWorker = true): Decoder {
   let worker: Worker | undefined
   let id = 0
   let idle: ReturnType<typeof setTimeout> | undefined
@@ -15,7 +15,8 @@ export function createDecoder(): Decoder {
     { resolve: (value: DecodeResult) => void; reject: (error: unknown) => void }
   >()
   const decode: Decoder = (request) => {
-    if (typeof Worker === "undefined") return Promise.resolve().then(() => decodeMessage(request))
+    if (!useWorker || typeof Worker === "undefined")
+      return Promise.resolve().then(() => decodeMessage(request))
     clearTimeout(idle)
     worker ??= new Worker(new URL("./decode-worker.ts", import.meta.url), { type: "module" })
     const current = worker

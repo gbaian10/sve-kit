@@ -92,6 +92,8 @@ export interface SnapshotClientOptions {
   readonly pinnedManifest?: string
   readonly detailCacheSize?: number
   readonly cacheStorage?: CacheStorage
+  /** Set to false for consumers that cannot load a separate decoder worker script. */
+  readonly useWorker?: boolean
 }
 
 export interface SnapshotClient {
@@ -161,7 +163,7 @@ function snapshotClient(
   const fetcher = requests.foreground
   const entry = options.entry ?? "index"
   const pinned = options.pinnedManifest
-  const decode = createDecoder()
+  const decode = createDecoder(options.useWorker)
   const raw = new RawBlobStore(
     base,
     fetcher,
