@@ -49,6 +49,7 @@ build-backend = "hatchling.build"
 packages = ["src/sve_scan"]
 
 [tool.ruff]
+extend = "../pyproject.toml"
 line-length = 120
 target-version = "py314"
 

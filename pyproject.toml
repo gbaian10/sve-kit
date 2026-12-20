@@ -27,8 +27,9 @@ extra-paths = ["tools/schema-er"]
 # PEP 723 scripts are checked in their own environments with their declared dependencies.
 script = "uv"
 
-# Use Ruff defaults outside directories with their own configuration, regardless of user settings.
+# Keep Ruff defaults for files without a closer config and share the minimum version.
 [tool.ruff]
+required-version = ">=0.17.7"
 
 # SQL style for hand-written files (D1 migrations under web/migrations). Not wired into hooks or
 # CI yet; run by hand: uvx sqlfluff lint web/migrations
