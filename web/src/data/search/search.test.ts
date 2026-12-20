@@ -2271,7 +2271,7 @@ it("sorts home sets by regional release, groups undated products and PR, and app
           ...(order === "desc" ? DEFAULT_QUERY : ascending),
           secondarySort: null,
         })
-        expect(bySet.slice(-2).sort()).toEqual([3, 4])
+        expect(bySet.slice(-2).sort((a, b) => a - b)).toEqual([3, 4])
       }
     }
   }

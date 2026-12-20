@@ -5,6 +5,7 @@ import { buildSnapshot } from "../../scripts/fixture/build"
 import { arrayValue, cardPrintings, catalogOf, locateCard, stringValue } from "../data"
 import { createSnapshotClient } from "../data/client"
 import { memoryCache } from "../test-utils/cache"
+import { compareAsStrings } from "../test-utils/compare"
 import { relatedPrintings } from "./printing-snapshot"
 
 const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
@@ -88,7 +89,7 @@ it.each([
       ["c:sd01-002", ["p:sd01-002", "p:sd01-002-bp", "p:sd01-002-en"], [related.catalog]],
     ] as const) {
       const rows = rebuilt.index.printingsOf(cardId)
-      expect(rows.map((row) => row["id"]).sort()).toEqual(expected)
+      expect(rows.map((row) => row["id"]).sort(compareAsStrings)).toEqual(expected)
       for (const actual of catalogs) {
         expect(actual.index.cards).toBe(printing.index.cards)
         if (!comparisonFirst) expect(actual.index.cards).toBe(catalogOf(comparison).index.cards)

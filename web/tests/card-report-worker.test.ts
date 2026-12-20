@@ -277,7 +277,7 @@ it("keeps the UTC daily limit after deletions and resumes with fresh IDs at midn
     .mockResolvedValueOnce(Response.json({ success: true }))
     .mockResolvedValueOnce(Response.json({ success: true }))
   const responses = await Promise.all([send(), send(report, "192.0.2.2")])
-  expect(responses.map(({ status }) => status).sort()).toEqual([201, 429])
+  expect(responses.map(({ status }) => status).sort((a, b) => a - b)).toEqual([201, 429])
   expect(await responses.find(({ status }) => status === 429)?.json()).toEqual({
     error: "daily-limit-reached",
   })

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 
 import { describe, expect, it } from "vitest"
 
+import { compareAsStrings } from "../test-utils/compare"
 import { decodeMessage } from "./format-v3/decode-message"
 import { arrayValue, canonical, objectValue, parseJson, stringValue } from "./format-v3/json"
 import { isCompatible, readContainer, readManifest } from "./format-v3/reader"
@@ -17,7 +18,7 @@ describe("DSL program snapshot profile", () => {
       required_capabilities: [
         ...arrayValue(previous["required_capabilities"] ?? null),
         "dsl-programs-v1",
-      ].sort(),
+      ].sort(compareAsStrings),
     }
     expect(isCompatible(previous)).toBe(true)
     expect(isCompatible(current)).toBe(true)

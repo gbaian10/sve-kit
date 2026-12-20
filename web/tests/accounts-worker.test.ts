@@ -232,7 +232,7 @@ describe("Worker accounts", () => {
         call(`/api/account/identities/${provider}`, { method: "DELETE" }, owner),
       ),
     )
-    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409])
+    expect(responses.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 409])
     expect((await sessionRequest(owner)).account?.identities).toHaveLength(1)
   })
 
@@ -324,7 +324,7 @@ describe("Worker accounts", () => {
       save(phone, renameDeck(original, "Phone", new Date()), version),
       save(computer, renameDeck(original, "Desktop", new Date()), version),
     ])
-    expect(edits.map((response) => response.status).sort()).toEqual([200, 409])
+    expect(edits.map((response) => response.status).sort((a, b) => a - b)).toEqual([200, 409])
     const winner = edits[0].ok ? "Phone" : "Desktop"
     const stored = (await list(computer))[0]
     expect(stored?.deck.name).toBe(winner)

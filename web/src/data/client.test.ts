@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { buildSnapshot } from "../../scripts/fixture/build"
 import { CARDS } from "../../scripts/fixture/cards"
 import { memoryCache } from "../test-utils/cache"
+import { compareAsStrings } from "../test-utils/compare"
 import { cardPrintingSnapshot } from "./card-location"
 import { catalogOf } from "./catalog"
 import type { Fetcher } from "./cdn"
@@ -116,7 +117,10 @@ describe("card locations", () => {
     gate.resolve(undefined)
     await expect(link).rejects.toMatchObject({ name: "AbortError" })
     const result = catalogOf(await comparison).index.printingsOf(cardId)
-    expect(result.map((row) => row["card_no"]).sort()).toEqual(["BP01-002", "BP01-002a"])
+    expect(result.map((row) => row["card_no"]).sort(compareAsStrings)).toEqual([
+      "BP01-002",
+      "BP01-002a",
+    ])
     for (const path of [locatorPath, catalogPath, printPath])
       expect(served.requests.filter((request) => request === path)).toHaveLength(1)
     const opposite = (built.manifest["files"] as JsonObject[]).filter(
@@ -126,7 +130,7 @@ describe("card locations", () => {
       opposite
         .filter((file) => served.requests.includes(stringValue(file["path"])))
         .map((file) => file["path"])
-        .sort(),
+        .sort(compareAsStrings),
     ).toEqual([locatorPath, catalogPath, printPath].sort())
     expect(client.snapshot()).toBe(active)
   })
@@ -186,7 +190,7 @@ describe("card locations", () => {
           catalogOf(comparison)
             .index.printingsOf(cardId)
             .map((row) => row["card_no"])
-            .sort(),
+            .sort(compareAsStrings),
         ),
         otherOfficialCardLink(client, prefetched, cardId, "en", signal),
       ])
@@ -257,7 +261,7 @@ describe("card locations", () => {
       comparison.index
         .printingsOf(cardId)
         .map((row) => row["card_no"])
-        .sort(),
+        .sort(compareAsStrings),
     ).toEqual(["BP01-002", "BP01-002b"])
     gate.resolve(undefined)
     expect(await slow).toBeInstanceOf(Error)
