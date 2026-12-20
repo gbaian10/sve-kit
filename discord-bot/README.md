@@ -335,7 +335,7 @@ A start that fails says more, since nobody has written anything to the bot yet a
 put right without the reason. `settings-failed` carries `reason`, a sentence from this
 repository that names the setting and never repeats its value (`DEFAULT_LANG must be zh-Hant, ja
 or en`, or that `EXPORT_ROOT` has no `snapshots` directory). `start-failed` carries `step`
-(`register`, `data` or `connect`) and, as `code`, Node's error code for a file or network error
+(`register`, `data` or `connect`) and, as `code`, a system error code for a file or network error
 (`ENOENT`, `ECONNREFUSED`) or discord.js's for a refused login (`TokenInvalid`); any other value
 in that place is left out.
 
@@ -371,9 +371,13 @@ its owner can read the file (`chmod 600`). The token is never logged.
 ```bash
 bun run check       # load the settings and the data, then exit (no connection)
 bun run register    # bulk overwrite the global commands, then upload icons
-bun run dev         # connect; rebuilds and restarts on source changes (node --watch)
-bun run start       # connect without watching
+bun run dev         # run the gateway source with Bun and restart on source changes
+bun run start       # build the gateway bundle and run it with Bun
 ```
+
+`dev` is an alias for `dev:watch`. `start`, `check` and `register` build
+`dist/gateway.mjs` with `build:gateway` and run it with Bun. The bot decodes snapshots on the
+main thread so its bundles can run without a separate snapshot worker script.
 
 ## Commands
 
@@ -388,8 +392,10 @@ bun run try -- --root <export root> "what does [[Goblin Princess]] do"
 bun run try -- --root <export root> --emoji --query "BP04-124"   # icons written as <:name:0>
 bun run try -- --root <export root> --control "v3:lang:l:60593:ja:0:60593:zh:0"   # what a pressed control shows
 bun run try -- --root <export root> --site https://svekit.example.invalid --price --query BP18-080   # made-up quotes
-bun run build       # single file dist/bot.mjs for Node
+bun run build       # standalone offline CLI at dist/bot.mjs
 ```
+
+The offline CLI bundle keeps its Node.js target so it can run with either Node.js or Bun.
 
 `--root` is a local export root (the directory holding `snapshots/` and `images/`); add
 `--entry index` for a release root instead of a preview root.

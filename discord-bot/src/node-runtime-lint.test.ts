@@ -23,7 +23,7 @@ function diagnostics(filename: string) {
   }
 }
 
-it("rejects Bun APIs in source that runs on Node.js", () => {
+it("rejects Bun APIs in source that must remain compatible with Node.js", () => {
   expect(diagnostics("src/node-runtime-sample.ts")).toEqual({
     status: 1,
     rules: [

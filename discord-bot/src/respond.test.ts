@@ -120,10 +120,22 @@ describe("loading a local export root", () => {
     )
   })
 
-  it("reads content-addressed files from the disk cache on the next start", async () => {
+  it("reads content-addressed files from disk on restart without a worker script", async () => {
     expect((await readdir(cache)).length).toBeGreaterThan(10)
     requests.length = 0
-    const again = await load()
+    const OriginalWorker = globalThis.Worker
+    // Bun exposes Worker even when the single-file gateway cannot load its script.
+    globalThis.Worker = new Proxy(OriginalWorker, {
+      construct() {
+        throw new Error("worker script is missing from the bundle")
+      },
+    })
+    let again: CardData
+    try {
+      again = await load()
+    } finally {
+      globalThis.Worker = OriginalWorker
+    }
     expect(again.records.list).toHaveLength(25)
     expect(requests.every((url) => url.endsWith("/snapshots/versions/index.json"))).toBe(true)
     expect(requests.length).toBeGreaterThan(0)

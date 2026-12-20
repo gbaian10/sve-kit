@@ -21,10 +21,6 @@ import { repliesToMessage, replyToListControl, replyToQuery, replyToState } from
 // --bare leaves the controls out.
 // Add --emoji to see where icons go: every emoji is written as `<:name:0>`, as if uploaded.
 
-// Bun has a global Worker, and the bundled decoder would look for a worker file that the single
-// output file does not contain; without the global it decodes on this thread, as on Node.
-if ("Bun" in globalThis) Reflect.set(globalThis, "Worker", undefined)
-
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
