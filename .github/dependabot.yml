@@ -52,10 +52,6 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
-    # The Discord bot type-checks web's sources, so its TypeScript follows web's.
-    ignore:
-      - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
     groups:
       discord-bot:
         patterns: ["*"]
