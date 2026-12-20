@@ -47,10 +47,10 @@ export class MetadataBytes {
     return !this.disposed
   }
 
-  read(key: string, priority = true, signal?: AbortSignal): Promise<Uint8Array> {
+  read(key: string, priority = true, callerSignal?: AbortSignal): Promise<Uint8Array> {
     if (this.disposed) return Promise.reject(new Error("snapshot replaced"))
-    if (signal) {
-      signal = AbortSignal.any([this.abort.signal, signal])
+    if (callerSignal) {
+      const signal = AbortSignal.any([this.abort.signal, callerSignal])
       const file = this.files.get(key)
       if (!file) return Promise.reject(new SnapshotError("payload-set", "unknown image file"))
       return this.queue.add(() => this.obtain(key, file, priority, signal), {

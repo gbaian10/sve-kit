@@ -157,13 +157,11 @@ async function clientResponse(
     await body?.cancel()
     return new Response(null, { status: 304, headers })
   }
-  if (request.method === "HEAD") {
-    await body?.cancel()
-    body = null
-  }
+  const head = request.method === "HEAD"
+  if (head) await body?.cancel()
   // R2 compressed siblings already contain wire bytes; Workers must not compress them again.
   const init: ResponseInit & { encodeBody: "manual" } = { headers, encodeBody: "manual" }
-  return new Response(body, init)
+  return new Response(head ? null : body, init)
 }
 
 async function servePrices(

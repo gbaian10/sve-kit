@@ -26,9 +26,9 @@ export function priceShardScope(key: string) {
   throw new Error("Invalid price shard key")
 }
 
-export function pricePath(pathname: string): boolean {
+export function pricePath(input: string): boolean {
   // Cloudflare may hand over an undecoded spelling; every variant must stay closed, not reach the SPA.
-  pathname = pathname
+  const pathname = input
     .replaceAll(/%([2-7][0-9a-f])/gi, (_, hex: string) =>
       String.fromCharCode(Number.parseInt(hex, 16)),
     )

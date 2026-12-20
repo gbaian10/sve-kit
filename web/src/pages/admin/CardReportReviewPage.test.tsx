@@ -33,7 +33,8 @@ const pendingReport: StoredCardReport = {
   publishing: 0,
 }
 
-function mockQueue(report: StoredCardReport = pendingReport, discardedCount?: number) {
+function mockQueue(report: StoredCardReport = pendingReport, initialDiscardedCount?: number) {
+  let discardedCount = initialDiscardedCount
   const review = vi.fn<typeof fetch>()
   let reports = [report]
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {

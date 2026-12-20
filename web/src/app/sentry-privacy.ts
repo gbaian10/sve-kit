@@ -137,7 +137,8 @@ function scrubUrl(value: string, { pathOnly = false } = {}): string | undefined 
   return scrubPersonalText(origin) + pathname.split("/").map(scrubPersonalText).join("/")
 }
 
-function scrubDiagnostic(text: string): string {
+function scrubDiagnostic(input: string): string {
+  let text = input
   if (text.length > 4096) {
     // Keep enough lookahead to redact tokens across the output boundary.
     text = text.slice(0, 4096).replace(/[\s"<>][^\s"<>]*$|^[^\s"<>]+$/, "")

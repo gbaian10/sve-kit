@@ -186,8 +186,8 @@ export function decoderIdentityPlugins(options: DecoderIdentityOptions) {
   ])
   let identities: Promise<readonly [string, string]> | undefined
   let watch: ((file: string) => void) | undefined
-  const track = (file: string) => {
-    file = normalizePath(file)
+  const track = (input: string) => {
+    const file = normalizePath(input)
     if (tracked.has(file)) return
     tracked.add(file)
     watch?.(file)
