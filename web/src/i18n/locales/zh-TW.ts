@@ -538,6 +538,7 @@ const zhTW = {
     },
     thenBy: "再依",
     noSecondary: "無",
+    sortDirection: "{{label}}：{{direction}}",
     newestFirst: "新→舊",
     oldestFirst: "舊→新",
     largestFirst: "大→小",

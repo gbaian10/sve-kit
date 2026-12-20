@@ -562,6 +562,7 @@ export default {
     },
     thenBy: "次に",
     noSecondary: "なし",
+    sortDirection: "{{label}}：{{direction}}",
     newestFirst: "新→旧",
     oldestFirst: "旧→新",
     largestFirst: "大→小",
