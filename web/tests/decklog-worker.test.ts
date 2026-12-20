@@ -300,7 +300,7 @@ it("limits each address, stored decks included", async () => {
   const get = client()
   const statuses: number[] = []
   for (let attempt = 0; attempt < 11; attempt += 1) statuses.push((await get("jp/AB12C")).status)
-  expect(statuses).toEqual([...Array<number>(10).fill(200), 429])
+  expect(statuses).toEqual([...Array.from({ length: 10 }, () => 200), 429])
   expect(upstream).toHaveBeenCalledOnce()
   // Another address is not affected.
   expect((await client()("jp/AB12C")).status).toBe(200)

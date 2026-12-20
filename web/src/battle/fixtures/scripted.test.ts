@@ -58,7 +58,7 @@ function follow(source: BattleSource) {
   const messages: HostMessage[] = []
   source.listen((message) => messages.push(message))
   const last = (): BattleUpdate => {
-    const update = messages.filter((message) => message.kind === "update").at(-1)
+    const update = messages.findLast((message) => message.kind === "update")
     if (update === undefined) throw new Error("no update yet")
     return update
   }
@@ -316,10 +316,7 @@ describe("scriptedTable", () => {
     let during: Promise<string> | undefined
     seats.p1.listen((message) => {
       if (message.kind === "update" && message.update_seq === 1)
-        during = seats.p1.submit(STEPS.end(own.acts())).then(
-          (receipt) => receipt.result,
-          (reason: unknown) => String(reason),
-        )
+        during = seats.p1.submit(STEPS.end(own.acts())).then((receipt) => receipt.result, String)
     })
     const played1 = await send(seats.p1, STEPS.play(own.acts()))
     expect(await during).toMatch("still out")

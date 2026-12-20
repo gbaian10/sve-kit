@@ -11,8 +11,8 @@
     if (raw) {
       var prefs = JSON.parse(raw)
       if (prefs && typeof prefs === "object" && prefs.v === 1) {
-        if (THEMES.indexOf(prefs.theme) !== -1) theme = prefs.theme
-        if (ACCENTS.indexOf(prefs.accent) !== -1) accent = prefs.accent
+        if (THEMES.includes(prefs.theme)) theme = prefs.theme
+        if (ACCENTS.includes(prefs.accent)) accent = prefs.accent
       }
     }
   } catch {
