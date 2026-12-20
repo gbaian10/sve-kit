@@ -324,7 +324,9 @@ describe("card prices", () => {
     expect(screen.getByRole("button", { name: "A", pressed: false })).toBeVisible()
     expect(screen.getByRole("button", { name: "Hide details" }).querySelector("time")).toBeNull()
     const chart = screen.getByRole("img", { name: /Price history/ })
-    expect(chart.querySelectorAll("g > path")).toHaveLength(3)
+    const paths = chart.querySelectorAll("g > path")
+    expect(paths).toHaveLength(3)
+    for (const path of paths) expect(path.getAttribute("d")).toMatch(/^M\d+(?:\.\d+)?,\d/)
     expect(chart.querySelector('path[stroke-dasharray="4 2"]')).not.toBeNull()
     await update(() => {
       fireEvent.click(screen.getByRole("button", { name: /^shop-a$/ }))

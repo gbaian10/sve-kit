@@ -34,7 +34,7 @@ function segments(
     }
     const px = x(index)
     const py = y(value)
-    path += `${(gap ? "M" : "L") + String(px)},${String(py)}`
+    path += `${gap ? "M" : "L"}${String(px)},${String(py)}`
     gap = false
     return values[index - 1] == null && values[index + 1] == null ? [{ index, px, py }] : []
   })
