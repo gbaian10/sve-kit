@@ -2,7 +2,7 @@
   "extends": "../web/tsconfig.base.json",
   "compilerOptions": {
     "lib": ["es2024", "dom", "dom.iterable"],
-    "types": ["node", "vite/client"]
+    "types": ["node", "bun-types", "../web/node_modules/vite/client"]
   },
-  "include": ["src", "*.config.ts", "../web/src/env.d.ts"]
+  "include": ["src", "bun-preload.ts", "../web/src/env.d.ts"]
 }

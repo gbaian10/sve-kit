@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url"
-import { beforeAll, describe, expect, it, vi } from "vitest"
+import { beforeAll, describe, expect, it, mock } from "bun:test"
 
 import { directoryFetcher } from "../data/fetcher"
 import { type CardData, loadCardData } from "../data/load"
@@ -125,7 +125,7 @@ describe("the value /sve-price is sent", () => {
   it("asks to search again without reading quotes when a suggestion's printing is missing", async () => {
     const state = { intId: 999999, lang: "ja", face: 0 } as const
     const value = encodeCustomId({ action: "show", ...state, origin: state })
-    const loadPrices = vi.fn()
+    const loadPrices = mock()
     const reply = await replyToPriceCommand(data, value, { defaultLang: "en", loadPrices })
     expect(reply.container.components).toEqual([
       { type: 10, content: "The card data has been updated. Please search again" },
@@ -249,7 +249,7 @@ describe("a price preview", () => {
       }
       return sum + 1 + count(components) + (accessory === undefined ? 0 : 1)
     }, 0)
-  const GAP = { type: 14, divider: false, spacing: 1 }
+  const GAP = { type: 14, divider: false, spacing: 1 } as const
   const GAP_LINE = `-# ${String.fromCodePoint(0x200b)}`
   const gapsOf = (reply: PriceReply) =>
     reply.container.components.filter((part) => part.type === 14 && part.divider === false)
@@ -258,7 +258,7 @@ describe("a price preview", () => {
     style: 5,
     label: "在 svekit 看走勢",
     url: `${SITE}/cards/BP01-002`,
-  }
+  } as const
   const MORE = "-# 更多報價請到 svekit 卡片頁查看。"
   // One shop with every kind of quote and another with one, the two taking turns.
   const mixed = [
@@ -633,7 +633,7 @@ describe("a price preview", () => {
       const small = await press(large, "小圖")
       const [heading, gallery, overview] = large.container.components
       expect(heading).toEqual({ type: 10, content: "## 試作隊長\n-# 試作の隊長" })
-      expect(small.container.components[0]).toEqual({
+      expect<unknown>(small.container.components[0]).toEqual({
         type: 9,
         components: [heading, overview],
         accessory: {
@@ -671,7 +671,7 @@ describe("a price preview", () => {
       const preview = await first()
       const cardId =
         under(preview).find((item) => item.type === 2 && item.label === "查看卡片")?.custom_id ?? ""
-      const loadPrices = vi.fn(shown().loadPrices)
+      const loadPrices = mock(shown().loadPrices)
       await expect(replyToPriceControl(data, cardId, undefined, { loadPrices })).resolves.toBeNull()
       expect(loadPrices).not.toHaveBeenCalled()
     })

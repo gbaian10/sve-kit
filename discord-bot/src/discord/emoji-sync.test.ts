@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
+import { describe, expect, it } from "bun:test"
 import { createCanvas, loadImage } from "@napi-rs/canvas"
-import { describe, expect, it } from "vitest"
 
 import { emojiTable } from "../reply/emoji"
 import { DRAWN_EMOJIS } from "../price/badges"

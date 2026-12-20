@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 
 import type { AnnotatedText, SelectedText } from "../../../web/src/data/annotated-text"
 import type { JsonObject } from "../../../web/src/data/format-v3/json"

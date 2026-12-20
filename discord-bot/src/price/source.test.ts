@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { createHash } from "node:crypto"
 import path from "node:path"
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, mock, vi } from "bun:test"
 
 import { type PriceCacheReport, type PriceTiming, privatePriceReader } from "./source"
 
@@ -37,7 +37,7 @@ const INDEX = {
 
 /** Answers every request with one status and body, and keeps what was asked. */
 function answering(status: number, body: unknown = {}) {
-  const fetched = vi.fn((_url: string, _init?: RequestInit) =>
+  const fetched = mock((_url: string, _init?: RequestInit) =>
     Promise.resolve(new Response(status === 304 ? null : JSON.stringify(body), { status })),
   )
   vi.stubGlobal("fetch", fetched)
@@ -110,7 +110,7 @@ function site(files: Map<string, unknown>) {
   const asked: string[] = []
   const failing = new Set<string>()
   let held: { key: string | undefined; arrived: () => void; until: Promise<void> } | undefined
-  const fetched = vi.fn(async (url: string, init?: RequestInit) => {
+  const fetched = mock(async (url: string, init?: RequestInit) => {
     const key = url.slice(`${ORIGIN}/prices-private/`.length)
     asked.push(key)
     if (held && (held.key === undefined || held.key === key)) {
@@ -272,7 +272,7 @@ describe("holding the quotes in memory", () => {
     const before = remote.asked.length
     await read("family0")
     await read("family1")
-    expect(remote.asked.slice(before)).toEqual([families["family1"]])
+    expect<unknown>(remote.asked.slice(before)).toEqual([families["family1"]])
   })
 
   it("uses a file over half the limit without holding it", async () => {
@@ -338,7 +338,7 @@ describe("holding the quotes in memory", () => {
     const first = read("bp01")
     await held.started
     const indexRead = Promise.withResolvers<void>()
-    const timing = vi.fn<PriceTiming>((stage) => {
+    const timing = mock<PriceTiming>((stage) => {
       // Let the lookup resume from its cached index before releasing the pending download.
       if (stage === "index") queueMicrotask(indexRead.resolve)
     })
@@ -481,7 +481,7 @@ describe("holding the quotes in memory", () => {
     await writeFile(rotating, credential("first"))
     const started = Promise.withResolvers<void>()
     const reject = Promise.withResolvers<Response>()
-    const fetch = vi.fn((url: string, init: RequestInit) => {
+    const fetch = mock((url: string, init: RequestInit) => {
       const headers = new Headers(init.headers)
       const secret = headers.get("CF-Access-Client-Secret")
       if (url.endsWith(SHOPS_A) || url.endsWith(BP01)) {
@@ -571,7 +571,7 @@ describe("holding the quotes in memory", () => {
     ])
     const remote = site(files)
     const read = privatePriceReader(source())
-    const timing = vi.fn<PriceTiming>()
+    const timing = mock<PriceTiming>()
     expect(await read("bp01", timing)).toEqual({ failure: "invalid" })
     expect(timing).toHaveBeenCalledWith("latest", expect.any(Number), sizeOf(badLatest), "fetched")
     files.set(BP01, latestFile("bp01"))

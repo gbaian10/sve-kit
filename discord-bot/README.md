@@ -380,7 +380,7 @@ bun run start       # connect without watching
 Run `bun install` in `web/` and in `discord-bot/` first.
 
 ```bash
-bun run test        # Vitest; the web client already uses it, and the imported web modules need Vite's transforms
+bun run test        # Run the Discord bot tests with Bun
 bun run typecheck
 bun run try -- --root <export root> --query "BP04-124"
 bun run try -- --root <export root> "what does [[Goblin Princess]] do"

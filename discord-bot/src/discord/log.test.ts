@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { parseArgs } from "node:util"
+import { afterAll, describe, expect, it, spyOn } from "bun:test"
 import { DiscordAPIError, DiscordjsError, DiscordjsErrorCodes } from "discord.js"
-import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ConfigError } from "./config"
 import { log, report, reportStart, stopwatch } from "./log"
@@ -25,9 +25,9 @@ const refused = () =>
     { files: undefined, body: { components: [{ type: 10, content: PAYLOAD }] } },
   )
 
-const quiet = vi.spyOn(console, "log").mockImplementation(() => undefined)
-afterEach(() => {
-  quiet.mockClear()
+const quiet = spyOn(console, "log").mockImplementation(() => undefined)
+afterAll(() => {
+  quiet.mockRestore()
 })
 
 function recorded(error: unknown): Record<string, unknown> {
