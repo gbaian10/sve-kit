@@ -29,6 +29,7 @@ import {
   SearchSession,
   type SearchStatus,
 } from "../index"
+import { rawBlobDescriptor, RawBlobStore } from "../raw-blobs"
 const numeric = new Intl.Collator("en", { numeric: true, sensitivity: "base" })
 function orderExpected(
   catalog: ReturnType<typeof catalogOf>,
@@ -2300,12 +2301,21 @@ it.each(["jp", "en"] as const)(
 )
 
 it("shows the same default first page before and after the printing supplement", async () => {
-  const h = harness()
-  const print = (built.manifest["files"] as JsonObject[]).find(
-    (file) => file["purpose"] === "print" && file["region"] === "jp",
-  )
+  const storage = memoryCache()
+  const h = harness(origin(), storage)
+  const files = built.manifest["files"] as JsonObject[]
+  const products = files
+    .filter(
+      (file) =>
+        file["purpose"] === "product" && (file["region"] === "jp" || file["region"] === null),
+    )
+    .map(rawBlobDescriptor)
+  const print = files.find((file) => file["purpose"] === "print" && file["region"] === "jp")
   if (!print) throw new Error("fixture has no printing supplement")
-  const release = h.served.hold(stringValue(print["path"]))
+  // This case needs the product dates before the catalog. The next case tests the reverse order.
+  const raw = new RawBlobStore(base, h.served.fetcher, storage)
+  const resumeCatalog = h.served.hold(heldPath)
+  let release: (() => void) | undefined
   const result = () => {
     const current = h.status().result
     if (current.phase !== "complete") return undefined
@@ -2319,6 +2329,14 @@ it("shows the same default first page before and after the printing supplement",
     h.session.load(base, "jp", "preview")
     h.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, true)
     custom.view({ state: { ...DEFAULT_QUERY, secondaryOrder: "desc" }, edition: "jp" }, true)
+    await expect
+      .poll(async () => {
+        if (!h.served.requests.includes(heldPath)) return false
+        return (await Promise.all(products.map((file) => raw.has(file)))).every(Boolean)
+      }, POLL)
+      .toBe(true)
+    release = h.served.hold(stringValue(print["path"]))
+    resumeCatalog()
     await expect.poll(() => result()?.ids.length, POLL).toBe(5)
     expect(custom.getStatus().result.phase).toBe("pending")
     const first = result()
@@ -2327,7 +2345,8 @@ it("shows the same default first page before and after the printing supplement",
     await expect.poll(result, POLL).toEqual(first)
     await expect.poll(() => custom.getStatus().result.phase, POLL).toBe("complete")
   } finally {
-    release()
+    resumeCatalog()
+    release?.()
     h.session.dispose()
   }
 })
