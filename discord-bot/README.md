@@ -382,6 +382,7 @@ Run `bun install` in `web/` and in `discord-bot/` first.
 ```bash
 bun run test        # Run the Discord bot tests with Bun
 bun run typecheck
+bun run lint
 bun run try -- --root <export root> --query "BP04-124"
 bun run try -- --root <export root> "what does [[Goblin Princess]] do"
 bun run try -- --root <export root> --emoji --query "BP04-124"   # icons written as <:name:0>

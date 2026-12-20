@@ -980,6 +980,8 @@ jobs:
           bun install --cwd discord-bot --frozen-lockfile
       - name: Discord bot types
         run: bun run --cwd discord-bot typecheck
+      - name: Discord bot test lint
+        run: bun run --cwd discord-bot lint
       - name: Bun test (Discord bot)
         env:
           TEST_LOG: ${{ runner.temp }}/sve-discord-bot-test.log

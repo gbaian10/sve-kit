@@ -35,7 +35,7 @@ import { createHandlers, type Handlers, localeLang } from "./handlers"
 let handlers: Handlers
 let limited: Handlers
 let data: CardData
-const quiet = spyOn(console, "log").mockImplementation(() => undefined)
+const quiet = spyOn(console, "log").mockReturnValue(undefined)
 const logged = (event: string) => loggedBy(quiet, event)
 
 beforeAll(async () => {

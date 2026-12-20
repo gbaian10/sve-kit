@@ -31,7 +31,7 @@ import { createHandlers } from "./handlers"
 // test reads them.
 
 let data: CardData
-const quiet = spyOn(console, "log").mockImplementation(() => undefined)
+const quiet = spyOn(console, "log").mockReturnValue(undefined)
 const logged = (event: string) => loggedBy(quiet, event)
 
 beforeAll(async () => {
@@ -481,7 +481,7 @@ describe("/sve-price", () => {
       await asking.onInteraction(it.fake)
       return { ...it, reads, deferReply, deferUpdate, editReply }
     }
-    const refused = (tried: Awaited<ReturnType<typeof attempt>>) => {
+    const expectRefused = (tried: Awaited<ReturnType<typeof attempt>>) => {
       expect<[Partial<Sent>][]>(tried.reply.mock.calls).toEqual([
         [{ content: "這個機器人目前不開放使用", flags: HIDDEN }],
       ])
@@ -544,8 +544,8 @@ describe("/sve-price", () => {
 
     it("refuses a user install that is not listed, without reading any quotes", async () => {
       const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
-      refused(await attempt("command", { ...theirs, guildId: STRANGER }))
-      refused(await attempt("command", { ...theirs, guildId: null }))
+      expectRefused(await attempt("command", { ...theirs, guildId: STRANGER }))
+      expectRefused(await attempt("command", { ...theirs, guildId: null }))
     })
 
     it("answers every member of a listed guild, through the guild's install", async () => {
@@ -561,22 +561,22 @@ describe("/sve-price", () => {
 
     it("asks for a listed user's own install in a listed guild the bot is not installed in", async () => {
       const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
-      refused(await attempt("command", theirs))
-      refused(await attempt("button", theirs))
+      expectRefused(await attempt("command", theirs))
+      expectRefused(await attempt("button", theirs))
       const own = await attempt("command", ownInstall)
       expect(sent(own.editReply).flags).toBe(V2)
       expect(logged("price-command")[0]).toMatchObject({ user_install: 1 })
     })
 
     it("refuses a guild that is not listed when no listed user's install is behind it", async () => {
-      refused(
+      expectRefused(
         await attempt("command", {
           guildId: STRANGER,
           authorizingIntegrationOwners: { 0: STRANGER },
         }),
       )
       // A listed user running someone else's install is not their own install either.
-      refused(
+      expectRefused(
         await attempt("command", { guildId: STRANGER, authorizingIntegrationOwners: { 1: OTHER } }),
       )
     })
@@ -584,7 +584,7 @@ describe("/sve-price", () => {
     it("requires the caller's own install outside a listed guild even if both users are listed", async () => {
       const both = settings(`ALLOWED_USER_IDS=${ASKER},${OTHER}\n`)
       for (const kind of ["command", "button", "select"] as const)
-        refused(
+        expectRefused(
           await attempt(
             kind,
             { guildId: STRANGER, authorizingIntegrationOwners: { 1: OTHER } },
@@ -626,7 +626,7 @@ describe("/sve-price", () => {
       }
       const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
       // Someone pressing it on a listed user's reply in another server or a DM.
-      refused(
+      expectRefused(
         await attempt("button", {
           ...button,
           ...ownInstall,
@@ -634,8 +634,8 @@ describe("/sve-price", () => {
           guildId: STRANGER,
         }),
       )
-      refused(await attempt("button", { ...button, ...theirs, guildId: null }))
-      refused(
+      expectRefused(await attempt("button", { ...button, ...theirs, guildId: null }))
+      expectRefused(
         await attempt("button", {
           ...button,
           guildId: STRANGER,
@@ -643,7 +643,7 @@ describe("/sve-price", () => {
         }),
       )
       // A listed guild the bot is not installed in, through someone else's install.
-      refused(await attempt("button", { ...button, ...theirs }))
+      expectRefused(await attempt("button", { ...button, ...theirs }))
     })
 
     it("asks the same of every control, whatever id it carries", async () => {
@@ -653,15 +653,15 @@ describe("/sve-price", () => {
       expect(logged("price-control")[0]).toMatchObject({ user_install: 1 })
       // Someone not listed, pressing a button whose id names them, or a listed user's.
       const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
-      refused(await attempt("button", { ...theirs, guildId: STRANGER }))
-      refused(
+      expectRefused(await attempt("button", { ...theirs, guildId: STRANGER }))
+      expectRefused(
         await attempt("button", {
           ...theirs,
           guildId: null,
           customId: priceControlId("show", state(), ASKER),
         }),
       )
-      refused(
+      expectRefused(
         await attempt("button", {
           guildId: STRANGER,
           authorizingIntegrationOwners: { 0: STRANGER },

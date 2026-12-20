@@ -247,7 +247,7 @@ describe("holding the quotes in memory", () => {
     ])
     const before = remote.asked.length
     await read("a")
-    expect(remote.asked.length).toBe(before)
+    expect(remote.asked).toHaveLength(before)
     await read("b")
     expect(remote.asked.slice(before)).toEqual([families.b])
   })

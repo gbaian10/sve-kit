@@ -25,7 +25,7 @@ const refused = () =>
     { files: undefined, body: { components: [{ type: 10, content: PAYLOAD }] } },
   )
 
-const quiet = spyOn(console, "log").mockImplementation(() => undefined)
+const quiet = spyOn(console, "log").mockReturnValue(undefined)
 afterAll(() => {
   quiet.mockRestore()
 })
