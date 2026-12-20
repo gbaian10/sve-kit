@@ -3,7 +3,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "bun run generate:contract && VITE_DEV_ONLY_PLAY=1 vite",
     "dev:lan": "bun run generate:contract && SVE_DEV_HTTPS=1 VITE_DEV_ONLY_PLAY=1 vite --host 0.0.0.0",
