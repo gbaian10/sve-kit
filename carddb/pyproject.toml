@@ -190,7 +190,7 @@ directory = "htmlcov"
 ## ruff
 # <https://docs.astral.sh/ruff/settings/>
 [tool.ruff]
-required-version = ">=0.17.7"
+extend = "../pyproject.toml"
 target-version = "py314"
 output-format = "concise"
 show-fixes = true
