@@ -796,17 +796,27 @@ jobs:
       # byte, and every fixture must survive Rust → JSON → generated validator → Rust unchanged.
       - name: Battle contract generation is reproducible and round-trips
         run: bun run check:contract
-      # Cache only the engine and glue from the build without a card export.
+      # Unrelated package changes can reuse the engine as long as Bun runs the same build scripts.
+      - name: Hash the WebAssembly build command
+        id: engine-wasm-command
+        shell: bash
+        run: |
+          command_hash=$(jq -c '.scripts | [.["prebuild:engine"], .["build:engine"], .["postbuild:engine"]]' package.json | sha256sum)
+          echo "hash=${command_hash%% *}" >> "$GITHUB_OUTPUT"
+      # Cache the build without a card export. Keep the file list in sync with the Rust libraries
+      # and their embedded schemas.
       - name: Restore the WebAssembly engine
         id: engine-wasm-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: web/src/battle/engine/generated
           key: >-
-            web-engine-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.WASM_BINDGEN_VERSION }}-${{
-            hashFiles('sim/**', 'dsl/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml',
-            '.cargo/config', '.cargo/config.toml', 'mise.toml', 'bunfig.toml', 'web/bunfig.toml',
-            'web/package.json', 'web/scripts/engine/**') }}
+            web-engine-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.WASM_BINDGEN_VERSION }}-${{
+            steps.engine-wasm-command.outputs.hash }}-${{
+            hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml',
+            'sim/*/Cargo.toml', 'sim/battle-host/src/**', 'sim/battle-contract/src/**', 'sim/engine/src/**',
+            'sim/engine/build.rs', 'dsl/author-nodes.schema.json', 'dsl/engine-rules.schema.json',
+            'web/scripts/engine/build.ts') }}
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         if: steps.engine-wasm-cache.outputs.cache-hit != 'true'
         with:
