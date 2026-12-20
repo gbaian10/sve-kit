@@ -364,7 +364,6 @@ files = ["**/*.{ts,tsx,cts,mts}"]
 ]
 "@typescript-eslint/no-confusing-non-null-assertion" = "error"
 "@typescript-eslint/no-dupe-class-members" = "error"
-"@typescript-eslint/no-empty-interface" = "error"
 "@typescript-eslint/no-import-type-side-effects" = "error"
 "@typescript-eslint/no-inferrable-types" = "error"
 "@typescript-eslint/no-invalid-this" = "error"
@@ -526,7 +525,6 @@ selectors = [
 "jsx-a11y/lang" = "error"
 "jsx-a11y/no-aria-hidden-on-focusable" = "error"
 "react-hooks/capitalized-calls" = "error"
-"react-hooks/component-hook-factories" = "error"
 "react-hooks/memoized-effect-dependencies" = "error"
 "react-hooks/no-deriving-state-in-effects" = "error"
 "react-hooks/rule-suppression" = "error"
