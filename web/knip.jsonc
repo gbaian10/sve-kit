@@ -2,6 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // Stores export their factory for tests and use it in place; that alone is not a reason to split a file.
   "ignoreExportsUsedInFile": true,
+  "stylelint": { "config": "stylelint.config.ts" },
   // Knip does not read [lint]. These plugins run inside Bun's built-in lint command.
   "ignoreDependencies": [
     "eslint-plugin-better-tailwindcss",

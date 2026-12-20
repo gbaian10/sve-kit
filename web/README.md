@@ -234,9 +234,11 @@ prepare those files once for the group.
 
 The pre-commit hooks run `bun fmt`, Stylelint and type-aware `bun lint --staged` on changed files.
 The formatter reads the root `bunfig.toml`. Keep the editor's `.prettierrc.mjs` in sync with it.
-Lint rules live in [web/bunfig.toml](bunfig.toml). The staged check reads the Git index and
-reuses generated files. Run `bun run generate:contract` and `bun run build:engine` after checkout
-and refresh them when the contract or engine changes.
+JavaScript and TypeScript rules live in [bunfig.toml](bunfig.toml). The Stylelint hook and
+`bun run lint:css` share [stylelint.config.ts](stylelint.config.ts).
+
+`bun lint --staged` reads the Git index and reuses generated files. Run `bun run generate:contract`
+and `bun run build:engine` after checkout and refresh them when the contract or engine changes.
 
 Before push, the hooks regenerate the contract, lint the entire project and run incremental
 `bun check` with build information under `node_modules/.cache/`. CI uses `lint:prepared` and

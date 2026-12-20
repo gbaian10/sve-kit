@@ -220,7 +220,7 @@ repos:
       - id: web-stylelint
         name: stylelint (web)
         language: system
-        entry: bash -c 'cd web && exec mise exec -- bun x stylelint -- "${@#web/}"' --
+        entry: bash -c 'cd web && exec mise exec -- bun x stylelint --config stylelint.config.ts -- "${@#web/}"' --
         files: ^web/.*\.css$
         stages: [pre-commit, manual]
       # CI uses the inner typecheck:prepared command after generation.

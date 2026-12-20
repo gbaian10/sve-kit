@@ -6,6 +6,7 @@
     "types": ["node"],
     "allowImportingTsExtensions": true
   },
+  "files": ["stylelint.config.ts"],
   "include": ["*.config.ts", "tests/*.ts", "scripts/**/*.ts"],
   "exclude": ["tests/setup.ts"]
 }

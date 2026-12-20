@@ -1,3 +1,5 @@
+import type { Config } from "stylelint"
+
 const TAILWIND_AT_RULES = [
   "theme",
   "utility",
@@ -10,7 +12,6 @@ const TAILWIND_AT_RULES = [
   "config",
 ]
 
-/** @type {import('stylelint').Config} */
 export default {
   extends: ["stylelint-config-standard"],
   rules: {
@@ -58,4 +59,4 @@ export default {
       },
     },
   ],
-}
+} satisfies Config

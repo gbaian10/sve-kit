@@ -18,7 +18,7 @@
     "lint:prepared": "bun run lint:js:prepared && bun run lint:css",
     "lint:js": "bun run generate:contract && bun run lint:js:prepared",
     "lint:js:prepared": "bun lint --no-script",
-    "lint:css": "stylelint \"src/**/*.css\"",
+    "lint:css": "stylelint --config stylelint.config.ts \"src/**/*.css\"",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "test:all": "bun run generate:contract && bun run test:prepared",
