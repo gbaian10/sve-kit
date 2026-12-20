@@ -31,7 +31,7 @@ export function useRowWindow(bodyRef: RefObject<HTMLTableSectionElement | null>,
       )
     }
     const schedule = () => {
-      if (frame === undefined) frame = requestAnimationFrame(update)
+      frame ??= requestAnimationFrame(update)
     }
     update()
     window.addEventListener("scroll", schedule, true)

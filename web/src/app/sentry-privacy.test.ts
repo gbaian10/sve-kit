@@ -429,6 +429,8 @@ describe("Sentry sampling", () => {
     expect(sentrySampleRate("local")).toBe(0)
     expect(sentrySampleRate("dev", "0")).toBe(1)
     expect(sentrySampleRate("prod")).toBe(0.2)
+    expect(sentrySampleRate("prod", "")).toBe(0.2)
+    expect(sentrySampleRate("prod", " ")).toBe(0)
     expect(sentrySampleRate("prod", "0.35")).toBe(0.35)
     expect(sentrySampleRate("prod", "0")).toBe(0)
     expect(() => sentrySampleRate("prod", "1.1")).toThrow("SVE_SENTRY_PROD_SAMPLE_RATE")

@@ -281,9 +281,8 @@ function* catalogCardCursor(
       const nameRow = revision ?? (pending?.["common_name"] as Row | null | undefined)
       const name = nameRow
         ? nameOf(index, nameRow)
-        : manual
-          ? manual
-          : printing
+        : (manual ??
+          (printing
             ? {
                 original: {
                   lang: region === "jp" ? ("ja" as const) : ("en" as const),
@@ -291,7 +290,7 @@ function* catalogCardCursor(
                 },
                 translations: {},
               }
-            : undefined
+            : undefined))
       if (!name) continue
       for (const [lang, text] of [
         [name.original.lang, name.original.text] as const,

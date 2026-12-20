@@ -81,6 +81,7 @@ import { CardRouteError, printingPath, usesIntRoute } from "../../domain/cardRou
 import { classStyle } from "../../domain/classes"
 import { deckLocationBadges } from "../../domain/deckLocation"
 import { displayName, UI_TEXT_LANG } from "../../domain/nameDisplay"
+import { nonEmpty } from "../../domain/non-empty"
 import { editionUrl, querySearch } from "../../domain/query/codec"
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
@@ -859,7 +860,7 @@ export function CardView({
   const reportCardNo =
     resolved && !unlisted && !usesIntRoute(resolved.cardNoState) ? resolved.cardNo : null
   const reportPrintingId = reportCardNo === null ? (resolved?.intId ?? null) : null
-  const reportable = (reportCardNo || reportPrintingId) && dataVersion
+  const reportable = (nonEmpty(reportCardNo) ?? reportPrintingId) && dataVersion
   const canReport = reportable && !pending
   const openReport = (initialType: ReportType) => {
     if (!canReport) return

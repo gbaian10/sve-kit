@@ -905,7 +905,7 @@ function ColumnResize({
       aria-orientation="vertical"
       aria-controls={tableId}
       aria-valuemin={minimum}
-      aria-valuenow={measured?.width || width || minimum}
+      aria-valuenow={[measured?.width, width].find(Boolean) ?? minimum}
       data-column-resize={column}
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return

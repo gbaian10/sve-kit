@@ -18,6 +18,7 @@ import { defineConfig } from "vitest/config"
 import { decoderIdentityPlugins, readerSchemaPlugin } from "./scripts/decoder-identity.ts"
 import { serveLocalPriceFiles } from "./scripts/prices/serve.ts"
 import { sentrySampleRate } from "./src/app/sentry-config.ts"
+import { nonEmpty } from "./src/domain/non-empty.ts"
 
 // The reader loads the published contract schema from carddb (one source of truth, no copy).
 const contractSchemaDir = path.resolve(
@@ -221,7 +222,7 @@ function isReleaseDate(version: string): boolean {
 }
 
 export function siteBuild(environment: NodeJS.ProcessEnv): SiteBuild {
-  const deploy = environment["SVE_SITE_DEPLOY"] || "local"
+  const deploy = nonEmpty(environment["SVE_SITE_DEPLOY"]) ?? "local"
   if (deploy !== "local" && deploy !== "dev" && deploy !== "prod")
     throw new Error(`SVE_SITE_DEPLOY must be local, dev or prod, got ${deploy}`)
   const version = environment["SVE_SITE_VERSION"] ?? ""
@@ -230,7 +231,7 @@ export function siteBuild(environment: NodeJS.ProcessEnv): SiteBuild {
   if (deploy !== "prod" && version !== "")
     throw new Error("SVE_SITE_VERSION is only for prod builds; other builds show their commit")
   const commit = (
-    environment["SVE_SITE_COMMIT"] ||
+    nonEmpty(environment["SVE_SITE_COMMIT"]) ??
     execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" })
   ).trim()
   if (!COMMIT.test(commit)) throw new Error(`site commit must be a full SHA-1, got ${commit}`)

@@ -52,7 +52,7 @@ export function DrawerHandle({ side }: { readonly side: DrawerSide }) {
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
         event.preventDefault()
-        const current = width || DRAWER_MIN_PX
+        const current = width === null || width === 0 ? DRAWER_MIN_PX : width
         commit(
           clampDrawerWidth(
             current +

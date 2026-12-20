@@ -239,7 +239,7 @@ function PricePanel({
       (familyFiles !== undefined &&
         !latest.failed &&
         !shops.failed &&
-        (latest.loading || directory === undefined || historyLoading)))
+        (latest.loading === true || directory === undefined || historyLoading)))
   useLayoutEffect(() => {
     onLoading(loading)
   }, [loading, onLoading])
