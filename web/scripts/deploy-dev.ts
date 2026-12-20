@@ -34,19 +34,18 @@ if (!token) {
   const output = mkdtempSync(join(tmpdir(), "sve-worker-"))
   try {
     wrangler("--dry-run", "--outdir", output, "--upload-source-maps")
-    const sentry = (...args: string[]) => execFileSync("sentry-cli", args, { stdio: "inherit" })
-    sentry("sourcemaps", "inject", output)
-    sentry(
-      "sourcemaps",
-      "upload",
-      "--org",
-      "svekit",
-      "--project",
-      "svekit-worker",
-      "--release",
-      release,
-      output,
-    )
+    const sentry = (...args: string[]) =>
+      execFileSync("sentry", args, {
+        stdio: "inherit",
+        env: {
+          ...process.env,
+          SENTRY_ORG: "svekit",
+          SENTRY_PROJECT: "svekit-worker",
+          SENTRY_FORCE_ENV_TOKEN: "1",
+        },
+      })
+    sentry("sourcemap", "inject", output)
+    sentry("sourcemap", "upload", "--release", release, output)
     const bundle = join(output, "worker.js")
     // Keep the uploaded Debug ID and the mapped code positions on the deployed bundle.
     writeFileSync(bundle, readFileSync(bundle, "utf8").replace(/^\/\/# sourceMappingURL=.*$/m, ""))
