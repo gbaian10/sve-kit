@@ -1,5 +1,5 @@
 import { Check, Copy, Download, Share2 } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { deckShareLink } from "../../app/deck-routes"
@@ -23,6 +23,15 @@ import {
 } from "./deck-image"
 import { deckImageInput } from "./deck-image-input"
 import { useDeckLabels } from "./deck-labels"
+
+const DeckPriceLink = SVE_PRICES_ENABLED
+  ? lazy(() =>
+      import("../../prices/deck/DeckPriceLink").then(
+        ({ DeckPriceLink }) => ({ default: DeckPriceLink }),
+        () => ({ default: () => null }),
+      ),
+    )
+  : null
 
 type Tab = "text" | "share" | "image"
 
@@ -370,6 +379,11 @@ export function ExportDialog({
               )}
             </div>
             <p className="text-12 text-text-3">{t("decks.shareNote")}</p>
+            {SVE_PRICES_ENABLED && DeckPriceLink && (
+              <Suspense fallback={null}>
+                <DeckPriceLink code={share.code} />
+              </Suspense>
+            )}
           </>
         )}
         {facts !== null && tab === "image" && (

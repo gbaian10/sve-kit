@@ -38,10 +38,18 @@ function templateUrl(
 }
 
 export function shopLink(offer: Offer, shop: Shop, cardNo: string): string | undefined {
+  return itemLink(offer.item_id, shop, cardNo)
+}
+
+/** A shop's product page for an item id, else its search for the card number. */
+export function itemLink(
+  item: string | null | undefined,
+  shop: Shop,
+  cardNo: string,
+): string | undefined {
   const home = httpsUrl(shop.home_url)
   if (home === undefined) return undefined
 
-  const item = offer.item_id
   const product = shop.product_url_template
   const productPath = product === null ? undefined : HTTPS_URL.exec(product)?.[2]
   if (
