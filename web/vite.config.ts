@@ -308,9 +308,10 @@ function omitDevSourceFromProdMaps(): Plugin {
           const map = chunk.map
           // The shared pages contain compile-time feature guards even when the output drops them.
           // Keep their mappings and all other source content for Sentry.
-          map.sourcesContent = map.sourcesContent.map((source) =>
-            /SVE_PRICES_ENABLED/.test(source) ? "" : source,
-          )
+          // Rolldown types these as strings but gives null for a module without original content.
+          const contents: (string | null)[] = map.sourcesContent
+          for (const [index, source] of contents.entries())
+            if (source?.includes("SVE_PRICES_ENABLED")) contents[index] = ""
           const asset = bundle[`${chunk.fileName}.map`]
           if (asset?.type === "asset") asset.source = map.toString()
         }

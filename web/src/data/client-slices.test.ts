@@ -36,7 +36,7 @@ const nextIndex = canonical({
   revision: Number(fixtureIndex["revision"]) + 1,
   current: {
     ...objectValue(fixtureIndex["current"]),
-    data_version: manifest["data_version"],
+    data_version: manifest.data_version,
     manifest_path: manifestPath,
     manifest_sha256: hash,
   },
@@ -90,7 +90,7 @@ function origin() {
         current: {
           ...objectValue(fixtureIndex["current"]),
           format_version: "99.0.0",
-          data_version: manifest["data_version"],
+          data_version: manifest.data_version,
         },
         previous: fixtureIndex["current"] ?? null,
       })
@@ -346,7 +346,7 @@ describe("catalog preparation at client publication boundaries", () => {
     gate.release()
     await reloading
     const after = ready(client)
-    expect(after.dataVersion).toBe(manifest["data_version"])
+    expect(after.dataVersion).toBe(manifest.data_version)
     expect(published.filter((value) => value !== before)).toEqual([after])
   })
 

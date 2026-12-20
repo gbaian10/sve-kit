@@ -130,7 +130,7 @@ describe("snapshot middleware", () => {
     try {
       const br = await server.get(`/cdn/snapshots/blobs/${hash}.json`, "gzip, br")
       expect(br.headers["content-encoding"]).toBe("br")
-      expect(br.headers["vary"]).toBe("Accept-Encoding")
+      expect(br.headers.vary).toBe("Accept-Encoding")
       expect(br.headers["cache-control"]).toBe("public, max-age=31536000, immutable")
       expect(brotliDecompressSync(br.body).toString()).toBe(json)
       const raw = await server.get(`/cdn/snapshots/blobs/${hash}.json`, "br;q=0, gzip")
@@ -138,11 +138,11 @@ describe("snapshot middleware", () => {
       expect(raw.body.toString()).toBe(json)
       const plain = await server.get(`/cdn/snapshots/blobs/${hash}.json`, "identity")
       expect(plain.headers["content-encoding"]).toBeUndefined()
-      expect(plain.headers["vary"]).toBe("Accept-Encoding")
+      expect(plain.headers.vary).toBe("Accept-Encoding")
       expect(plain.body.toString()).toBe(json)
       const image = await server.get("/cdn/images/a.webp", "br")
       expect(image.headers["content-encoding"]).toBeUndefined()
-      expect(image.headers["vary"]).toBeUndefined()
+      expect(image.headers.vary).toBeUndefined()
     } finally {
       server.close()
     }

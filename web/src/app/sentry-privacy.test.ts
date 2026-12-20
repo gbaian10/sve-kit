@@ -416,7 +416,7 @@ describe("Sentry privacy", () => {
     )
 
     expectPrivate(envelopes)
-    expect(envelopes[0]?.[0]["trace"]).toEqual({
+    expect(envelopes[0]?.[0].trace).toEqual({
       trace_id: spanContext.trace_id,
       public_key: "public",
       sampled: "true",

@@ -193,7 +193,7 @@ export class BackgroundDownloads {
     }
   }
 
-  private cleared = (): void => {
+  private readonly cleared = (): void => {
     if (!this.plan && !this.adopted) return
     this.cancel()
     const progress = this.status.progress
@@ -225,7 +225,7 @@ export class BackgroundDownloads {
     this.run = undefined
   }
 
-  private reconcile = (): void => {
+  private readonly reconcile = (): void => {
     if (this.disposed) return
     if (!this.plan && !this.adopted) return
     const paused =

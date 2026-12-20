@@ -21,9 +21,9 @@ import {
   SUPPORTED_PROFILES,
 } from "./schema"
 
-const MANIFEST_FIELDS = objectValue(definition("Manifest")["properties"])
+const MANIFEST_FIELDS = objectValue(definition("Manifest").properties)
 const FORMAT_VERSION = /^[0-9]{1,16}(?:\.[0-9]{1,16}){2}$(?![\s\S])/u
-const DATA_VERSION = new RegExp(stringValue(definition("DataVersion")["pattern"]), "u")
+const DATA_VERSION = new RegExp(stringValue(definition("DataVersion").pattern), "u")
 
 function manifestShapeError(manifest: JsonObject, detail: string): never {
   const format = manifest["format_version"]

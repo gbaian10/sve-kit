@@ -15,7 +15,7 @@ afterEach(() => prefsStore.set(DEFAULT_PREFS))
 async function englishOrigin() {
   const origin = await annotatedOrigin(fixture)
   origin.client.setRegion?.("en")
-  return { ...origin, owner: objectValue(fixture["owner"]) }
+  return { ...origin, owner: objectValue(fixture.owner) }
 }
 
 describe("English whole-field display exceptions", () => {

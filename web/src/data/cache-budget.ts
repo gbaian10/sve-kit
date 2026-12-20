@@ -7,7 +7,7 @@ const ORIGIN_BUDGET = 128 * MIB
 const INVENTORY_MATCH_BATCH = 16
 
 // The adopted-selection pointer names a retained manifest; losing it would drop the active choice.
-const activeSelection = (url: string) => /\/active$/u.test(url)
+const activeSelection = (url: string) => url.endsWith("/active")
 
 // Layouts of earlier releases that nothing reads any more.
 const RETIRED = /^sve-(images-|search-blobs:)/u
@@ -60,8 +60,8 @@ export async function readDataCacheBudget(storage: CacheStorage, root: string) {
   }
   const retained = await retainedReferences(storage, names)
   const describe = (name: string, url: string) => {
-    const hash = url.match(/\/sha256%3A([a-f0-9]{64})$/u)?.[1]
-    const rawHash = url.match(/\/__sve-raw\/(sha256%3A[a-f0-9]{64})\/bytes$/u)?.[1]
+    const hash = /\/sha256%3A([a-f0-9]{64})$/u.exec(url)?.[1]
+    const rawHash = /\/__sve-raw\/(sha256%3A[a-f0-9]{64})\/bytes$/u.exec(url)?.[1]
     const refs = retained.get(name.slice(name.lastIndexOf(":") + 1))
     const view = name.startsWith("sve-search-view:")
     return {
@@ -231,7 +231,7 @@ export async function readDataCacheBudget(storage: CacheStorage, root: string) {
       for (const entry of entries) {
         // Keep derived data and the previous active bytes; overlapping raw hashes count once.
         const hash = entry.root
-          ? entry.url.match(/\/__sve-raw\/(sha256%3A[a-f0-9]{64})\/bytes$/u)?.[1]
+          ? /\/__sve-raw\/(sha256%3A[a-f0-9]{64})\/bytes$/u.exec(entry.url)?.[1]
           : undefined
         if (hash && raw.has(decodeURIComponent(hash))) continue
         total += entry.bytes

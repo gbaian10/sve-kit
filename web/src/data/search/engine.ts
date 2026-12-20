@@ -885,8 +885,8 @@ export class SearchEngine {
         new Set(
           arrayValue(file["row_counts"])
             .map((count) => ({ kind: arrayValue(count)[1], id: arrayValue(count)[2] }))
-            .filter((owner) => owner["kind"] === "home_set")
-            .map((owner) => stringValue(owner["id"])),
+            .filter((owner) => owner.kind === "home_set")
+            .map((owner) => stringValue(owner.id)),
         )
       for (const key of keys) {
         const file = files.get(key)
