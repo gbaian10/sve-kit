@@ -48,7 +48,7 @@ it("combines raw metadata and decoded records under the same root budget", async
       }),
     )
   await trimDataCaches(storage, root)
-  expect((await cache.keys()).length).toBe(1)
+  expect(await cache.keys()).toHaveLength(1)
   expect(await raw.keys()).toHaveLength(1)
   const budget = await readDataCacheBudget(storage, root)
   for (let i = 0; i < 2; i += 1)

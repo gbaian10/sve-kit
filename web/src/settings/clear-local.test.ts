@@ -44,7 +44,7 @@ describe("clearLocalData", () => {
     expect(deleted.sort()).toEqual(["cache:images", "cache:snapshots", "db:search"])
     expect(unregister).toHaveBeenCalledOnce()
     expect(Object.keys(localStorage).sort()).toEqual(["sve-kit:prefs", "sve-kit:recent"])
-    expect(sessionStorage.length).toBe(0)
+    expect(sessionStorage).toHaveLength(0)
     Reflect.deleteProperty(navigator, "serviceWorker")
     localStorage.clear()
   })

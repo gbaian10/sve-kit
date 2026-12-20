@@ -122,7 +122,7 @@ describe("scan engine", () => {
       load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(ort as unknown as typeof Ort),
     })
-    expect((ort.env.wasm["wasmBinary"] as Uint8Array).length).toBe(RUNTIME.bytes)
+    expect(ort.env.wasm["wasmBinary"] as Uint8Array).toHaveLength(RUNTIME.bytes)
     expect(ort.env.wasm["numThreads"]).toBe(1)
     expect(engine.cardSize).toEqual({ width: 224, height: 312 })
     expect(engine.det.grow).toBe(1)

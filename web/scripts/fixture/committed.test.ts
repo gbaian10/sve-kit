@@ -25,7 +25,7 @@ it("reads the committed version index, manifest and payloads with the current re
   for (const file of manifest["files"] as JsonObject[]) {
     const bytes = await readCommitted(stringValue(file["path"]))
     expect(digest(bytes)).toBe(file["sha256"])
-    expect(bytes.length).toBe(file["bytes"])
+    expect(bytes.byteLength).toBe(file["bytes"])
     payloads.set(stringValue(file["key"]), bytes)
   }
   const view = snapshotView(manifest, payloads)

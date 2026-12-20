@@ -94,7 +94,7 @@ describe("installOverflowAudit", () => {
     vi.useFakeTimers()
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
     const uninstall = installOverflowAudit()
-    expect(typeof window.__sveOverflowAudit).toBe("function")
+    expect(window.__sveOverflowAudit).toBeTypeOf("function")
     await vi.advanceTimersByTimeAsync(300)
     expect(error).not.toHaveBeenCalled()
     // Real layout is unavailable in jsdom, so widths are stubbed on the element.

@@ -76,7 +76,7 @@ describe("printed wording reconstruction", () => {
       [change("《ファンファーレ》Old。", "《ファンファーレ》New。")],
       true,
     )
-    expect(bare.before === "{ファンファーレ}Old。").toBe(true)
+    expect(bare.before).toBe("{ファンファーレ}Old。")
   })
 
   it("does not split a changed icon marker or a Unicode scalar across deletion spans", () => {

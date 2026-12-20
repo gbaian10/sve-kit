@@ -26,7 +26,7 @@ describe("the eighteen language choices through the native reader", () => {
     const index = catalogOf(snapshot).index
     const revision = index.revision(row.receiver.owner.id)
     const cardId = index.face(stringValue(revision?.["face_id"]))?.["card_id"]
-    expect(typeof cardId).toBe("string")
+    expect(cardId).toBeTypeOf("string")
     expect(
       await sharedAnnotatedTextResolver(client, stringValue(cardId)).resolve(
         row.receiver,

@@ -65,7 +65,7 @@ it("shows reconstructed full text and pairs excerpt translations with marked ori
     expect(original).toHaveAttribute("data-original")
     expect(original?.querySelector('[lang="ja"]')).not.toBeNull()
   }
-  expect(notice.querySelectorAll("ins").length).toBe(
+  expect(notice.querySelectorAll("ins")).toHaveLength(
     notice.querySelectorAll("[data-original] ins").length,
   )
   expect(

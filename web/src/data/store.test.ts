@@ -132,7 +132,9 @@ describe("locator", () => {
 
 describe("card index", () => {
   it("answers the bootstrap lookups the pages need", () => {
-    expect(index.cards.length).toBe(built.counts["card"])
+    const count = built.counts["card"]
+    if (count === undefined) throw new Error("fixture has no card count")
+    expect(index.cards).toHaveLength(count)
     const card = index.card("c:bp01-030")
     expect(card?.["layout"]).toBe("double_faced")
     expect(index.facesOf("c:bp01-030").map((face) => face["side"])).toEqual(["front", "back"])
