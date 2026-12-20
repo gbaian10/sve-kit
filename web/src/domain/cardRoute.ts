@@ -50,7 +50,7 @@ export function printingPath(printing: {
 }): string {
   return usesIntRoute(printing.cardNoState) && printing.intId !== undefined
     ? `/cards/_provisional/${String(printing.intId)}`
-    : `/cards/${encodeURIComponent(printing.cardNo).replace(/[!'()*]/gu, (value) => `%${value.charCodeAt(0).toString(16).toUpperCase()}`)}`
+    : `/cards/${encodeURIComponent(printing.cardNo).replaceAll(/[!'()*]/gu, (value) => `%${value.charCodeAt(0).toString(16).toUpperCase()}`)}`
 }
 
 /** Exact active keys precede permanent aliases, then a unique folded key. Slugs never identify cards. */

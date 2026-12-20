@@ -104,7 +104,7 @@ function allowedKey(key: string): boolean {
 
 function cacheControl(value: string | undefined): string {
   // The publisher owns cache policy; Access-protected responses must not enter shared caches.
-  return value?.replace(/(^|,)(\s*)public(?=\s*(?:,|$))/gi, "$1$2private") ?? "private, no-cache"
+  return value?.replaceAll(/(^|,)(\s*)public(?=\s*(?:,|$))/gi, "$1$2private") ?? "private, no-cache"
 }
 
 function matchesEtag(condition: string | null, etag: string): boolean {

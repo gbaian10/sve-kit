@@ -276,7 +276,7 @@ function ortBinariesNotBundled(): Plugin {
     enforce: "pre",
     transform(code, id) {
       if (!id.includes("onnxruntime-web")) return null
-      const out = code.replace(
+      const out = code.replaceAll(
         /new URL\(("ort-wasm-[^"]+\.wasm"),\s*import\.meta\.url\)/g,
         'new URL($1, "https://invalid.invalid/")',
       )

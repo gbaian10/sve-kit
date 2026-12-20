@@ -111,12 +111,12 @@ const privateRoutes = new Set([
 
 function scrubPersonalText(text: string): string {
   return text
-    .replace(
+    .replaceAll(
       /[\p{L}\p{N}\p{M}_.!#$%&'*+/=?^`{|}~-]+(?:@|%40)[\p{L}\p{N}\p{M}_-]+(?:\.[\p{L}\p{N}\p{M}_-]+)*/gu,
       "[redacted]",
     )
-    .replace(/\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted]")
-    .replace(/[A-Za-z0-9_-]{20,}/g, "[redacted]")
+    .replaceAll(/\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted]")
+    .replaceAll(/[A-Za-z0-9_-]{20,}/g, "[redacted]")
 }
 
 function scrubUrl(value: string, { pathOnly = false } = {}): string | undefined {
@@ -149,17 +149,17 @@ function scrubDiagnostic(text: string): string {
   }
   return scrubPersonalText(
     text
-      .replace(
+      .replaceAll(
         /\b(?:cookie|authorization|cf-access-[\w-]+|(?:request|response|report) (?:body|payload))["']?\s*[:=][^\r\n]*/gi,
         "[redacted]",
       )
-      .replace(
+      .replaceAll(
         /(?:\b(?:https?|wss?):\/\/|(?:\.\.?\/|\/))[^\s"<>]*|(?<![\w.%-])[\w.%-]+[?#][^\s"<>]*/gi,
         (url) => scrubUrl(url) ?? "[redacted]",
       )
-      .replace(/\B\?[^\s"<>]*=[^\s"<>]*/g, "[redacted]")
-      .replace(/\bBearer\s+[A-Za-z0-9_.~+/=-]+/gi, "[redacted]")
-      .replace(
+      .replaceAll(/\B\?[^\s"<>]*=[^\s"<>]*/g, "[redacted]")
+      .replaceAll(/\bBearer\s+[A-Za-z0-9_.~+/=-]+/gi, "[redacted]")
+      .replaceAll(
         /(?:\b(?:code|state)\s*=|["'](?:code|state)["']\s*:|\b(?:oauth (?:code|state)|user[_. -]?id|account[_. -]?id)["']?\s*[:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;}&]+)/gi,
         "[redacted]",
       ),

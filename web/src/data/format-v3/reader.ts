@@ -560,7 +560,7 @@ export function* validateCatalogCursor(fragments: readonly Fragment[]): Generato
     for (const row of fragment.rows) {
       push(row)
       while (stack.length) {
-        const frame = stack[stack.length - 1]
+        const frame = stack.at(-1)
         if (!frame) break
         if (frame.offset === frame.items.length) {
           stack.pop()

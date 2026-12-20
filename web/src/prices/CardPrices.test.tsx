@@ -192,7 +192,9 @@ const props = {
 function priceSectionHeight(section: HTMLElement, initialHeight: number) {
   let naturalHeight = initialHeight
   vi.spyOn(section, "getBoundingClientRect").mockImplementation(() =>
-    DOMRect.fromRect({ height: Math.max(naturalHeight, parseFloat(section.style.minHeight) || 0) }),
+    DOMRect.fromRect({
+      height: Math.max(naturalHeight, Number.parseFloat(section.style.minHeight) || 0),
+    }),
   )
   return (height: number) => {
     naturalHeight = height

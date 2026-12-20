@@ -124,7 +124,7 @@ function OriginalPreview({
       className={singleLine ? undefined : "block truncate text-13 leading-snug text-text-2"}
     >
       {result.phase === "complete" ? (
-        <InlineText text={result.preview?.text.replace(/\s*\n\s*/gu, " ") ?? ""} />
+        <InlineText text={result.preview?.text.replaceAll(/\s*\n\s*/gu, " ") ?? ""} />
       ) : (
         <PreviewStatus phase={result.phase} labels={labels} />
       )}
@@ -176,7 +176,7 @@ const EffectPreview = memo(function EffectPreview({
                   : "line-clamp-2 text-13 leading-snug text-text-2"
             }
           >
-            {unit?.text ? <InlineText text={unit.text.replace(/\s*\n\s*/gu, " ")} /> : null}
+            {unit?.text ? <InlineText text={unit.text.replaceAll(/\s*\n\s*/gu, " ")} /> : null}
           </span>
           {both && (
             <>

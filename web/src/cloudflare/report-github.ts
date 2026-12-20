@@ -28,7 +28,10 @@ function base64Url(binary: string): string {
 
 async function signAppJwt(appId: string, privateKey: string): Promise<string> {
   const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }
-  const pem = privateKey.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/gu, "")
+  const pem = privateKey.replaceAll(
+    /-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/gu,
+    "",
+  )
   const key = await crypto.subtle.importKey(
     "pkcs8",
     Uint8Array.from(atob(pem), (char) => char.charCodeAt(0)),
@@ -46,7 +49,7 @@ async function signAppJwt(appId: string, privateKey: string): Promise<string> {
 }
 
 function neutralizeMentions(text: string): string {
-  return text.replace(/(?<![\p{L}\p{N}._%+-])@/gu, "@\u200b")
+  return text.replaceAll(/(?<![\p{L}\p{N}._%+-])@/gu, "@\u200b")
 }
 
 function plainTextMarkdown(text: string): string {

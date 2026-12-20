@@ -29,8 +29,10 @@ export function priceShardScope(key: string) {
 export function pricePath(pathname: string): boolean {
   // Cloudflare may hand over an undecoded spelling; every variant must stay closed, not reach the SPA.
   pathname = pathname
-    .replace(/%([2-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\/{2,}/g, "/")
+    .replaceAll(/%([2-7][0-9a-f])/gi, (_, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    )
+    .replaceAll(/\/{2,}/g, "/")
     .toLowerCase()
   return (
     pathname === PRICE_PREFIX ||

@@ -15,7 +15,7 @@
         if (ACCENTS.indexOf(prefs.accent) !== -1) accent = prefs.accent
       }
     }
-  } catch (error) {
+  } catch {
     // Storage blocked or corrupt: follow the system theme.
   }
   var root = document.documentElement
