@@ -336,7 +336,7 @@ export function ComprehensiveRulesPage() {
       ) ?? [],
     [mode, rules],
   )
-  const keys = useMemo(() => new Set(rules?.byKey.keys()), [rules])
+  const ruleKeys = useMemo(() => ({ keys: new Set(rules?.byKey.keys()) }), [rules])
   const toc = useMemo(
     () => tableOfContents(views, mode === "original", originalLang),
     [views, mode, originalLang],
@@ -401,7 +401,7 @@ export function ComprehensiveRulesPage() {
             : t("rules.translationPartial", { done: translatedCount, total: rules.nodes.length })}
         </p>
       )}
-      <RuleKeysContext.Provider value={{ keys }}>
+      <RuleKeysContext.Provider value={ruleKeys}>
         <div className="mt-4 lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:items-start lg:gap-10">
           <article className="min-w-0">
             {views.map((view) => (

@@ -25,7 +25,7 @@ import { currentUiLanguage } from "../../i18n"
 import { usePrefs } from "../../settings"
 import { SymbolIcon } from "../card/InlineText"
 import { inlinePieces } from "../card/textSymbols"
-import { ruleAnchor, RuleKeysContext, RULES_LANG } from "./rule-keys"
+import { NO_RULE_LINKS, ruleAnchor, RuleKeysContext, RULES_LANG } from "./rule-keys"
 
 const UNKNOWN_MARKER = /\{([^{}]+)\}/gu
 const GAP = 6
@@ -83,7 +83,7 @@ function RulePreview({
     >
       <span className="font-mono text-12 text-accent-text">{node.number ?? node.key}</span>
       {/* Plain text only: nothing inside a tooltip can take focus. */}
-      <RuleKeysContext.Provider value={{ keys: new Set() }}>
+      <RuleKeysContext.Provider value={NO_RULE_LINKS}>
         <div lang={piece.translated ? undefined : RULES_LANG[rules.index.region]}>
           <RuleText
             text={piece.text}
