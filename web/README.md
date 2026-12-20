@@ -239,8 +239,7 @@ Bun upgrade cannot silently enable a whole category of new style preferences. Ch
 rules for a file with `bun lint --print-config src/pages/cards/SortControls.tsx`. Native buttons
 need an explicit type and an accessible name. The shared `Button` defaults to `type="button"`.
 
-The Stylelint hook and
-`bun run lint:css` share [stylelint.config.ts](stylelint.config.ts).
+The Stylelint hook and `bun run lint:css` share [stylelint.config.ts](stylelint.config.ts).
 
 `bun lint --staged` reads the Git index and reuses generated files. Run `bun run generate:contract`
 and `bun run build:engine` after checkout and refresh them when the contract or engine changes.
@@ -252,8 +251,8 @@ Before push, the hooks regenerate the contract, lint the entire project and run 
 
 ## Theme tokens
 
-Define theme colours in `src/styles/tokens.css`. In application TSX, lint catches hex strings and
-strings or templates starting with a CSS colour function, including SVG and canvas colours.
+Define theme colours in `src/styles/tokens.css`. In application TSX, lint catches hex colours and
+CSS colour functions anywhere in a string or template, including gradients, shadows and SVG.
 Use a semantic token or `currentColor` for SVG. The fixed artwork in the sign-in provider marks
 keeps its brand colours. Review named colours in indirect styles and colours built from fragments.
 
@@ -307,12 +306,13 @@ Storage tests import `fake-indexeddb/auto`.
 
 ## i18n
 
-UI text comes from `t()`. Lint checks direct JSX text and templates, including CJK and full-width
-punctuation. Translate accessible copy too, including `aria-placeholder`, `aria-roledescription`
-and `aria-valuetext`. A `label` fails lint when its own fixed text (a string, or the literal
-parts of a template) contains letters, or when a `+` chain up to four levels below the label has
-such a string as an operand. Pure interpolation such as `` `${a}/${b}` `` passes. Deeper chains,
-and text that arrives through a function or variable, are left to review.
+UI text comes from `t()`. Lint checks JSX text and templates used directly or picked by a
+condition, including CJK and full-width punctuation. Translate accessible copy too, including
+`aria-placeholder`, `aria-roledescription` and `aria-valuetext`. A `label` fails lint when its own
+fixed text (a string, or the literal parts of a template) contains letters, or when a `+` chain up
+to four levels below the label has such a string as an operand. Pure interpolation such as
+`` `${a}/${b}` `` passes. Deeper chains, and text that arrives through a function or variable, are
+left to review.
 
 Use one key per sentence and pass values through interpolation: `t("cost", { n })`, never
 `` `${t("a")} ${n}` ``. Lint cannot catch that kind of sentence assembly, so review has to.

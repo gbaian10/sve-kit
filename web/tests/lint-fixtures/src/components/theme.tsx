@@ -79,5 +79,14 @@ export const Fade = ({ alpha }: { readonly alpha: string }) => (
   <svg stroke={`oklch(60% 0 0 / ${alpha})`} />
 )
 
+// case: colour function inside a longer value -> bun/no-restricted-text
+export const Shadow = () => <div style={{ boxShadow: "0 0 4px rgb(0 0 0 / 50%)" }} />
+
+// case: hex stops in a gradient -> bun/no-restricted-text, bun/no-restricted-text
+export const Gradient = () => <div style={{ backgroundImage: "linear-gradient(#fff, #123456)" }} />
+
+// case: an id made of hex letters is not a colour -> none
+export const Reference = () => <svg fill="url(#fade)" />
+
 // case: inherited fill and semantic stroke -> none
 export const Icon = () => <svg fill="currentColor" stroke="var(--text-1)" />

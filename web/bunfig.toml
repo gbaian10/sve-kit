@@ -698,8 +698,9 @@ no-restricted-syntax = [
     # CJK and full-width punctuation differs per language, so it counts as copy too.
     { selector = 'JSXText[value=/[\p{L}\u3001-\u303f\u30fb\uff01-\uff65]/u]:not([value=/^\s*[A-Z_-]+\s*$/], JSXElement[openingElement.name.name="Trans"] JSXText)', message = "Translate JSX copy with t()." },
     { selector = ':matches(JSXElement, JSXFragment) Literal[value=/[\p{L}\u3001-\u303f\u30fb\uff01-\uff65]/u]:not([value=/^\s*[A-Z_-]+\s*$/], JSXAttribute[name.name!=/^(aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|placeholder|title|alt|label)$/] Literal, JSXOpeningElement[name.name="CardImage"] > JSXAttribute[name.name="alt"] Literal[value=/^(decorative|identify|redundant)$/], JSXElement[openingElement.name.name="Trans"] Literal, CallExpression:matches([callee.name=/^(t|i18n|i18next|require|addEventListener|removeEventListener|postMessage|dispatch|commit|getElementById|includes|indexOf|endsWith|startsWith)$/], [callee.property.name=/^(t|i18n|i18next|require|addEventListener|removeEventListener|postMessage|dispatch|commit|getElementById|includes|indexOf|endsWith|startsWith)$/]) Literal, CallExpression[callee.name="sectionTexts"] > Literal[value=/^(original|translated)$/], CallExpression[callee.name="stat"] > Literal[value=/^(cost|attack|defense)$/], CallExpression[callee.name="priceSlot"] > Literal[value=/^(above|afterLinks)$/], CallExpression[callee.name="label"] > Literal[value=/^(class|type|trait|rarity)$/], CallExpression[callee.name="section"] > Literal[value=/^(main|evolve|side)$/], CallExpression[callee.name="copyIcon"] > Literal[value=/^(text|link|code)$/], BinaryExpression[operator!="+"] Literal, SwitchCase > Literal.test, MemberExpression > Literal, Property > Literal.key, Property:matches([key.name=/^[A-Z_-]+$/], [key.value=/^[A-Z_-]+$/]) Literal, TSLiteralType > Literal, AssignmentPattern Literal)', message = "Translate JSX copy with t()." },
-    # A direct template can contain copy. Nested templates in t() are often translation keys.
-    { selector = ':matches(JSXElement, JSXFragment, JSXAttribute[name.name=/^(aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|placeholder|title|alt|label)$/]) > JSXExpressionContainer > TemplateLiteral:has(> TemplateElement[value.cooked=/[\p{L}\u3001-\u303f\u30fb\uff01-\uff65]/u]):not(JSXElement[openingElement.name.name="Trans"] TemplateLiteral)', message = "Translate JSX copy with t()." },
+    # A direct template, or one picked by a condition, can contain copy. Nested templates in t()
+    # are often translation keys.
+    { selector = ':matches(JSXExpressionContainer, JSXExpressionContainer > ConditionalExpression, JSXExpressionContainer > LogicalExpression) > TemplateLiteral:not(JSXAttribute[name.name!=/^(aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|placeholder|title|alt|label)$/] TemplateLiteral):has(> TemplateElement[value.cooked=/[\p{L}\u3001-\u303f\u30fb\uff01-\uff65]/u]:not([value.cooked=/^\s*[A-Z_-]+\s*$/])):not(JSXElement[openingElement.name.name="Trans"] TemplateLiteral)', message = "Translate JSX copy with t()." },
 ]
 
 # The battle stylesheet contributes component classes here only. Typos still fail.
@@ -772,6 +773,7 @@ excludeFiles = ["**/src/**/*.test.{ts,tsx}"]
 rules = { no-script-url = "error", no-new-func = "error" }
 
 # Provider logos reproduce fixed brand colours. UI colours belong in theme tokens.
+# The lookbehind skips arbitrary Tailwind values (checked above), url(#id) and path anchors.
 [[lint.overrides]]
 files = ["**/src/**/*.tsx"]
 excludeFiles = ["**/src/**/*.test.tsx", "src/assets/sign-in/provider-marks.tsx"]
@@ -779,7 +781,7 @@ excludeFiles = ["**/src/**/*.test.tsx", "src/assets/sign-in/provider-marks.tsx"]
 "bun/no-restricted-text" = [
     "error",
     { patterns = [
-        { pattern = '^(?:#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\()', flags = "i", in = [
+        { pattern = '(?<![\w&/[-]|url\()(?:#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})(?![\w-])|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\()', flags = "i", in = [
             "strings",
             "templates",
         ], message = "Use a semantic colour token instead of a literal colour." },

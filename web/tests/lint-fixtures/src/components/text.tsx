@@ -62,6 +62,16 @@ export const Count = ({ n }: { readonly n: string }) => (
   <span title={`Cards: ${n}`}>{`${n} 枚`}</span>
 )
 
+// case: templates picked by a condition -> no-restricted-syntax, no-restricted-syntax
+export const Picked = ({ n }: { readonly n: string }) => (
+  <span title={n ? `Cards: ${n}` : ""}>{n !== "" && `${n} 枚`}</span>
+)
+
+// case: an all-caps unit and a class template are not copy -> none
+export const Unit = ({ n }: { readonly n: string }) => (
+  <span className={n ? `count-${n}` : ""}>{n ? `${n} PP` : null}</span>
+)
+
 // case: CJK punctuation in a direct template -> no-restricted-syntax
 export const Divider = ({ n }: { readonly n: string }) => <span>{`・${n}`}</span>
 
