@@ -243,7 +243,9 @@ code.
 ## Lint and types
 
 Ruff checks Python on commit and in CI using the nearest project configuration.
-The empty `[tool.ruff]` table in the root `pyproject.toml` gives other directories Ruff's defaults.
+The root `pyproject.toml` sets only `required-version` in `[tool.ruff]` as the shared minimum.
+`carddb` and `scan` inherit it via `extend`, and directories without a closer configuration
+use Ruff's defaults.
 ty is the type-checking gate in CI and runs on every commit; its settings live in the root
 `pyproject.toml` and cover every Python file except `scan/` (all rules are errors, with the
 exceptions listed there). Type hints are required. The `[tool.pyright]` settings in
