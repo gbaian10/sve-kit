@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { createReadStream, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { createServer, type IncomingMessage, request, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { brotliDecompressSync } from "node:zlib"
 
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   serveSnapshotRoot,
@@ -13,6 +13,11 @@ import {
   snapshotEncoding,
   snapshotRoots,
 } from "../vite.config"
+
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>()
+  return { ...fs, createReadStream: vi.fn(fs.createReadStream) }
+})
 
 describe("local snapshot roots", () => {
   it("uses the synthetic fixture when no export is configured", () => {
@@ -102,17 +107,20 @@ async function served(dir: string) {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const { port } = server.address() as AddressInfo
   const get = (pathname: string, acceptEncoding: string) =>
-    new Promise<{ headers: IncomingMessage["headers"]; body: Buffer }>((resolve, reject) => {
-      request({ port, path: pathname, headers: { "accept-encoding": acceptEncoding } }, (res) => {
-        const chunks: Buffer[] = []
-        res.on("data", (chunk: Buffer) => chunks.push(chunk))
-        res.on("end", () => {
-          resolve({ headers: res.headers, body: Buffer.concat(chunks) })
+    new Promise<{ status: number | undefined; headers: IncomingMessage["headers"]; body: Buffer }>(
+      (resolve, reject) => {
+        request({ port, path: pathname, headers: { "accept-encoding": acceptEncoding } }, (res) => {
+          const chunks: Buffer[] = []
+          res.on("error", reject)
+          res.on("data", (chunk: Buffer) => chunks.push(chunk))
+          res.on("end", () => {
+            resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) })
+          })
         })
-      })
-        .on("error", reject)
-        .end()
-    })
+          .on("error", reject)
+          .end()
+      },
+    )
   return { get, close: () => server.close() }
 }
 
@@ -124,6 +132,37 @@ describe("snapshot middleware", () => {
   const json = JSON.stringify({ rows: Array.from({ length: 50 }, (_, i) => ({ id: i })) })
   writeFileSync(path.join(dir, `snapshots/blobs/${hash}.json`), json)
   writeFileSync(path.join(dir, "images/a.webp"), "webp")
+
+  it("does not cache a failed read after the file passed the path checks", async () => {
+    const server = await served(dir)
+    try {
+      vi.mocked(createReadStream).mockImplementationOnce(() =>
+        createReadStream(path.join(dir, "missing.webp")),
+      )
+      const response = await server.get("/cdn/images/a.webp?v=3", "identity")
+      expect(response.status).toBe(500)
+      expect(response.headers["cache-control"]).toBe("no-store")
+      expect(response.body).toHaveLength(0)
+    } finally {
+      server.close()
+    }
+  })
+
+  it("aborts a partial response when a later read fails", async () => {
+    const server = await served(dir)
+    try {
+      vi.mocked(createReadStream).mockImplementationOnce((file) => {
+        const stream = createReadStream(file, { highWaterMark: 1 })
+        stream.once("data", () => stream.destroy(new Error("read failed")))
+        return stream
+      })
+      await expect(server.get("/cdn/images/a.webp?v=3", "identity")).rejects.toMatchObject({
+        code: "ECONNRESET",
+      })
+    } finally {
+      server.close()
+    }
+  })
 
   it("sends compressed JSON with the headers a cache needs", async () => {
     const server = await served(dir)

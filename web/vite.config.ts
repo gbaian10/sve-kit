@@ -107,7 +107,19 @@ export function serveSnapshotRoot(prefix: string, dir: string | undefined): Plug
     if (json) res.setHeader("Vary", "Accept-Encoding")
     const encoding = json ? snapshotEncoding(req.headers["accept-encoding"]) : undefined
     if (encoding === undefined) {
-      createReadStream(file).pipe(res)
+      const stream = createReadStream(file)
+      stream.on("error", () => {
+        // A partial file must never look like a successful, cacheable response.
+        if (res.headersSent) {
+          res.destroy()
+          return
+        }
+        res.statusCode = 500
+        res.setHeader("Cache-Control", "no-store")
+        res.end()
+      })
+      res.on("close", () => stream.destroy())
+      stream.pipe(res)
       return
     }
     const key = `${file}\0${String(statSync(file).mtimeMs)}`
