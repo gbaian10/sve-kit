@@ -270,7 +270,7 @@ repos:
           )
         stages: [pre-push]
       - id: discord-bot-test
-        name: vitest (discord-bot)
+        name: bun test (discord-bot)
         language: system
         entry: mise exec -- bun run --cwd discord-bot test
         pass_filenames: false
