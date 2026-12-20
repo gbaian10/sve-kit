@@ -7,7 +7,7 @@
   "scripts": {
     "typecheck": "bun check --no-script --threads=4",
     "test": "bun test --parallel=4",
-    "lint": "bun lint --no-script src",
+    "lint": "bun lint --no-script",
     "try": "bun --define '__SVE_BUILD_ID__=\"discord-bot-dev\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' src/cli.ts",
     "build": "bun build src/cli.ts --target=node --define '__SVE_BUILD_ID__=\"discord-bot\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' --outfile dist/bot.mjs",
     "build:gateway": "bun build src/discord/main.ts --target=bun --define '__SVE_BUILD_ID__=\"discord-bot\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' --outfile dist/gateway.mjs",

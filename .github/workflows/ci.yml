@@ -129,7 +129,8 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
-              - 'bunfig.toml' # bun fmt settings; Tailwind class order is only checked here, with node_modules
+              - 'bunfig.toml' # shared lint and formatting settings
+              - 'eslint-plugin-better-tailwindcss.mjs'
               - 'docs/schema/export/public-annotation-cases.json'
               - 'docs/sim/deck-construction-cases.json'
               - 'authored/rules/comprehensive/**'
@@ -143,6 +144,8 @@ jobs:
               - 'docs/schema/scan/**'
             discord_bot:
               - 'discord-bot/**'
+              - 'bunfig.toml' # shared lint settings
+              - 'eslint-plugin-better-tailwindcss.mjs'
               - '.github/workflows/ci.yml'
               - '.pre-commit-config.yaml'
               - 'mise.toml'
@@ -980,7 +983,7 @@ jobs:
           bun install --cwd discord-bot --frozen-lockfile
       - name: Discord bot types
         run: bun run --cwd discord-bot typecheck
-      - name: Discord bot test lint
+      - name: Discord bot lint
         run: bun run --cwd discord-bot lint
       - name: Bun test (Discord bot)
         env:

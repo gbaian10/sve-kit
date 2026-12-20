@@ -19,7 +19,7 @@ import {
   replyLayout,
 } from "../price/preview"
 import { replyToPriceCommand, replyToPriceControl, replyToPriceState } from "../price/respond"
-import { type PriceTiming, type PrivatePrices, privatePriceReader } from "../price/source"
+import { type PriceTiming, privatePriceReader, type PrivatePrices } from "../price/source"
 import { type CardState, decodeCustomId } from "../reply/custom-id"
 import type { Reply } from "../reply/message"
 import { stringsOf } from "../reply/strings"
@@ -165,9 +165,7 @@ export function createPriceHandler({
   // The core writes the API's JSON with its own minimal types; discord.js sends it as is.
   const edited = (reply: PriceReply, files: Upload[] = []): InteractionEditReplyOptions => ({
     flags: MessageFlags.IsComponentsV2,
-    components: replyLayout(reply) as unknown as NonNullable<
-      InteractionEditReplyOptions["components"]
-    >,
+    components: replyLayout(reply),
     files,
     attachments: [],
     allowedMentions: { parse: [] },
@@ -316,7 +314,7 @@ export function createPriceHandler({
         return
       }
       const messageId = interaction.message.id
-      const turn = Symbol()
+      const turn = Symbol("price preview edit")
       latestEdits.set(messageId, turn)
       try {
         await watch.time("defer", () => interaction.deferUpdate())

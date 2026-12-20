@@ -234,7 +234,7 @@ prepare those files once for the group.
 
 The pre-commit hooks run `bun fmt`, Stylelint and type-aware `bun lint --staged` on changed files.
 The formatter reads the root `bunfig.toml`. Keep the editor's `.prettierrc.mjs` in sync with it.
-JavaScript and TypeScript rules live in [bunfig.toml](bunfig.toml). We select rules explicitly so a
+JavaScript and TypeScript rules live in the root [bunfig.toml](../bunfig.toml). We select rules explicitly so a
 Bun upgrade cannot silently enable a whole category of new style preferences. Check the effective
 rules for a file with `bun lint --print-config src/pages/cards/SortControls.tsx`. Native buttons
 need an explicit type and an accessible name. The shared `Button` defaults to `type="button"`.

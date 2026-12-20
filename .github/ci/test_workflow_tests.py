@@ -82,7 +82,8 @@ class DirectTestTests(unittest.TestCase):
             "discord-bot/src/respond.ts": {"discord_bot"},
             "carddb/src/sve_carddb/contracts/schema/v3/contract.schema.json": python
             | {"card_data", "rust", "scan", "web", "discord_bot"},
-            "bunfig.toml": {"web"},
+            "bunfig.toml": {"web", "discord_bot"},
+            "eslint-plugin-better-tailwindcss.mjs": {"web", "discord_bot"},
             "Cargo.lock": {"rust", "web"},
             "rust-toolchain.toml": {"rust", "web"},
             "uv.lock": python | {"card_data", "rust"},

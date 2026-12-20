@@ -31,7 +31,7 @@ web/
 └── tests/                     # lint 規則 fixture、靜態檢查
 ```
 
-邊界由 `bun lint` 強制（`web/bunfig.toml`）：`fetch` 只在 `src/data/`、`localStorage`／`sessionStorage` 只在 `src/settings/`，
+邊界由 `bun lint` 強制（`bunfig.toml`）：`fetch` 只在 `src/data/`、`localStorage`／`sessionStorage` 只在 `src/settings/`，
 其他程式碼只能經這兩層的 `index.ts` 匯入。依賴方向：`components`／`pages` → `data`、`settings`、`domain`；`data` → `domain`；
 `domain` 不依賴任何一層。所有能用單元測試釘死的邏輯放 `domain/`。
 

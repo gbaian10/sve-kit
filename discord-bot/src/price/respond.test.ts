@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url"
+
 import { beforeAll, describe, expect, it, mock } from "bun:test"
 
 import { directoryFetcher } from "../data/fetcher"
@@ -69,7 +70,9 @@ describe("several cards matching a price look-up", () => {
   it("are all listed up to nine, two to a row, and each opens its preview", async () => {
     const prices = await replyToPriceQuery(data, "l", { siteUrl: SITE })
     expect(rows(prices).map((row) => row.components.length)).toEqual([2, 2, 2, 1])
-    const chosen = await replyToPriceControl(data, button(prices, "Whelp").custom_id!, undefined)
+    const { custom_id: id } = button(prices, "Whelp")
+    if (id === undefined) throw new Error("missing price control")
+    const chosen = await replyToPriceControl(data, id, undefined)
     expect(chosen?.container.components[0]).toMatchObject({
       type: 10,
       content: "## Prototype Whelp",
@@ -144,7 +147,7 @@ describe("a price preview", () => {
   } as const
   const status = { status: "ok", stale_after_hours: 13 } as const
   /** Shops a to z, named 卡店 A to 卡店 Z. */
-  const SHOPS = [..."abcdefghijklmnopqrstuvwxyz"]
+  const SHOPS = Array.from("abcdefghijklmnopqrstuvwxyz")
   const offer = (
     id: number,
     at: string,
@@ -633,13 +636,14 @@ describe("a price preview", () => {
       const small = await press(large, "小圖")
       const [heading, gallery, overview] = large.container.components
       expect(heading).toEqual({ type: 10, content: "## 試作隊長\n-# 試作の隊長" })
-      expect<unknown>(small.container.components[0]).toEqual({
+      if (heading?.type !== 10 || overview?.type !== 10)
+        throw new Error("missing price preview text")
+      const image = gallery?.type === 12 ? gallery.items[0] : undefined
+      if (!image) throw new Error("missing price preview image")
+      expect(small.container.components[0]).toEqual({
         type: 9,
         components: [heading, overview],
-        accessory: {
-          type: 11,
-          ...(gallery?.type === 12 ? gallery.items[0] : {}),
-        },
+        accessory: { type: 11, ...image },
       })
       expect(small.container.components.some((part) => part.type === 12)).toBe(false)
       expect(small.container.components.slice(1).map((part) => part.type)).toEqual(

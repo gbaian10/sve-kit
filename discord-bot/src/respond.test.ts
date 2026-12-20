@@ -4,14 +4,25 @@ import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+
 import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 
 import type { Fetcher } from "../../web/src/data/cdn"
-import { diskCachedFetcher, directoryFetcher } from "./data/fetcher"
+import { directoryFetcher, diskCachedFetcher } from "./data/fetcher"
 import { type CardData, loadCardData } from "./data/load"
 import { replyToPriceControl, replyToPriceQuery } from "./price/respond"
 import { decodeCustomId, decodeListId, selectedState } from "./reply/custom-id"
 import { type Button, componentsOf, type Reply, type StringSelect } from "./reply/message"
+import {
+  repliesToMessage,
+  replyToCommand,
+  replyToListControl,
+  replyToQuery,
+  replyToState,
+  suggestCards,
+} from "./respond"
+import { buildRecords } from "./search/records"
+import { spelledAlike, withoutNumber } from "./test-utils/cards"
 import {
   boxOf,
   buttonsOf,
@@ -26,16 +37,6 @@ import {
   titleOf,
   topOf,
 } from "./test-utils/layout"
-import { buildRecords } from "./search/records"
-import { spelledAlike, withoutNumber } from "./test-utils/cards"
-import {
-  repliesToMessage,
-  replyToCommand,
-  replyToListControl,
-  replyToQuery,
-  replyToState,
-  suggestCards,
-} from "./respond"
 
 // web's committed synthetic snapshot (`web/fixtures/snapshot`), read the way the bot reads a local
 // export root. Card names here are made up; the real-name query examples live in lookup.test.ts.
@@ -104,7 +105,7 @@ describe("loading a local export root", () => {
     const fetch = directoryFetcher(BASE, ROOT)
     const current = data.regions.jp.snapshot.manifestHash.replace(/^sha256:/u, "")
     const manifest = (hash: string) => `${BASE}/snapshots/manifests/${hash}.json`
-    const changed = (await (await fetch(manifest(current))).text()) + "\n"
+    const changed = `${await (await fetch(manifest(current))).text()}\n`
     const other = createHash("sha256").update(changed).digest("hex")
     let seenIndex = false
     const rotated: Fetcher = async (url, init) => {
@@ -151,7 +152,7 @@ describe("replies", () => {
   })
 
   it("keeps the search link usable for a query with many equivalent separators", async () => {
-    const reply = await replyToQuery(data, "試" + "　".repeat(60) + "作", { siteUrl: SITE })
+    const reply = await replyToQuery(data, `試${"　".repeat(60)}作`, { siteUrl: SITE })
     const link = buttons(reply).find((item) => item.style === 5)
     expect(link?.url).toBe(`${SITE}/cards?q=${encodeURIComponent("試作")}`)
     expect(refusalsOf(reply)).toEqual([])
@@ -362,27 +363,29 @@ describe("replies", () => {
       const picked = candidates(await replyToQuery(data, part)).find((item) =>
         item.label.startsWith(whole),
       )
-      expect(picked).toBeDefined()
-      expect(await replyToQuery(data, whole, { siteUrl: SITE })).toEqual(await press(picked!))
+      if (!picked) throw new Error(`missing candidate for ${whole}`)
+      expect(await replyToQuery(data, whole, { siteUrl: SITE })).toEqual(await press(picked))
     }
   })
 
   it("keeps a mixed list's printings until the reader presses a language button", async () => {
-    const lancer = data.records.byId.get("c:sd01-002")!
-    const squire = data.records.byId.get("c:bp01en-090")!.entries.en!
-    const sharedName = squire.names.find((name) => name.lang === "en")!
+    const lancer = data.records.byId.get("c:sd01-002")
+    const squire = data.records.byId.get("c:bp01en-090")?.entries.en
+    const sharedName = squire?.names.find((name) => name.lang === "en")
+    if (!lancer?.entries.jp || !lancer.entries.en || !squire || !sharedName)
+      throw new Error("missing bilingual list fixtures")
     const records = buildRecords([
       {
         region: "jp",
         sets: data.records.sets.jp,
         isEvolved: () => false,
-        entries: [lancer.entries.jp!],
+        entries: [lancer.entries.jp],
       },
       {
         region: "en",
         sets: data.records.sets.en,
         isEvolved: () => false,
-        entries: [{ ...squire, aliases: [{ ...sharedName, lang: "zh-Hant" }] }, lancer.entries.en!],
+        entries: [{ ...squire, aliases: [{ ...sharedName, lang: "zh-Hant" }] }, lancer.entries.en],
       },
     ])
     const pair = { ...data, records }
@@ -392,7 +395,8 @@ describe("replies", () => {
       "Prototype Lancer · SD01EN-002",
     ])
     const chinese = decodeListId(button(list, "繁中").custom_id ?? "")
-    const switched = await replyToListControl(pair, chinese!)
+    if (!chinese) throw new Error("missing list language control")
+    const switched = await replyToListControl(pair, chinese)
     expect(candidates(switched).map((item) => item.label)).toEqual([
       "Prototype Squire · BP01EN-090",
       "試作槍兵 · SD01-002",
@@ -436,13 +440,16 @@ describe("replies", () => {
 
     const printing = await replyToQuery(data, "BP01-002")
     const chosen = selectedState(select(printing)?.custom_id ?? "", "1102")
-    const other = await replyToState(data, chosen!, { origin: chosen!.origin })
+    if (!chosen) throw new Error("missing printing control")
+    const other = await replyToState(data, chosen, { origin: chosen.origin })
     expect(button(other, "リセット").custom_id).toBe("v3:reset:l:1002:ja:0:1002:ja:0")
   })
 
   it("starts a card picked from a list or a suggestion as its own first state", async () => {
     const list = await replyToQuery(data, "試作")
-    const picked = await press(buttons(list)[0]!)
+    const [candidate] = buttons(list)
+    if (!candidate) throw new Error("missing first candidate")
+    const picked = await press(candidate)
     // Where it starts is where "reset" would lead, so there is no such button yet.
     expect(buttons(picked).some((item) => item.label.includes("リセット"))).toBe(false)
     const origins = buttons(picked).flatMap((item) => decodeCustomId(item.custom_id ?? "") ?? [])
@@ -471,7 +478,8 @@ describe("replies", () => {
       ],
     })
     const chosen = selectedState(menu?.custom_id ?? "", "1102")
-    const other = await replyToState(data, chosen!)
+    if (!chosen) throw new Error("missing printing control")
+    const other = await replyToState(data, chosen)
     expect(footer(other)).toContain("BP01-002a")
     expect(select(other)?.options.map((option) => option.default)).toEqual([undefined, true])
     // A card with one printing has nothing to choose.
@@ -488,11 +496,12 @@ describe("replies", () => {
     ])
     expect(refusalsOf(reply)).toEqual([])
     const chosen = selectedState(select(reply)?.custom_id ?? "", "1102")
-    const other = await replyToState(bare, chosen!)
+    if (!chosen) throw new Error("missing printing control")
+    const other = await replyToState(bare, chosen)
     expect(footer(other).startsWith("番号なし · ")).toBe(true)
     expect(refusalsOf(other)).toEqual([])
     // Its language buttons word it in theirs.
-    const zh = await replyToState(bare, { ...chosen!, lang: "zh-Hant" })
+    const zh = await replyToState(bare, { ...chosen, lang: "zh-Hant" })
     expect(select(zh)?.options[1]?.label.startsWith("無卡號")).toBe(true)
   })
 
@@ -578,7 +587,7 @@ describe("replies", () => {
         expect(textsOf(list)).toEqual(textsOf(japanese))
         expect(numbers(list)).toEqual(numbers(japanese))
         expect(names(list)).not.toEqual(names(japanese))
-        expect(languages(list).map((item) => (item.type === 2 ? item.style : 0))).toEqual(
+        expect(languages(list).map((item) => item.style)).toEqual(
           label === "English" ? [2, 1, 2] : [2, 2, 1],
         )
         for (const candidate of candidates(list)) {
@@ -594,13 +603,15 @@ describe("replies", () => {
       }
       // English is the EN printing, as the English button of a card leads to it.
       const english = await read(japanese, "English")
-      expect(footer(await press(candidates(english)[0]!))).toContain("BP01EN-001")
+      const [candidate] = candidates(english)
+      if (!candidate) throw new Error("missing English candidate")
+      expect(footer(await press(candidate))).toContain("BP01EN-001")
     })
 
     it("opens in English for an EN card number", async () => {
       const reply = await replyToQuery(data, "BP01EN-00", options)
       expect(topOf(reply)).toEqual([17])
-      expect(languages(reply).map((item) => (item.type === 2 ? item.style : 0))).toEqual([2, 1, 2])
+      expect(languages(reply).map((item) => item.style)).toEqual([2, 1, 2])
       expect(numbers(reply).every((number) => number?.startsWith("BP01EN-00"))).toBe(true)
       for (const candidate of candidates(reply))
         expect(decodeCustomId(candidate.custom_id ?? "")).toMatchObject({ lang: "en" })
@@ -619,7 +630,8 @@ describe("replies", () => {
       expect(button(reply, "在 svekit 看全部").url).toBe(`${SITE}/cards?q=BP01-0`)
       expect(componentsOf(reply).length).toBeLessThanOrEqual(40)
       const chinese = await read(reply, "繁中")
-      expect<unknown>(textsOf(chinese)).toEqual([text])
+      if (text === undefined) throw new Error("missing list prompt")
+      expect(textsOf(chinese)).toEqual([text])
       expect(rowsOf(chinese).map((row) => row.components.length)).toEqual([2, 1, 3])
     })
   })
@@ -828,7 +840,7 @@ describe("a base card and its evolved card", () => {
   it("show the evolved card itself for its card number, and the base card for the shared name", async () => {
     expect(title(await replyToQuery(data, "BP01-082"))).toBe("試作の成竜")
     expect(
-      buttons(await replyToQuery(data, "試作の竜騎士")).some((item) => /進化/u.test(item.label)),
+      buttons(await replyToQuery(data, "試作の竜騎士")).some((item) => item.label.includes("進化")),
     ).toBe(false)
   })
 })

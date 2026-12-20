@@ -3,9 +3,8 @@ import { DiscordAPIError } from "discord.js"
 
 import type { CardData } from "../data/load"
 import { priceControlId, readPriceControl } from "../price/preview"
-import { decodeCustomId, encodeCustomId } from "../reply/custom-id"
 import { samplePrices } from "../price/sample"
-import { buttonsOf, footerOf, outsideOf, selectsOf, shapeOf } from "../test-utils/layout"
+import { decodeCustomId, encodeCustomId } from "../reply/custom-id"
 import {
   ASKER,
   controls,
@@ -24,6 +23,7 @@ import {
   STRANGER,
   V2,
 } from "../test-utils/discord"
+import { buttonsOf, footerOf, outsideOf, selectsOf, shapeOf } from "../test-utils/layout"
 import { CARD_COMMAND_NAME, COMMANDS, PRICE_COMMAND_NAME } from "./commands"
 import { createHandlers } from "./handlers"
 
@@ -121,7 +121,7 @@ describe("/sve-price", () => {
       await handlers.onInteraction(card.fake)
       const suggestions = price.respond.mock.calls[0]?.[0] ?? []
       expect(suggestions.map((item) => item.name)).toEqual([expect.stringContaining(number)])
-      expect<unknown>(suggestions).toEqual(card.respond.mock.calls[0]?.[0])
+      expect(price.respond.mock.calls).toEqual(card.respond.mock.calls)
 
       const editReply = mock((_: Sent) => Promise.resolve({ id: "1" }))
       const picked = interaction("command", {
@@ -747,7 +747,7 @@ describe("/sve-price", () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       const checkedAt = Date.now() - 30_000
-      const timestamp = `<t:${Math.floor(checkedAt / 1000)}:R>`
+      const timestamp = `<t:${String(Math.floor(checkedAt / 1000))}:R>`
       const reads = mock(() => Promise.resolve(samplePrices(data, checkedAt)))
       const showing = createHandlers(settings(), data, undefined, reads)
       const editReply = mock((_: Sent) => Promise.resolve({ id: "77" }))
@@ -813,8 +813,8 @@ describe("/sve-price", () => {
 
   it("finishes in the newest state when an earlier edit is still in flight", async () => {
     const handlers = priced()
-    const started = Promise.withResolvers<void>()
-    const release = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
     const finished: string[] = []
     const press = (action: "show" | "close", editReply: () => Promise<{ id: string }>) =>
       handlers.onInteraction(
@@ -826,18 +826,18 @@ describe("/sve-price", () => {
         }).fake,
       )
     const older = press("show", async () => {
-      started.resolve()
+      started.resolve(undefined)
       await release.promise
       finished.push("show")
       return { id: "77" }
     })
     await started.promise
-    const newer = press("close", async () => {
+    const newer = press("close", () => {
       finished.push("close")
-      return { id: "77" }
+      return Promise.resolve({ id: "77" })
     })
     await new Promise<void>((resolve) => setImmediate(resolve))
-    release.resolve()
+    release.resolve(undefined)
     await Promise.all([older, newer])
     expect(finished).toEqual(["show", "close"])
   })
@@ -1021,10 +1021,10 @@ describe("a price look-up that fails", () => {
 describe("the line that reports a price look-up", () => {
   it("says the same for a price look-up, with each download apart, and nothing about its content", async () => {
     const priced = createHandlers(settings(), data, undefined, (_, timing) => {
-      timing?.("access", 1)
-      timing?.("index", 20, 3000, "fetched")
-      timing?.("shops", 0, undefined, "cached")
-      timing?.("latest", 40, 50000, "fetched")
+      timing("access", 1)
+      timing("index", 20, 3000, "fetched")
+      timing("shops", 0, undefined, "cached")
+      timing("latest", 40, 50000, "fetched")
       return Promise.resolve({
         checkedAt: Date.now(),
         book: {

@@ -259,7 +259,9 @@ export function privatePriceReader(
     refreshTimer = setTimeout(() => {
       const background: BackgroundIndex = {}
       void updateIndex(undefined, ignoreTiming, background)
-        .catch(() => scheduleIndexRefresh(indexTtlMs))
+        .catch(() => {
+          scheduleIndexRefresh(indexTtlMs)
+        })
         .finally(() => {
           if (backgroundIndex === background) backgroundIndex = undefined
         })
@@ -274,7 +276,9 @@ export function privatePriceReader(
   ): Promise<HeldIndex> {
     const asked = performance.now()
     const since = () => Math.round(performance.now() - asked)
-    const joined = () => timing("index", since(), undefined, "joined")
+    const joined = () => {
+      timing("index", since(), undefined, "joined")
+    }
     return once(INDEX_KEY, joined, async () => {
       backgroundIndex = background
       const previous = held
@@ -288,9 +292,9 @@ export function privatePriceReader(
         held = { ...previous, checkedAt: Date.now() }
         timing("index", since(), undefined, "revalidated")
       } else {
-        const { value: index } = await read(response, signal, decodeIndex, (bytes) =>
-          timing("index", since(), bytes, "fetched"),
-        )
+        const { value: index } = await read(response, signal, decodeIndex, (bytes) => {
+          timing("index", since(), bytes, "fetched")
+        })
         const keys = listed(index)
         held = { index, keys, etag: response.headers.get("ETag"), checkedAt: Date.now() }
         let dropped = false
@@ -342,7 +346,7 @@ export function privatePriceReader(
       const sent = joining.headers
       if (
         sent?.["CF-Access-Client-Id"] === current["CF-Access-Client-Id"] &&
-        sent?.["CF-Access-Client-Secret"] === current["CF-Access-Client-Secret"]
+        sent["CF-Access-Client-Secret"] === current["CF-Access-Client-Secret"]
       )
         throw error
       return { held: await readFreshIndex(current, timing), headers: current }
@@ -365,14 +369,18 @@ export function privatePriceReader(
       timing(stage, since(), undefined, "cached")
       return kept.value as T
     }
-    const joined = () => timing(stage, since(), undefined, "joined")
+    const joined = () => {
+      timing(stage, since(), undefined, "joined")
+    }
     return once(key, joined, async () => {
       const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       const { value: file, bytes } = await read(
         await send(key, headers, signal),
         signal,
         decode,
-        (bytes) => timing(stage, since(), bytes, "fetched"),
+        (bytes) => {
+          timing(stage, since(), bytes, "fetched")
+        },
       )
       keep(key, file, bytes)
       return file

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
+
 import { describe, expect, it } from "bun:test"
 
 import { EMOJI_FILES } from "./discord/emoji-sync"
@@ -9,12 +9,8 @@ import { EMOJI_FILES } from "./discord/emoji-sync"
 // The bot is built from web's modules by path, so a change there can break it. CI and the
 // pre-push hooks run the bot's checks for the web paths they list; this keeps the lists whole.
 
-const REPO = fileURLToPath(new URL("../..", import.meta.url))
+const REPO = path.resolve(import.meta.dirname, "../..")
 const read = (file: string) => readFileSync(path.join(REPO, file), "utf8")
-
-function yaml<T>(source: string): T {
-  return Bun.YAML.parse(source) as T
-}
 
 interface WorkflowStep {
   id?: string
@@ -22,12 +18,12 @@ interface WorkflowStep {
 }
 
 function ciPaths(): string[] {
-  const workflow = yaml<{ jobs: { changes: { steps: WorkflowStep[] } } }>(
-    read(".github/workflows/ci.yml"),
-  )
+  const workflow = Bun.YAML.parse(read(".github/workflows/ci.yml")) as {
+    jobs: { changes: { steps: WorkflowStep[] } }
+  }
   const filters = workflow.jobs.changes.steps.find((step) => step.id === "filter")?.with?.filters
   if (!filters) throw new Error("missing workflow path filters")
-  return yaml<{ discord_bot: string[] }>(filters).discord_bot
+  return (Bun.YAML.parse(filters) as { discord_bot: string[] }).discord_bot
 }
 
 interface Hook {
@@ -37,7 +33,7 @@ interface Hook {
 }
 
 function hookPaths(id: string): string {
-  const config = yaml<{ repos: { hooks: Hook[] }[] }>(read(".pre-commit-config.yaml"))
+  const config = Bun.YAML.parse(read(".pre-commit-config.yaml")) as { repos: { hooks: Hook[] }[] }
   const hook = config.repos.flatMap((repo) => repo.hooks).find((entry) => entry.id === id)
   if (!hook?.files || !hook.stages?.includes("pre-push"))
     throw new Error(`missing pre-push filter for ${id}`)
@@ -80,6 +76,7 @@ describe("the paths that run the bot's checks", () => {
     const selected = (file: string) => globs.some((glob) => path.matchesGlob(file, glob))
     expect(included).toContain("carddb/src/sve_carddb/contracts/schema/v3/contract.schema.json")
     expect(included.filter((file) => !selected(file))).toEqual([])
+    expect(selected("bunfig.toml")).toBe(true)
     expect(excluded.filter(selected)).toEqual([])
   })
 

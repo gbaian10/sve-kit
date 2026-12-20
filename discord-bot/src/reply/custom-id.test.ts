@@ -15,7 +15,7 @@ const ORIGIN: CardState = { intId: 60593, lang: "zh-Hant", face: 0 }
 
 describe("custom_id", () => {
   it("round-trips every action, language, face and image size, with or without the asking user", () => {
-    const states: ControlState[] = [
+    const states = [
       { action: "show", ...ORIGIN, imageSize: "large", origin: ORIGIN },
       {
         action: "lang",
@@ -80,13 +80,13 @@ describe("custom_id", () => {
         origin: ORIGIN,
         userId: "123456789012345678",
       },
-    ]
+    ] as const satisfies readonly ControlState[]
     for (const state of states) expect(decodeCustomId(encodeCustomId(state))).toEqual(state)
-    expect(encodeCustomId(states[0]!)).toBe("v3:show:l:60593:zh:0:60593:zh:0")
-    expect(encodeCustomId(states[1]!)).toBe("v3:lang:s:20803:ja:0:60593:zh:0:123456789012345678")
-    expect(encodeCustomId(states.at(-1)!)).toBe(
-      "v3:price:s:1030:ja:0:60593:zh:0:123456789012345678",
-    )
+    expect(encodeCustomId(states[0])).toBe("v3:show:l:60593:zh:0:60593:zh:0")
+    expect(encodeCustomId(states[1])).toBe("v3:lang:s:20803:ja:0:60593:zh:0:123456789012345678")
+    const last = states.at(-1)
+    if (!last) throw new Error("missing control state")
+    expect(encodeCustomId(last)).toBe("v3:price:s:1030:ja:0:60593:zh:0:123456789012345678")
     // A control that does not say draws the image large.
     expect(encodeCustomId({ action: "show", ...ORIGIN, origin: ORIGIN })).toBe(
       "v3:show:l:60593:zh:0:60593:zh:0",

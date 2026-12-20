@@ -7,7 +7,7 @@ import type { PrivatePrices } from "./source"
 // every state a quote can be in.
 
 const HOUR = 3_600_000
-const SHOPS = [..."ABCDEF"]
+const SHOPS = Array.from("ABCDEF")
 
 function sampleOffers(intId: number, now: number): Offer[] {
   let seed = (intId ^ (intId / 2 ** 32)) >>> 0

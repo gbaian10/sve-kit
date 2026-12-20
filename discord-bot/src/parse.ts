@@ -31,7 +31,7 @@ export function parseCardQueries(content: string, options: ParseOptions = {}): P
   let ignored = 0
   for (const match of content.replace(CODE, " ").matchAll(REFERENCE)) {
     if (match[1] !== undefined) continue
-    const query = (match[2] ?? "").trim().replace(/\s+/gu, " ")
+    const query = (match[2] ?? "").trim().replaceAll(/\s+/gu, " ")
     if (query === "" || Array.from(query).length > maxLength) continue
     const key = query.normalize("NFKC").toLowerCase()
     if (seen.has(key)) continue

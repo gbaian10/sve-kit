@@ -208,7 +208,7 @@ repos:
         # Let Git discover the root from web/ while preserving GIT_INDEX_FILE for partial commits.
         entry: env -u GIT_DIR mise exec -- bun run --cwd web lint:js:prepared --staged
         pass_filenames: false
-        files: &web_paths ^(web/|sim/battle-contract/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|mise\.toml$|\.pre-commit-config\.yaml$)
+        files: &web_paths ^(web/|sim/battle-contract/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|mise\.toml$|bunfig\.toml$|eslint-plugin-better-tailwindcss\.mjs$|\.pre-commit-config\.yaml$)
         stages: [pre-commit]
       - id: web-lint
         name: bun lint (web)
@@ -270,11 +270,11 @@ repos:
           )
         stages: [pre-push]
       - id: discord-bot-lint
-        name: bun lint (discord-bot tests)
+        name: bun lint (discord-bot)
         language: system
         entry: mise exec -- bun run --cwd discord-bot lint
         pass_filenames: false
-        files: ^(discord-bot/|mise\.toml$|\.pre-commit-config\.yaml$)
+        files: ^(discord-bot/|bunfig\.toml$|eslint-plugin-better-tailwindcss\.mjs$|web/(package\.json|bun\.lock)$|mise\.toml$|\.pre-commit-config\.yaml$)
         stages: [pre-push]
       - id: discord-bot-test
         name: bun test (discord-bot)

@@ -1,5 +1,6 @@
 import { NOTFOUND } from "node:dns"
 import { getSystemErrorMap } from "node:util"
+
 import { DiscordAPIError, DiscordjsErrorCodes } from "discord.js"
 
 // What the adapter writes to its log, and how it times the stages of an event.

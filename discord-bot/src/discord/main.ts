@@ -12,7 +12,7 @@ import {
   Routes,
 } from "discord.js"
 
-import { diskCachedFetcher, directoryFetcher } from "../data/fetcher"
+import { directoryFetcher, diskCachedFetcher } from "../data/fetcher"
 import { type CardData, loadCardData } from "../data/load"
 import { type EmojiTable, emojiTable, NO_EMOJI } from "../reply/emoji"
 import { stringsOf } from "../reply/strings"
@@ -111,12 +111,15 @@ function connect(config: BotConfig, data: CardData, emoji: EmojiTable): Promise<
     onInteraction(interaction).catch(async (error: unknown) => {
       report("interaction-failed", error)
       if (!interaction.isRepliable() || interaction.replied || interaction.deferred) return
-      await interaction
-        .reply({
-          content: stringsOf(localeLang(interaction.locale)).failed,
-          flags: MessageFlags.Ephemeral,
-        })
-        .catch(() => undefined)
+      const fallback = interaction.reply({
+        content: stringsOf(localeLang(interaction.locale)).failed,
+        flags: MessageFlags.Ephemeral,
+      })
+      try {
+        await fallback
+      } catch {
+        // The original interaction failure has already been logged.
+      }
     })
   })
   client.on(Events.Error, (error) => {
