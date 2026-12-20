@@ -8,7 +8,7 @@ export function helper() {
 }
 
 // case: hook order -> react-hooks/rules-of-hooks
-export function Conditional({ ok }: { ok: boolean }) {
+export function Conditional({ ok }: { readonly ok: boolean }) {
   if (ok) useState(false)
   return <p>{helper()}</p>
 }

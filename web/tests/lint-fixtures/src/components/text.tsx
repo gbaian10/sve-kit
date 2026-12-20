@@ -14,10 +14,10 @@ export const Translated = () => {
 export const LiteralText = () => <p>Hello world</p>
 
 // case: full-width punctuation is copy, ASCII and symbols are not -> no-restricted-syntax
-export const Separators = ({ on }: { on: boolean }) => <p>1 / 2 × {on ? "・" : "-"}</p>
+export const Separators = ({ on }: { readonly on: boolean }) => <p>1 / 2 × {on ? "・" : "-"}</p>
 
 // case: literal string in a JSX expression -> no-restricted-syntax
-export const LiteralExpression = ({ on }: { on: boolean }) => <p>{on ? "Enabled" : ""}</p>
+export const LiteralExpression = ({ on }: { readonly on: boolean }) => <p>{on ? "Enabled" : ""}</p>
 
 // case: literal aria-label -> no-restricted-syntax
 export const LiteralAriaLabel = () => <button type="button" aria-label="Close" />
@@ -29,7 +29,7 @@ export const LiteralPlaceholder = () => <input aria-label="Search" placeholder="
 export const LiteralAlt = () => <img src="/a.png" alt="Card art" />
 
 // case: translated keys and non-copy props -> none
-export const Dynamic = ({ on }: { on: boolean }) => {
+export const Dynamic = ({ on }: { readonly on: boolean }) => {
   const { t } = useTranslation()
   return (
     <span title={t(on ? "on" : "off")} data-state="ready">
@@ -39,7 +39,9 @@ export const Dynamic = ({ on }: { on: boolean }) => {
 }
 
 // case: an attribute expression can contain copy -> no-restricted-syntax
-export const ExpressionTitle = ({ on }: { on: boolean }) => <span title={on ? "Enabled" : ""} />
+export const ExpressionTitle = ({ on }: { readonly on: boolean }) => (
+  <span title={on ? "Enabled" : ""} />
+)
 
 // case: only CardImage has a typed alt mode -> no-restricted-syntax
 export const NativeAlt = () => <img src="/a.png" alt="decorative" />

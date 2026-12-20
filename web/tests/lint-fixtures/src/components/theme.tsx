@@ -57,7 +57,9 @@ export const StyleLayout = () => <div style={{ gridTemplateColumns: "repeat(3, 1
 export const Note = () => <div data-note="bg-gray-900 dark:text-text" />
 
 // bypass: class assembled from a template literal -> none
-export const Template = ({ tone }: { tone: string }) => <div className={`bg-${tone}-900`} />
+export const Template = ({ tone }: { readonly tone: string }) => (
+  <div className={`bg-${tone}-900`} />
+)
 
 // bypass: style object held in a variable -> none
 const raw = { color: "red" }
