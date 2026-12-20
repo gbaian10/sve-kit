@@ -17,6 +17,7 @@ import {
 import { buildSnapshot } from "../../../scripts/fixture/build"
 import { type Card, CARDS } from "../../../scripts/fixture/cards"
 import { routes } from "../../app/routes"
+import { useRouteEdition, useSearchReadiness } from "../../app/snapshot"
 import { createDeck } from "../../domain/deck/model"
 import type { Deck, DeckBasis } from "../../domain/deck/types"
 import type { UiLanguage } from "../../i18n"
@@ -78,6 +79,26 @@ afterEach(async () => {
   if (state.status === "ready") for (const deck of state.decks) await decksStore.remove(deck.id)
 })
 
+function SearchFixture() {
+  const edition = useRouteEdition()
+  const status = useSearchReadiness(edition)
+  return status.phase === "ready" && status.edition === edition ? (
+    <span data-testid="search-ready" />
+  ) : null
+}
+
+async function prepareSearch(initialEntry: string) {
+  const { container, unmount } = await renderRoutes(
+    [{ path: "/decks/:deckId", Component: SearchFixture }],
+    { initialEntries: [initialEntry] },
+  )
+  try {
+    await within(container).findByTestId("search-ready")
+  } finally {
+    unmount()
+  }
+}
+
 async function openBuilder({
   basis = { kind: "class", classCode: "royal" },
   edition = "jp",
@@ -95,10 +116,20 @@ async function openBuilder({
   )
   await decksStore.save({ ...deck, main })
   prefsStore.set({ uiLanguage, viewMode: "grid" })
-  const { router } = await renderRoutes(routes, {
-    initialEntries: [`/decks/${deck.id}${edition === "en" ? "?ed=en" : ""}`],
-  })
+  const initialEntry = `/decks/${deck.id}${edition === "en" ? "?ed=en" : ""}`
+  // The cold search index and the builder render compete on jsdom's thread.
+  await prepareSearch(initialEntry)
+  const { router } = await renderRoutes(routes, { initialEntries: [initialEntry] })
   return { ...deck, router }
+}
+
+function findPoolCard(name: RegExp) {
+  // A missing card is normal while the worker loads. Only print the DOM if the wait fails.
+  return waitFor(() => {
+    const card = screen.queryByRole("link", { name })
+    if (!card) throw new Error(`Card pool did not show a link matching ${name.toString()}`)
+    return card
+  })
 }
 
 function setAprilDay(day: number) {
@@ -188,8 +219,8 @@ describe("DeckBuilderPage", () => {
     setTestClock(new Date(2026, 2, 31, 12))
     const deck = await openBuilder({ basis: { kind: "class", classCode: "witch" } })
     const user = userEvent.setup()
-    const mage = await screen.findByRole("link", { name: /BP01-021/u })
-    const fireball = await screen.findByRole("link", { name: /BP01-020/u })
+    const mage = await findPoolCard(/BP01-021/u)
+    const fireball = await findPoolCard(/BP01-020/u)
     const add = () => screen.getByRole("button", { name: "加一張 試作の魔導士" })
     await waitFor(() => {
       expect(add()).toBeEnabled()
@@ -241,11 +272,9 @@ describe("DeckBuilderPage", () => {
       uiLanguage: "en",
     })
     const user = userEvent.setup()
-    const fireball = await screen.findByRole("link", { name: /BP01EN-020/u })
+    const fireball = await findPoolCard(/BP01EN-020/u)
     expect(await within(fireball).findByText("Banned")).toBeVisible()
-    expect(
-      within(await screen.findByRole("link", { name: /BP01EN-021/u })).queryByText("Limit 1"),
-    ).not.toBeInTheDocument()
+    expect(within(await findPoolCard(/BP01EN-021/u)).queryByText("Limit 1")).not.toBeInTheDocument()
     const add = screen.getByRole("button", { name: "Add one Prototype Fireball" })
     await user.click(add)
     expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-020", count: 1 }])
@@ -299,19 +328,19 @@ describe("DeckBuilderPage", () => {
 
   it("filters a shared promo pack by the selected title on each card", async () => {
     await openBuilder({ basis: { kind: "title", titleCode } })
-    const matching = await screen.findByRole("link", { name: /PR-008/u })
+    const matching = await findPoolCard(/PR-008/u)
     expect(matching).toBeVisible()
     expect(screen.queryByRole("link", { name: /PR-00[19]/u })).not.toBeInTheDocument()
 
     await userEvent.setup().click(screen.getByRole("switch", { name: "只看可放進這副牌組的卡" }))
-    expect(await screen.findByRole("link", { name: /PR-009/u })).toBeVisible()
-    expect(await screen.findByRole("link", { name: /PR-001/u })).toBeVisible()
+    expect(await findPoolCard(/PR-009/u)).toBeVisible()
+    expect(await findPoolCard(/PR-001/u)).toBeVisible()
   })
 
   it("keeps unsupported cards buildable and reports them alongside construction checks", async () => {
     const deck = await openBuilder({ basis: { kind: "class", classCode: "elf" } })
     const user = userEvent.setup()
-    const card = await screen.findByRole("link", { name: /BP01-010/u })
+    const card = await findPoolCard(/BP01-010/u)
     expect(card).toHaveTextContent("引擎尚未支援")
     await user.click(await screen.findByRole("button", { name: "加一張 試作の妖精" }))
     await waitFor(() => {
