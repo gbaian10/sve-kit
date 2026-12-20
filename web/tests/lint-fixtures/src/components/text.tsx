@@ -13,6 +13,9 @@ export const Translated = () => {
 // case: literal JSX text -> no-restricted-syntax
 export const LiteralText = () => <p>Hello world</p>
 
+// case: full-width punctuation is copy, ASCII and symbols are not -> no-restricted-syntax
+export const Separators = ({ on }: { on: boolean }) => <p>1 / 2 × {on ? "・" : "-"}</p>
+
 // case: literal string in a JSX expression -> no-restricted-syntax
 export const LiteralExpression = ({ on }: { on: boolean }) => <p>{on ? "Enabled" : ""}</p>
 
