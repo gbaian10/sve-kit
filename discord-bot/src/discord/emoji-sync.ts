@@ -2,12 +2,11 @@ import { createHash } from "node:crypto"
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
 
 import type { DesignClass } from "../../../web/src/domain/classes"
 import type { NamedMarkerId } from "../../../web/src/domain/textMarkers"
-import { classEmoji, EMOJI_PREFIX, emojiName } from "../reply/emoji"
 import { DRAWN_EMOJIS } from "../price/badges"
+import { classEmoji, EMOJI_PREFIX, emojiName } from "../reply/emoji"
 
 // Uploading the application's emojis. The images are the site's own files under
 // `web/src/assets` (the official ones are not covered by the repository's licence and are used
@@ -73,7 +72,7 @@ const MAX_BYTES = 256 * 1024
 const RECIPE = `png-${String(SIZE)}-1`
 
 /** `web/src/assets`, found from wherever this file runs (source tree or the built bundle). */
-export function findAssets(from = path.dirname(fileURLToPath(import.meta.url))): string {
+export function findAssets(from = import.meta.dirname): string {
   for (let directory = from; ; directory = path.dirname(directory)) {
     const candidate = path.join(directory, "web", "src", "assets")
     if (existsSync(path.join(candidate, "official"))) return candidate

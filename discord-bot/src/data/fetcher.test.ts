@@ -2,10 +2,11 @@ import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
+
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 
 import type { Fetcher } from "../../../web/src/data/cdn"
-import { diskCachedFetcher, directoryFetcher } from "./fetcher"
+import { directoryFetcher, diskCachedFetcher } from "./fetcher"
 
 const BASE = "https://export.invalid/root"
 let directory: string

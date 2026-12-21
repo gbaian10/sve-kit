@@ -370,35 +370,37 @@ describe("query rules", () => {
 describe("a character's name typed without the title, with a character wrong", () => {
   const titled = testRecords([
     ...CARDS,
-    ...[
+    ...(
       [
-        "omen",
-        "侮蔑の絶傑・ガルミーユ",
-        "侮蔑絕傑‧嘉魯蜜兒",
-        "Galmieux, Omen of Disdain",
-        "BP05-052",
-      ],
-      [
-        "fifth",
-        "第五の絶傑・ガルミーユ",
-        "第五絕傑‧嘉魯蜜兒",
-        "Galmieux, the Fifth Omen",
-        "BP10-LD05",
-      ],
-      [
-        "ardent",
-        "烈絶の侮蔑・ガルミーユ",
-        "烈絕侮蔑‧嘉魯蜜兒",
-        "Galmieux, Ardent Disdain",
-        "BP15-057",
-      ],
-    ].map(([id, ja, zh, en, cardNo]) => ({
-      id: id!,
-      ja: ja!,
-      zh: zh!,
-      en: en!,
-      jp: [cardNo!],
-      enNos: [`${cardNo!}EN`],
+        [
+          "omen",
+          "侮蔑の絶傑・ガルミーユ",
+          "侮蔑絕傑‧嘉魯蜜兒",
+          "Galmieux, Omen of Disdain",
+          "BP05-052",
+        ],
+        [
+          "fifth",
+          "第五の絶傑・ガルミーユ",
+          "第五絕傑‧嘉魯蜜兒",
+          "Galmieux, the Fifth Omen",
+          "BP10-LD05",
+        ],
+        [
+          "ardent",
+          "烈絶の侮蔑・ガルミーユ",
+          "烈絕侮蔑‧嘉魯蜜兒",
+          "Galmieux, Ardent Disdain",
+          "BP15-057",
+        ],
+      ] as const
+    ).map(([id, ja, zh, en, cardNo]) => ({
+      id,
+      ja,
+      zh,
+      en,
+      jp: [cardNo],
+      enNos: [`${cardNo}EN`],
     })),
   ])
   const all = ["c:omen", "c:fifth", "c:ardent"]
@@ -461,8 +463,10 @@ describe("base and evolved cards of one name", () => {
   })
 
   it("stay separate when the name has more than one base card, so nothing is guessed", () => {
+    const princess = CARDS.find((item) => item.id === "princess")
+    if (!princess) throw new Error("missing princess fixture")
     const twin = {
-      ...CARDS.find((item) => item.id === "princess")!,
+      ...princess,
       id: "princess-2",
       jp: ["BP22-001"],
       enNos: [],

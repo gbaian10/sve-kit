@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url"
+
 import { expect, it } from "bun:test"
 
 const bot = fileURLToPath(new URL("..", import.meta.url))
@@ -11,6 +12,12 @@ export const file = Bun.file("sample.txt")
 export const globalFile = globalThis.Bun.file("sample.txt")
 `
 
+const NODE_RUNTIME_RULES = new Set([
+  "@typescript-eslint/no-restricted-imports",
+  "no-restricted-globals",
+  "no-restricted-syntax",
+])
+
 function diagnostics(filename: string) {
   const result = Bun.spawnSync(
     [process.execPath, "run", "lint", "--stdin", "--stdin-filename", filename, "--format=json"],
@@ -19,7 +26,10 @@ function diagnostics(filename: string) {
   const output = JSON.parse(result.stdout.toString()) as { messages: { ruleId: string }[] }[]
   return {
     status: result.exitCode,
-    rules: output.flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId)).sort(),
+    rules: output
+      .flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId))
+      .filter((rule) => NODE_RUNTIME_RULES.has(rule))
+      .sort(),
   }
 }
 
@@ -37,5 +47,5 @@ it("rejects Bun APIs in source that must remain compatible with Node.js", () => 
 })
 
 it("allows Bun APIs in test files", () => {
-  expect(diagnostics("src/node-runtime-sample.test.ts")).toEqual({ status: 0, rules: [] })
+  expect(diagnostics("src/node-runtime-sample.test.ts").rules).toEqual([])
 })

@@ -968,20 +968,20 @@ jobs:
         with:
           cache: true
           cache_save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      # Read only: the web job saves this cache, and the Discord bot adds two small packages to it.
+      # Reuse the web job's download cache without saving from this job.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
-      # The Discord bot imports web's modules by path, so it needs web's packages besides its own.
-      - name: Install web and Discord bot packages
-        run: |
-          bun install --cwd web --frozen-lockfile
-          bun install --cwd discord-bot --frozen-lockfile
+      - name: Install Discord bot packages
+        run: bun install --cwd discord-bot --frozen-lockfile
+      - name: Discord bot lint
+        run: bun run --cwd discord-bot lint
+      # Type checking and tests also use packages imported by web's shared modules.
+      - name: Install web packages
+        run: bun install --cwd web --frozen-lockfile
       - name: Discord bot types
         run: bun run --cwd discord-bot typecheck
-      - name: Discord bot test lint
-        run: bun run --cwd discord-bot lint
       - name: Bun test (Discord bot)
         env:
           TEST_LOG: ${{ runner.temp }}/sve-discord-bot-test.log

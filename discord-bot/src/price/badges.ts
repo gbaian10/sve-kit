@@ -66,12 +66,11 @@ function draw(badge: Badge): string {
   const size = String(SIZE)
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
-    `<rect x="6" y="6" width="116" height="116" rx="26" fill="${badge.color}"/>` +
-    (badge.strokes === ""
-      ? ""
-      : `<path d="${badge.strokes}" fill="none" stroke="#fff" stroke-width="${String(STROKE)}" stroke-linecap="round" stroke-linejoin="round"/>`) +
-    (badge.filled === undefined ? "" : `<path d="${badge.filled}" fill="#fff"/>`) +
-    `</svg>`
+    `<rect x="6" y="6" width="116" height="116" rx="26" fill="${badge.color}"/>${
+      badge.strokes === ""
+        ? ""
+        : `<path d="${badge.strokes}" fill="none" stroke="#fff" stroke-width="${String(STROKE)}" stroke-linecap="round" stroke-linejoin="round"/>`
+    }${badge.filled === undefined ? "" : `<path d="${badge.filled}" fill="#fff"/>`}</svg>`
   )
 }
 

@@ -246,8 +246,8 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [manual]
-      # The Discord bot imports web's modules by path, so both run for those too: the same paths as
-      # the discord_bot filter in ci.yml. Other web changes do not require discord-bot/node_modules.
+      # The Discord bot imports web's modules by path, so its checks use the same paths as the
+      # discord_bot filter in ci.yml. Other web changes do not require discord-bot/node_modules.
       - id: discord-bot-typecheck
         name: bun check (discord-bot)
         language: system
@@ -270,11 +270,11 @@ repos:
           )
         stages: [pre-push]
       - id: discord-bot-lint
-        name: bun lint (discord-bot tests)
+        name: bun lint (discord-bot)
         language: system
         entry: mise exec -- bun run --cwd discord-bot lint
         pass_filenames: false
-        files: ^(discord-bot/|mise\.toml$|\.pre-commit-config\.yaml$)
+        files: *discord_bot_paths
         stages: [pre-push]
       - id: discord-bot-test
         name: bun test (discord-bot)

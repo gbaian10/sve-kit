@@ -1,7 +1,5 @@
 import { describe, expect, it } from "bun:test"
 
-import type { CardView, RelatedCard } from "./card"
-import type { CardState } from "./custom-id"
 import {
   buttonsOf,
   effectOf,
@@ -15,6 +13,8 @@ import {
   titleOf,
   topOf,
 } from "../test-utils/layout"
+import type { CardView, RelatedCard } from "./card"
+import type { CardState } from "./custom-id"
 import {
   type Button,
   cardReply,
@@ -55,7 +55,7 @@ const view = (over: Partial<CardView> = {}): CardView => ({
 const related = (count: number): RelatedCard[] =>
   Array.from({ length: count }, (_, index) => ({
     state: { intId: 2000 + index, lang: "zh-Hant", face: 0 },
-    name: `試作卡 ${index + 1}`,
+    name: `試作卡 ${String(index + 1)}`,
     cardNo: `BP01-T${String(index + 1).padStart(2, "0")}`,
     designClass: index % 2 === 0 ? "dragon" : "neutral",
   }))
@@ -566,7 +566,8 @@ describe("the rows of controls", () => {
 
   it("add the card number to the buttons when two mentioned cards share a name", () => {
     const [first, second] = related(2)
-    const row = rows(view({ related: [first!, { ...second!, name: first!.name }] }))[1]
+    if (!first || !second) throw new Error("missing mentioned cards")
+    const row = rows(view({ related: [first, { ...second, name: first.name }] }))[1]
     expect(row?.components.map((item) => (item as Button).label)).toEqual([
       "試作卡 1 · BP01-T01",
       "試作卡 1 · BP01-T02",

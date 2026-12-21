@@ -6,7 +6,7 @@ import { normalizeText } from "../../../web/src/domain/normalize"
 
 /** Search-normalized text with hiragana read as katakana, so `ごぶりん` finds `ゴブリン`. */
 export function foldName(text: string): string {
-  return normalizeText(text).replace(/[ぁ-ゖ]/gu, (kana) =>
+  return normalizeText(text).replaceAll(/[ぁ-ゖ]/gu, (kana) =>
     String.fromCodePoint((kana.codePointAt(0) ?? 0) + 0x60),
   )
 }

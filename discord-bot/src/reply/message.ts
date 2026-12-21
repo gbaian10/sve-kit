@@ -1,5 +1,6 @@
 import { normalizeText } from "../../../web/src/domain/normalize"
 import type { Region, TextLang } from "../../../web/src/domain/search"
+import { CHOICES_PER_ROW } from "../search/lookup"
 import type { CardView, PrintingOption, RelatedCard } from "./card"
 import { CLASS_COLOR } from "./colors"
 import {
@@ -15,12 +16,11 @@ import {
   classEmoji,
   costEmoji,
   DEFENSE_EMOJI,
-  EVOLVE_EMOJI,
   emojiParts,
   type EmojiTable,
+  EVOLVE_EMOJI,
   NO_EMOJI,
 } from "./emoji"
-import { CHOICES_PER_ROW } from "../search/lookup"
 import { LANGUAGE_BUTTONS, stringsOf } from "./strings"
 import { cardTextToMarkdown, escapeMarkdown, truncate } from "./text"
 
@@ -563,10 +563,11 @@ export function choicesBox(
   const rows: Button[][] = []
   for (let start = 0; start < buttons.length; start += CHOICES_PER_ROW)
     rows.push(buttons.slice(start, start + CHOICES_PER_ROW))
-  if (rest > 0 && options.siteUrl !== undefined) {
+  const { siteUrl } = options
+  if (rest > 0 && siteUrl !== undefined) {
     const edition = options.searchRegion === "en" ? "&ed=en" : ""
     const searchUrl = (value: string) =>
-      `${options.siteUrl}/cards?q=${encodeURIComponent(value.toWellFormed())}${edition}`
+      `${siteUrl}/cards?q=${encodeURIComponent(value.toWellFormed())}${edition}`
     let url = searchUrl(options.query)
     if (url.length > 512) url = searchUrl(normalizeText(options.query))
     if (url.length <= 512) rows.push([{ type: 2, style: 5, label: strings.seeAll, url }])
