@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url"
+
 import { type Mock, mock } from "bun:test"
 import type { Interaction, Message } from "discord.js"
 

@@ -4,9 +4,9 @@ import {
   sharedAnnotatedTextResolver,
 } from "../../../web/src/data/annotated-text"
 import { type CardSummary, nameOf } from "../../../web/src/data/catalog"
-import { arrayValue, type JsonObject } from "../../../web/src/data/format-v3/json"
-import { classStyle, type DesignClass } from "../../../web/src/domain/classes"
+import { arrayValue, type JsonObject, stringValue } from "../../../web/src/data/format-v3/json"
 import { printingPath } from "../../../web/src/domain/cardRoute"
+import { classStyle, type DesignClass } from "../../../web/src/domain/classes"
 import type { NameSource } from "../../../web/src/domain/nameDisplay"
 import type { Region, TextLang } from "../../../web/src/domain/search"
 import { representativePrinting } from "../../../web/src/domain/search-match"
@@ -95,7 +95,7 @@ export function listedNumber(
   printing: Pick<CardSummary, "cardNo" | "printedCode">,
   lang: TextLang,
 ): string {
-  return printing.cardNo || printing.printedCode || stringsOf(lang).noCardNo
+  return [printing.cardNo, printing.printedCode].find(Boolean) ?? stringsOf(lang).noCardNo
 }
 
 const ORIGINAL: Record<Region, TextLang> = { jp: "ja", en: "en" }
@@ -144,7 +144,7 @@ export function isTokenDefinition(shown: AnnotatedText, selected: SelectedText):
   const traits = new Set(
     selected.concepts.filter((concept) => concept["category"] === "trait").map((c) => c["id"]),
   )
-  const covered = new Array<boolean>(text.length).fill(false)
+  const covered = Array.from({ length: text.length }, () => false)
   let named = false
   for (const occurrence of occurrences) {
     if (typeof occurrence !== "object" || occurrence === null || Array.isArray(occurrence)) continue
@@ -183,9 +183,7 @@ async function effectOf(
 ): Promise<EffectText | null> {
   const resolver = sharedAnnotatedTextResolver(data.client)
   const owner: JsonObject = { kind: "face_revision", id: revisionId }
-  let translated = false
-  let machine = false
-  let lowConfidence = false
+  const translation = { shown: false, machine: false, lowConfidence: false }
   const mentioned: Mention[] = []
   const read = async (field: string, ordinal: number | null): Promise<string> => {
     const selected = await resolver.resolve({ owner, field, ordinal }, lang)
@@ -201,15 +199,15 @@ async function effectOf(
           mentioned.push({ cardId, conceptId })
     }
     const shown = selected.translated?.unit["lang"] === lang ? selected.translated : undefined
-    if (!shown) return String(selected.original.unit["text"] ?? "")
-    translated = true
+    if (!shown) return stringValue(selected.original.unit["text"] ?? "")
+    translation.shown = true
     // A token definition line has no wording of its own to judge (see `isTokenDefinition`).
     if (!(field === "section" && isTokenDefinition(shown, selected))) {
       const origin = selected.translation?.["origin"]
-      if (origin !== "official" && origin !== "project") machine = true
-      if (selected.translation?.["low_confidence"] === true) lowConfidence = true
+      if (origin !== "official" && origin !== "project") translation.machine = true
+      if (selected.translation?.["low_confidence"] === true) translation.lowConfidence = true
     }
-    return String(shown.unit["text"] ?? "")
+    return stringValue(shown.unit["text"] ?? "")
   }
   try {
     const selected = await resolver.resolve({ owner, field: "effect", ordinal: null }, lang)
@@ -219,9 +217,10 @@ async function effectOf(
       const text = await read("section", section.ordinal)
       parts.push(section.label === undefined ? text : `${section.label}\n${text}`)
     }
+    const { shown, machine, lowConfidence } = translation
     return {
       parts: parts.filter((part) => part !== ""),
-      ...(translated ? { translation: { machine, lowConfidence } } : {}),
+      ...(shown ? { translation: { machine, lowConfidence } } : {}),
       mentioned,
     }
   } catch {
@@ -246,7 +245,7 @@ export async function readCardView(
   const record = data.records.byId.get(ref.cardId)
   const faces = index.facesOf(ref.cardId)
   const face = wanted.face < faces.length ? wanted.face : 0
-  const faceId = String(faces[face]?.["id"] ?? front.faceId)
+  const faceId = stringValue(faces[face]?.["id"] ?? front.faceId)
   const revision =
     index.displayRevision(faceId, ref.region, ref.printingId) ??
     index.displayRevision(faceId, ref.region)

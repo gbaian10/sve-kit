@@ -270,7 +270,7 @@ repos:
           )
         stages: [pre-push]
       - id: discord-bot-lint
-        name: bun lint (discord-bot tests)
+        name: bun lint (discord-bot)
         language: system
         entry: mise exec -- bun run --cwd discord-bot lint
         pass_filenames: false

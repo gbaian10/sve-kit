@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { createHash } from "node:crypto"
 import path from "node:path"
+
 import { afterAll, afterEach, beforeAll, describe, expect, it, mock, vi } from "bun:test"
 
 import { type PriceCacheReport, type PriceTiming, privatePriceReader } from "./source"
@@ -133,14 +134,20 @@ function site(files: Map<string, unknown>) {
     fail: (key: string) => failing.add(key),
     heal: (key: string) => failing.delete(key),
     hold: (key?: string) => {
-      const started = Promise.withResolvers<void>()
-      const finished = Promise.withResolvers<void>()
-      held = { key, arrived: started.resolve, until: finished.promise }
+      const started = Promise.withResolvers<undefined>()
+      const finished = Promise.withResolvers<undefined>()
+      held = {
+        key,
+        arrived: () => {
+          started.resolve(undefined)
+        },
+        until: finished.promise,
+      }
       return {
         started: started.promise,
         release: () => {
           held = undefined
-          finished.resolve()
+          finished.resolve(undefined)
         },
       }
     },
@@ -256,7 +263,7 @@ describe("holding the quotes in memory", () => {
     const files = new Map<string, unknown>([[SHOPS_A, shopsFile()]])
     const families: Record<string, string> = {}
     for (let i = 0; i < 256; i++) {
-      const family = `family${i}`
+      const family = `family${String(i)}`
       const key = latestKey(family, "1")
       families[family] = key
       files.set(key, latestFile(family))
@@ -272,7 +279,9 @@ describe("holding the quotes in memory", () => {
     const before = remote.asked.length
     await read("family0")
     await read("family1")
-    expect<unknown>(remote.asked.slice(before)).toEqual([families["family1"]])
+    const evicted = families["family1"]
+    if (evicted === undefined) throw new Error("missing family index entry")
+    expect(remote.asked.slice(before)).toEqual([evicted])
   })
 
   it("uses a file over half the limit without holding it", async () => {
@@ -304,11 +313,11 @@ describe("holding the quotes in memory", () => {
     const held = remote.hold()
     const first = vias()
     const second = vias()
-    const access = Promise.withResolvers<void>()
+    const access = Promise.withResolvers<undefined>()
     const onePending = read("bp01", first.timing)
     await held.started
     const twoPending = read("bp01", (stage, ms, bytes, via) => {
-      if (stage === "access") access.resolve()
+      if (stage === "access") access.resolve(undefined)
       second.timing(stage, ms, bytes, via)
     })
     await access.promise
@@ -337,10 +346,13 @@ describe("holding the quotes in memory", () => {
     const held = remote.hold(BP01)
     const first = read("bp01")
     await held.started
-    const indexRead = Promise.withResolvers<void>()
+    const indexRead = Promise.withResolvers<undefined>()
     const timing = mock<PriceTiming>((stage) => {
       // Let the lookup resume from its cached index before releasing the pending download.
-      if (stage === "index") queueMicrotask(indexRead.resolve)
+      if (stage === "index")
+        queueMicrotask(() => {
+          indexRead.resolve(undefined)
+        })
     })
     const second = read("bp01", timing)
     await indexRead.promise
@@ -385,10 +397,13 @@ describe("holding the quotes in memory", () => {
 
     // Expired lookups wait on the same request if the early refresh is still pending.
     await vi.advanceTimersByTimeAsync(1_001)
-    const opened = Promise.withResolvers<void>()
+    const opened = Promise.withResolvers<undefined>()
     const joined = vias()
     const next = read(undefined, (...args) => {
-      if (args[0] === "access") queueMicrotask(opened.resolve)
+      if (args[0] === "access")
+        queueMicrotask(() => {
+          opened.resolve(undefined)
+        })
       joined.timing(...args)
     })
     await opened.promise
@@ -479,7 +494,7 @@ describe("holding the quotes in memory", () => {
     const credential = (secret: string) =>
       `SAMPLE_CLIENT_ID=made-up-id\nSAMPLE_CLIENT_SECRET=${secret}\n`
     await writeFile(rotating, credential("first"))
-    const started = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<undefined>()
     const reject = Promise.withResolvers<Response>()
     const fetch = mock((url: string, init: RequestInit) => {
       const headers = new Headers(init.headers)
@@ -498,7 +513,7 @@ describe("holding the quotes in memory", () => {
         )
       }
       if (secret === "first") {
-        started.resolve()
+        started.resolve(undefined)
         return reject.promise
       }
       return Promise.resolve(new Response(null, { status: 304 }))
@@ -516,9 +531,12 @@ describe("holding the quotes in memory", () => {
     await vi.advanceTimersByTimeAsync(1_001)
     const joined = vias()
     const lookups = [joined.timing, undefined].map((timing) => {
-      const opened = Promise.withResolvers<void>()
+      const opened = Promise.withResolvers<undefined>()
       const result = read("bp01", (...args) => {
-        if (args[0] === "access") queueMicrotask(opened.resolve)
+        if (args[0] === "access")
+          queueMicrotask(() => {
+            opened.resolve(undefined)
+          })
         timing?.(...args)
       })
       return { result, opened: opened.promise }

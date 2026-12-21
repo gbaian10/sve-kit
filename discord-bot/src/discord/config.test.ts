@@ -1,10 +1,11 @@
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
+
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 
-import { allowsGuild, answersIn, authorizes, ConfigError, loadConfig, readConfig } from "./config"
 import { parseEnv } from "../env-file"
+import { allowsGuild, answersIn, authorizes, ConfigError, loadConfig, readConfig } from "./config"
 
 const GUILD = "111111111111111111"
 const OTHER = "222222222222222222"

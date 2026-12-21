@@ -360,7 +360,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
   const offers = offersFor(view.state.intId)
   const best = book && lowestOffer(offers, "a", now, book.index)
   const clean = (value: string, limit: number) =>
-    truncate(value.replace(/[\s\p{Cc}]+/gu, " ").trim(), limit)
+    truncate(value.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), limit)
   const shopOf = (offer: Offer) => book && shopEntry(book.shops, offer.shop)
   const shopName = (offer: Offer) => clean(shopOf(offer)?.name ?? "", 60)
   const price = (value: number) => YEN.format(value)
@@ -379,7 +379,9 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
       shopEntry(book?.printings ?? {}, String(view.state.intId))?.card_no ?? view.cardNo
     const href =
       shop &&
-      productLink(offer, shop, cardNo)?.replace(/[()]/gu, (char) => (char === "(" ? "%28" : "%29"))
+      productLink(offer, shop, cardNo)?.replaceAll(/[()]/gu, (char) =>
+        char === "(" ? "%28" : "%29",
+      )
     const name = escapeLabel(shopName(offer))
     return href && href.length <= 300 ? `[${name}](${href})` : name
   }
@@ -389,7 +391,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
       opened: copy.opened,
       damaged: copy.damaged,
     }
-    return (offer.variant || "")
+    return (offer.variant ?? "")
       .split("+")
       .filter(Boolean)
       .map((tag) => (Object.hasOwn(variants, tag) ? variants[tag as keyof typeof variants] : tag))

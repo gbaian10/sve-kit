@@ -2,13 +2,13 @@ import { existsSync } from "node:fs"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
-import { diskCachedFetcher, directoryFetcher } from "./data/fetcher"
+import { directoryFetcher, diskCachedFetcher } from "./data/fetcher"
 import { loadCardData } from "./data/load"
-import { decodeCustomId, decodeListId, IMAGE_SIZES } from "./reply/custom-id"
-import type { EmojiTable } from "./reply/emoji"
 import { replyLayout } from "./price/preview"
 import { replyToPriceControl, replyToPriceQuery } from "./price/respond"
 import { samplePrices } from "./price/sample"
+import { decodeCustomId, decodeListId, IMAGE_SIZES } from "./reply/custom-id"
+import type { EmojiTable } from "./reply/emoji"
 import { repliesToMessage, replyToListControl, replyToQuery, replyToState } from "./respond"
 
 // Command-line trial: prints the replies the bot would send, without connecting to Discord.

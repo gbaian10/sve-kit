@@ -62,7 +62,7 @@ function configuredOrigin(
   if (
     !url ||
     (url.protocol !== "https:" && !(key === "SITE_URL" && url.protocol === "http:")) ||
-    url.href !== url.origin + "/"
+    url.href !== `${url.origin}/`
   )
     throw new ConfigError(
       `${key} must be ${key === "PRICE_ORIGIN" ? "an HTTPS origin" : "an HTTP or HTTPS origin"}`,
