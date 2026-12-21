@@ -39,6 +39,11 @@ updates:
     groups:
       bun:
         patterns: ["*"]
+    ignore:
+      # jsdom 31.3.0 breaks Blob reads under Vitest (vitest-dev/vitest#12288, tracked in #2990).
+      # Hold jsdom at 31.0.x until a Vitest release fixes it, then remove this entry.
+      - dependency-name: jsdom
+        versions: [">=31.1.0"]
     commit-message:
       prefix: ⬆️ dep-bump(web)
 
