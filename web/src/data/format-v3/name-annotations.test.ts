@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 
-import { sharedAnnotatedTextResolver } from "../annotated-text"
+import { isolatedAnnotatedTextResolver } from "../../test-utils/annotated-snapshot"
 import { createSnapshotClient, type SnapshotClient } from "../client"
 import { homeSetOwner } from "../locator"
 import { v3Fixture } from "../v3-fixture"
@@ -16,29 +16,6 @@ import {
 import { wholeName } from "./name-annotations"
 import { type Fragment, readContainer } from "./reader"
 import { digest } from "./sha256"
-
-function isolatedAnnotatedTextResolver(
-  client: Parameters<typeof sharedAnnotatedTextResolver>[0],
-  cardId?: string,
-) {
-  const snapshots = new WeakMap<object, object>()
-  return sharedAnnotatedTextResolver(
-    {
-      ...client,
-      snapshot: () => {
-        const current = client.snapshot()
-        if (!current) return null
-        let isolated = snapshots.get(current)
-        if (!isolated) {
-          isolated = { ...current }
-          snapshots.set(current, isolated)
-        }
-        return isolated as typeof current
-      },
-    },
-    cardId,
-  )
-}
 
 const fixture = () => objectValue(v3Fixture("whole-name-native.json"))
 function origin() {

@@ -101,7 +101,7 @@ describe("CardsPage", () => {
     expect(router.state.location.pathname).toBe("/cards")
     expect(router.state.location.search).toBe("?q=bp01&sort=cost%3Aasc%2Cno%3Aasc")
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
-  }, 15_000)
+  })
 
   it.each([false, true])(
     "opens the unique result with Enter (before debounce: %s)",
@@ -272,7 +272,6 @@ describe("CardsPage", () => {
       })
       expect(cell()).not.toHaveClass("ring-text-1")
     },
-    15_000,
   )
   it("resets list scroll on a sort change and restores the previous query on back", async () => {
     const { router } = await open("/cards?view=list")
@@ -723,4 +722,4 @@ it("filters English printings by official Gloryfinder format and clears on chang
   expect(router.state.location.search).toBe("")
   expect(screen.queryByRole("switch", { name: label })).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: `移除條件：${label}` })).not.toBeInTheDocument()
-}, 15_000)
+})

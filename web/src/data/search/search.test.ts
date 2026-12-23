@@ -1202,16 +1202,14 @@ describe("set releases and counts", () => {
     for (const index of [created, new SearchIndex(created.encode(), "en")]) {
       expect(index.releases.find((set) => set.code === "bp01")?.releasedOn).toBe("2026-02-01")
       expect(index.releases.find((set) => set.code === "sd01")?.releasedOn).toBe("2026-05-01")
-      expect(index.count({ state: { ...CARD_QUERY, sets: ["bp01"] }, edition: "en" })).toEqual({
-        cards: 15,
-      })
-      expect(index.count({ state: { ...CARD_QUERY, sets: ["sd01"] }, edition: "en" })).toEqual({
-        cards: 2,
-      })
+      const total = (set: string) =>
+        index.search({ state: { ...CARD_QUERY, sets: [set] }, edition: "en", limit: 1 }).total
+      expect(total("bp01")).toBe(15)
+      expect(total("sd01")).toBe(2)
     }
   })
 
-  it("counts each card of a set once, and returns no cards", async () => {
+  it("counts each card of a set once even when the page only shows one", async () => {
     const served = origin()
     const baseline = createSnapshotClient(base, { fetch: served.fetcher })
     await baseline.load()
@@ -1238,23 +1236,18 @@ describe("set releases and counts", () => {
     h.session.load(base, "jp", "preview")
     await h.settled()
     const state = { ...CARD_QUERY, sets: ["bp01"] }
-    h.channel.count({ state, edition: "jp" })
+    h.channel.search({ state, edition: "jp", limit: 1 })
     await expect.poll(() => h.status().result.phase, POLL).toBe("complete")
     const result = h.status().result
     if (result.phase !== "complete") throw new Error("missing counts")
-    expect(result.counts).toEqual({ cards: cards.length })
-    expect(result.page).toEqual({ total: cards.length, offset: 0, items: [] })
+    expect(result.page.total).toBe(cards.length)
+    expect(result.page.items).toHaveLength(1)
     // Printings of one card in the set still count it once.
     h.channel.search({ state: { ...state, unit: "printing" }, edition: "jp", limit: 1 })
     await expect.poll(() => h.status().result.phase, POLL).toBe("complete")
     const listed = h.status().result
     if (listed.phase !== "complete") throw new Error("missing printings")
     expect(listed.page.total).toBeGreaterThan(cards.length)
-    h.channel.count({ state: { ...state, unit: "printing" }, edition: "jp" })
-    await expect.poll(() => h.status().result.phase, POLL).toBe("complete")
-    const printings = h.status().result
-    if (printings.phase !== "complete") throw new Error("missing counts")
-    expect(printings.counts?.cards).toBe(cards.length)
   })
 })
 
@@ -2327,8 +2320,11 @@ it("shows the same default first page before and after the printing supplement",
   try {
     const custom = h.session.createChannel()
     h.session.load(base, "jp", "preview")
-    h.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, true)
-    custom.view({ state: { ...DEFAULT_QUERY, secondaryOrder: "desc" }, edition: "jp" }, true)
+    h.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, { remember: true })
+    custom.view(
+      { state: { ...DEFAULT_QUERY, secondaryOrder: "desc" }, edition: "jp" },
+      { remember: true },
+    )
     await expect
       .poll(async () => {
         if (!h.served.requests.includes(heldPath)) return false
@@ -2354,7 +2350,7 @@ it("shows the same default first page before and after the printing supplement",
 it("keeps the default first page waiting for printings while a product file is slow", async () => {
   const reference = harness()
   reference.session.load(base, "jp", "preview")
-  reference.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, true)
+  reference.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, { remember: true })
   await reference.settled()
   await expect.poll(() => reference.status().result.phase, POLL).toBe("complete")
   const expected = reference.status().result
@@ -2369,7 +2365,7 @@ it("keeps the default first page waiting for printings while a product file is s
   const release = h.served.hold(stringValue(product["path"]))
   try {
     h.session.load(base, "jp", "preview")
-    h.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, true)
+    h.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, { remember: true })
     await expect.poll(() => h.status().phase, POLL).toBe("ready")
     await h.queried()
     // Without dated products the set order is unknown, so no page may be shown yet.

@@ -1,5 +1,6 @@
 import fixtureJson from "../../../tests/fixtures/snapshot-contract/v3/annotated-native.json"
 import { canonicalText, type JsonObject, objectValue, stringValue } from "../data"
+import { sharedAnnotatedTextResolver } from "../data/annotated-text"
 import { createSnapshotClient } from "../data/client"
 
 const canonical = (value: Parameters<typeof canonicalText>[0]) =>
@@ -42,4 +43,27 @@ export async function annotatedOrigin(input: JsonObject = fixtureJson, region: "
     },
   })
   return { fixture, manifest, payloads, client, requests }
+}
+
+export function isolatedAnnotatedTextResolver(
+  client: Parameters<typeof sharedAnnotatedTextResolver>[0],
+  cardId?: string,
+) {
+  const snapshots = new WeakMap<object, object>()
+  return sharedAnnotatedTextResolver(
+    {
+      ...client,
+      snapshot: () => {
+        const current = client.snapshot()
+        if (!current) return null
+        let isolated = snapshots.get(current)
+        if (!isolated) {
+          isolated = { ...current }
+          snapshots.set(current, isolated)
+        }
+        return isolated as typeof current
+      },
+    },
+    cardId,
+  )
 }

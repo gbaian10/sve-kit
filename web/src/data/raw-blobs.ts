@@ -26,27 +26,6 @@ export function rawBlobDescriptor(file: JsonObject): RawBlobDescriptor {
   }
 }
 
-/** Whole retained manifests own references; a search subset must never decide raw eviction. */
-export function rawRetentionPlan(
-  manifests: Iterable<{ readonly hash: string; readonly files: ReadonlyMap<string, JsonObject> }>,
-): ReadonlyMap<string, { readonly bytes: number; readonly manifests: ReadonlySet<string> }> {
-  const references = new Map<string, { bytes: number; manifests: Set<string> }>()
-  for (const manifest of manifests) {
-    for (const file of manifest.files.values()) {
-      const descriptor = rawBlobDescriptor(file)
-      let reference = references.get(descriptor.sha256)
-      if (!reference) {
-        reference = { bytes: descriptor.bytes, manifests: new Set() }
-        references.set(descriptor.sha256, reference)
-      }
-      if (reference.bytes !== descriptor.bytes)
-        throw new SnapshotError("blob-integrity", "conflicting raw lengths for the same hash")
-      reference.manifests.add(manifest.hash)
-    }
-  }
-  return references
-}
-
 interface ReadOptions {
   readonly signal?: AbortSignal
   readonly priority?: "foreground" | "background" | "low" | "speculative"

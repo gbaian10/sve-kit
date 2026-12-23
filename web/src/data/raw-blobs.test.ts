@@ -6,8 +6,9 @@ import { dataCacheBytes, readDataCacheBudget } from "./cache-budget"
 import type { Fetcher } from "./cdn"
 import { transferDigest } from "./integrity"
 import { MetadataBytes } from "./metadata"
-import { rawBlobDescriptor, RawBlobStore, rawRetentionPlan } from "./raw-blobs"
+import { rawBlobDescriptor, RawBlobStore } from "./raw-blobs"
 import { appRequests } from "./request-queue"
+import { SearchBlobs } from "./search/blobs"
 import { mainNetwork, type NetworkMessage, workerFetch } from "./search/network"
 
 const base = "https://raw.test/cdn"
@@ -22,23 +23,14 @@ const file = {
 it("shares immutable bytes across retained manifests and releases completed reads", async () => {
   const storage = memoryCache()
   const renamed = { ...file, key: "detail/jp/shared/1", path: "snapshots/blobs/next.json" }
-  const manifests = [
-    { hash: "old", files: new Map([[file.key, file]]) },
-    { hash: "new", files: new Map([[renamed.key, renamed]]) },
-  ]
-  const plan = rawRetentionPlan(manifests)
-  expect(plan.size).toBe(1)
-  expect(plan.get(file.sha256)).toEqual({
-    bytes: payload.length,
-    manifests: new Set(["old", "new"]),
-  })
-  expect(rawRetentionPlan(manifests.slice(1)).get(file.sha256)?.manifests).toEqual(new Set(["new"]))
-  expect(() =>
-    rawRetentionPlan([
-      ...manifests,
-      { hash: "invalid", files: new Map([[file.key, { ...file, bytes: 99 }]]) },
-    ]),
-  ).toThrow("conflicting raw lengths")
+  const blobs = new SearchBlobs(base, vi.fn<Fetcher>())
+  const aliases = new Map([
+    [file.key, file],
+    [renamed.key, renamed],
+  ])
+  await blobs.retainPlan(aliases, "shared")
+  aliases.set(renamed.key, { ...renamed, bytes: 99 })
+  await expect(blobs.retainPlan(aliases, "invalid")).rejects.toThrow("conflicting raw lengths")
   const gate = Promise.withResolvers<undefined>()
   const fetcher = vi.fn(async () => {
     await gate.promise

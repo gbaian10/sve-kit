@@ -15,11 +15,12 @@ import { CardErrata } from "./CardErrata"
 
 afterEach(() => prefsStore.set(DEFAULT_PREFS))
 
+const snapshotFor = (cards: readonly Card[]) =>
+  buildSnapshot({ cards, encodeImage: () => Promise.resolve(new Uint8Array([1])) })
+const defaultSnapshot = await snapshotFor(CARDS)
+
 async function renderErrata(cards: readonly Card[] = CARDS, card = "bp01-020") {
-  const built = await buildSnapshot({
-    cards,
-    encodeImage: () => Promise.resolve(new Uint8Array([1])),
-  })
+  const built = cards === CARDS ? defaultSnapshot : await snapshotFor(cards)
   const client = createSnapshotClient("https://cdn.test", {
     region: "jp",
     cacheStorage: memoryCache(),

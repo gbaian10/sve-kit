@@ -1,6 +1,7 @@
 import type { Fetcher } from "../cdn"
+import { SnapshotError } from "../format-v3/errors"
 import type { JsonObject } from "../format-v3/json"
-import { rawBlobDescriptor, RawBlobStore, rawRetentionPlan } from "../raw-blobs"
+import { rawBlobDescriptor, RawBlobStore } from "../raw-blobs"
 
 /** Search owns whole-manifest plans; raw bytes belong to the shared store. */
 export class SearchBlobs {
@@ -16,7 +17,14 @@ export class SearchBlobs {
 
   async retainPlan(files: ReadonlyMap<string, JsonObject>, manifestHash: string) {
     await this.raw.retain(files, manifestHash)
-    return rawRetentionPlan([{ hash: manifestHash, files }])
+    const lengths = new Map<string, number>()
+    for (const file of files.values()) {
+      const { sha256, bytes } = rawBlobDescriptor(file)
+      const previous = lengths.get(sha256)
+      if (previous !== undefined && previous !== bytes)
+        throw new SnapshotError("blob-integrity", "conflicting raw lengths for the same hash")
+      lengths.set(sha256, bytes)
+    }
   }
 
   async readAll(

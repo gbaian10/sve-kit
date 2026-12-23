@@ -1,5 +1,4 @@
 import type { Region } from "../../domain/search"
-import type { PackCounts } from "../../domain/sets"
 import type { JsonObject } from "../format-v3/json"
 import type { Files } from "../format-v3/reader"
 import type {
@@ -47,7 +46,6 @@ export type PurposeRequest =
       readonly by?: "card-no"
     }
   | { readonly kind: "releases" }
-  | { readonly kind: "count"; readonly query: SearchQuery }
 export type QueryRequest = PurposeRequest & {
   readonly generation: number
   readonly channelId: number
@@ -97,7 +95,6 @@ type PurposeResult =
       readonly faces?: readonly ViewFace[]
     }
   | { readonly kind: "releases-result"; readonly releases: readonly SetRelease[] }
-  | { readonly kind: "count-result"; readonly counts: PackCounts }
 export type SearchStage = "index" | "manifest" | "config" | "bootstrap" | "search" | "images"
 
 type WorkerEvent =

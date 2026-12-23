@@ -1,9 +1,10 @@
 # Worker search and complete list views
 
 `SearchSession` owns one Worker generation. Each `createChannel()` has its own last input,
-query ID and result. Channels support `search`, `view`, `suggest`, a batch of at most 20
-recent printing summaries, set `releases` and `count`. Replies carry generation, channel ID
-and query ID; old replies cannot replace current results. Suggestions preserve exact printing
+query ID and result. Channels serve search pages, complete views, suggestions, batches of
+up to 20 recent printing summaries, set releases, image lookups, previews and neighbour
+queries. Replies carry generation, channel ID and query ID so that old replies cannot
+replace current results. Suggestions preserve exact printing
 identity and name/alias ranking. Missing recent IDs explicitly return `not-in-edition`.
 
 Search supports printing, art and card units, text, classes, printing home-set family codes and the cost, attack
@@ -43,10 +44,9 @@ The Worker retains scalar index columns, a shared string pool, multilingual clas
 options and image targets (printing ID, face ID, permanent integer ID, ordinal and owner).
 Only bounded pages and purpose-specific summaries return to the main thread. Set options
 come from product families and use natural family-code ordering, then permanent ID.
-Set releases list each family with its first day-precision product date in the edition; a family
-without a linked, dated product is absent, never dated by its code. `count` returns only how many
-cards match (each card once, whatever unit) and how many have a name translation in one
-language, low confidence counted and reported separately.
+Set releases use each family's first day-precision product date in the edition.
+Families without a linked, dated product are omitted. A search page's total counts
+all matches in the selected unit, including those beyond the current page.
 
 A complete view contains its full query, offset, limit, total, ordered summaries, options,
 and every printing face's verified publication/availability state, card version, variants
@@ -74,8 +74,8 @@ Both stages can be persisted and restored with the same layout.
 
 Cache identity includes root, manifest hash, reader build and local format. View slots also
 include the normalizer version, selected-region policy and complete query. Multilingual
-names avoid a separate language-specific record. Index format is 4; view format is 2;
-the public snapshot wire format is unchanged. Automatic raw/index/view/metadata caches
+names avoid a separate language-specific record. The local versions are defined by
+`INDEX_IMAGE_FORMAT` and `VIEW_FORMAT`. Automatic raw/index/view/metadata caches
 share 96 MiB per root and 128 MiB per origin. Views have a 2 MiB raw-body subquota; an
 oversized view stays usable in memory. Successful raw plans and verified records retain
 at most two generations. Quota failure gets one cleanup/retry, then memory fallback.
@@ -88,19 +88,18 @@ until the response body finishes. Total concurrency is at most 32, background at
 Config is independent of bootstrap progress; each verified bootstrap key contributes once
 (the fixed real-data batch is 84). Bootstrap completion does not imply a complete view.
 
-React adapters in `app/snapshot.ts` expose `useSearchReadiness`, `useSearch`, `useSearchView`,
-`useListView`, `useWorkerSuggestions`, `useRecentSummaries`, `useSetOptions`, `useSetReleases`
-and `useSetCounts`.
+React adapters in `app/snapshot.ts` expose `useSearchReadiness`, `useSearch`, `useListView`,
+`useWorkerSuggestions`, `useRecentSummaries`, `useSetOptions` and `useSetReleases`.
 `useListView` requests bounded 60-card pages and returns a complete image adapter once every
 requested page has arrived. Loading more only requests the new page, and the pages on screen
 stay until a complete set replaces them. Pending and unsupported results remain explicit.
 `useCardSnapshot` is the temporary full-detail path for the card page.
 
 V1 list views share the completed bounded page and image adapter. Art thumbnails retain the
-verified `art_version` in view format 2. View selection never changes search identity. Card-page
-neighbours return at most three summaries; an originating list caps the order at its loaded
-pages. The full snapshot and annotated resolver remain card-page compatibility APIs, including
-historical wording candidates.
+verified `art_version`. View selection never changes search identity. Card-page neighbour
+queries return the ordered matches when the target is present. An originating list limits
+the order to its loaded pages with `maxItems`. The full snapshot and annotated resolver remain
+card-page compatibility APIs, including historical wording candidates.
 
 Near-viewport table rows use independent `preview` channels. The Worker lazily verifies the
 active manifest and joins only the selected face revision's detail with its bootstrap base, then

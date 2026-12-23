@@ -167,17 +167,7 @@ export class SearchEngine {
       this.queries.delete(request.channelId)
       return Promise.resolve()
     }
-    if (
-      request.kind === "search" ||
-      request.kind === "view" ||
-      request.kind === "suggest" ||
-      request.kind === "recent" ||
-      request.kind === "preview" ||
-      request.kind === "neighbours" ||
-      request.kind === "releases" ||
-      request.kind === "count" ||
-      request.kind === "images"
-    ) {
+    if (request.kind !== "load") {
       if (this.active?.generation !== request.generation) return Promise.resolve()
       const previous = this.queries.get(request.channelId)
       if (previous && previous.request.queryId >= request.queryId) return Promise.resolve()
@@ -230,10 +220,7 @@ export class SearchEngine {
             querySearch(request.query.state) === ""
           if (
             !earlyFirstPage &&
-            (request.kind === "search" ||
-              request.kind === "view" ||
-              request.kind === "neighbours" ||
-              request.kind === "count") &&
+            "query" in request &&
             (request.query.state.rarities.length ||
               request.query.state.sort === "set" ||
               request.query.state.secondarySort === "set" ||
@@ -438,12 +425,6 @@ export class SearchEngine {
             }
           } else if (request.kind === "releases" && index) {
             event = { kind: "releases-result", ...identity, releases: index.releases }
-          } else if (request.kind === "count" && index) {
-            event = {
-              kind: "count-result",
-              ...identity,
-              counts: index.count(request.query),
-            }
           } else if (request.kind === "neighbours" && index) {
             event = {
               kind: "result",

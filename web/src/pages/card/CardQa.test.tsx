@@ -11,8 +11,9 @@ import { renderInRouter } from "../../test-utils"
 import { memoryCache } from "../../test-utils/cache"
 import { CardQa } from "./CardQa"
 
+const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
+
 async function loadedClient(simulateDisconnect = false, mixedSources = false) {
-  const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
   const client = createSnapshotClient("https://cdn.test", {
     region: "jp",
     cacheStorage: memoryCache(),
