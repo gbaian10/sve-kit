@@ -109,9 +109,10 @@ after the text database projection, keeping that database free of image variants
 The public media fields and event versions remain unchanged.
 
 See the [image index contract](../../../../docs/schema/images/image-index.md) for
-producer roots, cache keys, complete verification and state migration. Publication
-still verifies all images; `sve-publish upload --image-dir` supplies the independent
-fixed-key image output.
+producer roots, cache keys, complete verification and state migration.
+`sve-publish images upload` compares inventories and verifies changed candidates
+in the fixed-key image output supplied with `--image-dir`. The separate
+`sve-publish snapshot upload` command reads the public JSON export and remote inventory.
 
 ## Supplemental capabilities
 
