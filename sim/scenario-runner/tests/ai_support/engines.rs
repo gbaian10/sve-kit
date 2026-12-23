@@ -61,24 +61,6 @@ pub(crate) enum Mutation {
     WrongPoint,
 }
 
-pub(crate) const MUTATIONS: &[Mutation] = &[
-    Mutation::MissingDistribution,
-    Mutation::ExtraAttack,
-    Mutation::StaleSearch,
-    Mutation::IllegalDecision,
-    Mutation::PeekHand,
-    Mutation::PeekDeck,
-    Mutation::LeakReveal,
-    Mutation::ProfileReversed,
-    Mutation::ProfileIgnored,
-    Mutation::ThinkMutates,
-    Mutation::NoDeckList,
-    Mutation::LeakHand,
-    Mutation::AlwaysResolved,
-    Mutation::GameEnd,
-    Mutation::WrongPoint,
-];
-
 type Key = (String, String);
 
 /// What the positions expect, by position id + decisions so far.

@@ -4,8 +4,6 @@
 //! must pass every scenario with it. `Mutant` wraps the oracle and breaks exactly one
 //! thing, so a correct runner must fail every scenario the mutation applies to.
 
-#![allow(dead_code, reason = "each test binary uses a different subset")]
-
 use std::collections::HashMap;
 
 use serde_json::{Value, json};

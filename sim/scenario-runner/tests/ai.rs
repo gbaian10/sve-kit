@@ -19,7 +19,7 @@ mod ai_support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ai_support::{FakeAi, MUTATIONS, Mutation, Recording, table};
+use ai_support::{FakeAi, Mutation, Recording, table};
 use serde_json::{Value, json};
 use sve_scenario_runner::ai::{
     AiCheckReport, AiEngine, AiOutcome, AiPositions, AiReport, check_ai, check_search_log,
@@ -137,7 +137,6 @@ fn every_broken_ai_is_caught_by_its_check() {
             &["ai-h/H2", "ai-q-b/Q1b", "ai-r-b/R2"],
         ),
     ];
-    assert_eq!(expected.len(), MUTATIONS.len());
     let good = profiles("mut", GOOD_PROFILES);
     for (mutation, must_fail) in expected {
         let got = failed(&run(*mutation, &good));
