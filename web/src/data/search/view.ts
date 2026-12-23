@@ -43,8 +43,8 @@ export const viewSlot = (query: SearchQuery): string =>
     { ...query, offset: query.offset ?? 0, limit: query.limit ?? 24 },
   ] as unknown as import("../format-v3/json").JsonValue)
 
-export function viewImages(view: CompleteView): ImageIndex {
-  const faces = new Map(view.faces.map((face) => [`${face.printingId}\u0000${face.faceId}`, face]))
+export function viewImages(shown: readonly ViewFace[]): ImageIndex {
+  const faces = new Map(shown.map((face) => [`${face.printingId}\u0000${face.faceId}`, face]))
   const get = (printing: string, face: string) => faces.get(`${printing}\u0000${face}`)
   return {
     known: (printing, face) => get(printing, face) !== undefined,

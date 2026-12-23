@@ -30,9 +30,9 @@ function payloadsOf(snapshot: Awaited<ReturnType<typeof buildSnapshot>>): Map<st
 
 describe("fixture snapshot", async () => {
   const snapshot = await buildSnapshot({ encodeImage: stubImage })
+  const view = snapshotView(snapshot.manifest, payloadsOf(snapshot))
 
   it("decodes and joins every fixture card", () => {
-    const view = snapshotView(snapshot.manifest, payloadsOf(snapshot))
     expect(view["card"]).toHaveLength(CARDS.length)
     expect(view["printing"]?.length).toBe(CARDS.reduce((n, card) => n + card.printings.length, 0))
     expect(view["face_revision"]?.length).toBeGreaterThan(CARDS.length)
@@ -40,7 +40,6 @@ describe("fixture snapshot", async () => {
   })
 
   it("prints the wording each printing actually carried, not the latest revision", () => {
-    const view = snapshotView(snapshot.manifest, payloadsOf(snapshot))
     const revisions = new Map(
       (view["face_revision"] ?? []).map((row) => [stringValue(row["id"]), row]),
     )
@@ -78,7 +77,6 @@ describe("fixture snapshot", async () => {
   })
 
   it("selects the exact current JP owner for EN names and effects across errata", () => {
-    const view = snapshotView(snapshot.manifest, payloadsOf(snapshot))
     for (const [faceId, currentRevision] of [
       ["f:bp01-020", 2],
       ["f:bp01-021", 1],

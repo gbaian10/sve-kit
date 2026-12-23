@@ -1,5 +1,6 @@
+import { area, centre } from "./geometry"
 import type { CardMatch, ScanCard } from "./search"
-import type { Point, Quad } from "./tensor"
+import type { Quad } from "./tensor"
 
 /** How far below its own best guess a card may be taken from the rest of the same deck. */
 export const DECK_GUESS_GAP = 0.06
@@ -93,19 +94,6 @@ export function deckListText(groups: readonly DeckGroup[], name: string): string
   return `# ${name}\n${lines.join("\n")}\n`
 }
 
-const quadArea = (q: Quad): number =>
-  Math.abs(
-    q.reduce((sum, [x0, y0], i) => {
-      const [x1, y1] = q[(i + 1) % 4] as Point
-      return sum + x0 * y1 - x1 * y0
-    }, 0),
-  ) / 2
-
-const quadCentre = (q: Quad): Point => [
-  q.reduce((sum, p) => sum + p[0], 0) / 4,
-  q.reduce((sum, p) => sum + p[1], 0) / 4,
-]
-
 /**
  * Drops finds the recogniser cannot read that are far smaller than the cards it did read around
  * them: playmat number circles and printed words, which the finder boxes as tiny cards.
@@ -115,12 +103,12 @@ export function withoutMarks(cards: readonly DeckCard[]): DeckCard[] {
   if (known.length === 0) return [...cards]
   return cards.filter((card) => {
     if ((card.alts[0]?.raw ?? 0) >= MARK_RAW) return true
-    const [cx, cy] = quadCentre(card.quad)
+    const [cx, cy] = centre(card.quad)
     const near = known
       .filter((other) => other !== card)
       .map((other) => {
-        const [x, y] = quadCentre(other.quad)
-        return [Math.hypot(x - cx, y - cy), quadArea(other.quad)] as const
+        const [x, y] = centre(other.quad)
+        return [Math.hypot(x - cx, y - cy), area(other.quad)] as const
       })
       .sort((a, b) => a[0] - b[0])
       .slice(0, 4)
@@ -130,6 +118,6 @@ export function withoutMarks(cards: readonly DeckCard[]): DeckCard[] {
     const mid = near.length >> 1
     const median =
       near.length % 2 ? (near[mid] ?? 0) : ((near[mid - 1] ?? 0) + (near[mid] ?? 0)) / 2
-    return quadArea(card.quad) >= MARK_AREA * median
+    return area(card.quad) >= MARK_AREA * median
   })
 }
