@@ -106,9 +106,12 @@ def image_hashes(body: bytes) -> list[str]:
         msg = "API card_details is not an object"
         raise ValidationError(msg)
     found: list[str] = []
-    for card in cards.values():
-        common = _member(card, "common")
-        found.append(_hash(_member(common, "card_image_hash")))
+    for card_id, card in cards.items():
+        image = _member(_member(card, "common"), "card_image_hash")
+        # Pages also carry related cards outside the list; some have no art.
+        no_art = isinstance(image, str) and not image
+        if not no_art or _is_listed(details, card_id):
+            found.append(_hash(image))
         evo = _member(card, "evo")
         # Cards without an evolved side have an empty list here.
         if isinstance(evo, dict) and evo:
@@ -123,6 +126,14 @@ def image_hashes(body: bytes) -> list[str]:
             if evo_hash:
                 found.append(_hash(evo_hash))
     return list(dict.fromkeys(found))
+
+
+def _is_listed(details: object, card_id: object) -> bool:
+    ids = _member(details, "sort_card_id_list")
+    if not isinstance(ids, list):
+        msg = "API sort_card_id_list is not a list"
+        raise ValidationError(msg)
+    return card_id in map(str, ids)
 
 
 def _hash(value: object) -> str:
