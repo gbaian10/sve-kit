@@ -5,10 +5,8 @@ from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
 
-from sve_carddb.build.rows import insert_exact
-from sve_carddb.core.json import canonical, digest
 from sve_carddb.domains.catalog.adoption_loader import load_adoptions
-from sve_carddb.domains.catalog.records import DefaultRecord, DisplayShard
+from sve_carddb.domains.catalog.records import DefaultRecord
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,8 +56,8 @@ def populate_overrides(
         printings.setdefault(key, set()).add(row.values["id"])
     applied, stale = [], []
     for shard in snapshot.shards:
-        source = _source(db, shard.path, shard.exact, revision)
-        for record in DisplayShard.model_validate_json(shard.content).records:
+        source = shard.write_source(db, revision)
+        for record in shard.records():
             if not isinstance(record, DefaultRecord) or record.data.value is None:
                 continue
             value = record.data.value
@@ -84,24 +82,3 @@ def populate_overrides(
             )
             applied.append(record.record_key)
     return OverrideReport(tuple(sorted(applied)), tuple(sorted(stale)))
-
-
-def _source(db: Database, path: str, exact: bytes, revision: str) -> str:
-    identifier = (
-        "authored:catalog-current:"
-        + digest(canonical([revision, path, digest(exact)]))[7:]
-    )
-    insert_exact(
-        db,
-        "source_record",
-        {
-            "id": identifier,
-            "kind": "authored",
-            "sha256": digest(exact),
-            "authored_path": "authored/" + path,
-            "authored_revision": revision,
-            "parser_version": "catalog-current-v3",
-        },
-        ("id",),
-    )
-    return identifier

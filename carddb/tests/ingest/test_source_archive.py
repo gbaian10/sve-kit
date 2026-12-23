@@ -167,7 +167,7 @@ def test_dedup_versions_and_backup_restore(tmp_path: Path) -> None:
         verify_batch(restored, store.store_id, three.batch_id).current
         == three.inventory.current
     )
-    assert len(list(restored.rglob("-wal"))) == 0
+    assert not any(restored.rglob("*-wal"))
     (backup / three.inventory.entries[0].blob.path).unlink()
     with pytest.raises(ArchiveError):
         restore_backup(

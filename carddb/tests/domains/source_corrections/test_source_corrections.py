@@ -67,15 +67,7 @@ def test_conflict_is_the_only_pending_reason_and_prevents_mechanical_current(
     assert group.reasons == ("source_correction_pending",)
     assert group.current() is None
     with create_database(compile_build(("en", "related", "correction"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         assert not any(row.values["region"] == "jp" for row in db.rows("face_current"))
 
 
@@ -134,15 +126,7 @@ def test_application_keeps_raw_revision_and_only_marks_affected_uses(  # ruff: i
         )
     schema = compile_build(("en", "related", "correction"))
     with create_database(schema) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            record = case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        record = case.populate(db, case.plan.identity)
         assert len(db.rows("source_correction")) == 1
         correction = db.rows("source_correction")[0].values
         expected_raw = (
@@ -229,15 +213,7 @@ def test_proposed_correction_is_retained_but_never_applied_or_marked(
     )
     assert case.plan.publication_identity() == case.identity
     with create_database(compile_build(("en", "related", "correction"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         assert db.rows("source_correction")[0].values["state"] == "needs_review"
         assert len(db.rows("correction_evidence")) == 1
         assert not db.rows("correction_application")
@@ -283,15 +259,7 @@ def test_already_fixed_is_not_reapplied_even_when_old_hash_differs(
     assert isinstance(reports[0], dict)
     assert reports[0]["warning"] == "retire_upstream_fixed_correction"
     with create_database(compile_build(("en", "related", "correction"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         assert db.rows("source_correction")[0].values["state"] == "upstream_fixed"
         assert db.rows("correction_application")[0].values["status"] == "already_fixed"
         assert not any(
@@ -402,15 +370,7 @@ class TestDefaultCorrectionInputs:
             if item.printing_id == raw.printing_id
         )
         with create_database(compile_build(("en", "related", "correction"))) as db:
-            with db.transaction():
-                case.stage(db)
-            with db.transaction():
-                case.compose(case.plan.identity).populate(
-                    db,
-                    build=case.context(),
-                    vocabulary=case.vocabulary,
-                    published=(),
-                )
+            case.populate(db, case.plan.identity)
             with db.transaction():
                 db.update(
                     "printing_face_observation",
@@ -529,15 +489,7 @@ class TestDefaultCorrectionInputs:
             is None
         )
         with create_database(compile_build(("en", "related", "correction"))) as db:
-            with db.transaction():
-                case.stage(db)
-            with db.transaction():
-                case.compose(case.plan.identity).populate(
-                    db,
-                    build=case.context(),
-                    vocabulary=case.vocabulary,
-                    published=(),
-                )
+            case.populate(db, case.plan.identity)
             row = db.rows("correction_application")[0].values
             assert row["status"] == "conflict"
             assert row["result_unit_id"] is None
@@ -626,15 +578,7 @@ class TestDefaultCorrectionInputs:
     ) -> None:
         case = default_correction_case.copy(tmp_path).texts
         with create_database(compile_build(("en", "related", "correction"))) as db:
-            with db.transaction():
-                case.stage(db)
-            with db.transaction():
-                case.compose(case.plan.identity).populate(
-                    db,
-                    build=case.context(),
-                    vocabulary=case.vocabulary,
-                    published=(),
-                )
+            case.populate(db, case.plan.identity)
             row = db.rows("correction_application")[0].values
             raw_id = revision_id(case.plan.corrections[0].observation)
             raw_revision = next(
@@ -682,15 +626,7 @@ class TestDefaultCorrectionInputs:
         assert candidate.content.effect == application.data.corrected_value
         assert application.observation.content.effect == "Rule."
         with create_database(compile_build(("en", "related", "correction"))) as db:
-            with db.transaction():
-                case.stage(db)
-            with db.transaction():
-                case.compose(case.plan.identity).populate(
-                    db,
-                    build=case.context(),
-                    vocabulary=case.vocabulary,
-                    published=(),
-                )
+            case.populate(db, case.plan.identity)
             assert not db.rows("correction_evidence")
             (row,) = db.rows("correction_application")
             assert row.values["status"] == "applied"

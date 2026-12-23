@@ -129,6 +129,9 @@ def prepared(
     )
 
     class AdoptedInputs:
+        def load(self) -> tuple[()]:
+            return ()
+
         def translation_inputs(self) -> None:
             return None
 
@@ -162,7 +165,6 @@ def prepared(
             names=(),
         ),
     )
-    monkeypatch.setattr(offline, "_collab_names", lambda _repo: {})
     adoption_uses = (
         SourceUse(
             source=next(iter(case.provider.cards.values())).source,
@@ -440,36 +442,35 @@ def test_errata_fragments_dates_and_multiple_notices_remain_independent(
     ).verify(built.projection)
 
 
-@pytest.mark.parametrize(
-    ("field", "errata"),
-    [
-        ("source_windows", False),
-        ("restriction_coverage", False),
-        ("cr_version", False),
-        ("restriction", False),
-        ("errata", False),
-        ("errata", True),
-    ],
-)
 def test_offline_coverage_remains_unknown(
-    prepared: tuple[Case, Inputs, tuple[CardPage, ...]], field: str, *, errata: bool
+    prepared: tuple[Case, Inputs, tuple[CardPage, ...]], subtests: pytest.Subtests
 ) -> None:
     projection = build(prepared[1]).projection
-    if field in {"source_windows", "restriction_coverage"}:
-        poisoned = replace(
-            projection, metadata=projection.metadata | {field: [{"state": "complete"}]}
-        )
-        message = "Uncovered sources must remain empty windows / unknown"
-    else:
+    for field in ("source_windows", "restriction_coverage"):
+        with subtests.test(field=field):
+            poisoned = replace(
+                projection,
+                metadata=projection.metadata | {field: [{"state": "complete"}]},
+            )
+            with pytest.raises(
+                ValueError,
+                match=r"^Uncovered sources must remain empty windows / unknown$",
+            ):
+                require_offline_coverage(poisoned, errata=False)
+    for field in ("cr_version", "restriction", "errata"):
         poisoned = replace(
             projection, tables=projection.tables | {field: [{"id": "invented"}]}
         )
-        message = "Unrequested ancillary sources cannot become public facts"
-    if field == "errata" and errata:
-        require_offline_coverage(poisoned, errata=True)
-    else:
-        with pytest.raises(ValueError, match=r"^" + message + "$"):
-            require_offline_coverage(poisoned, errata=errata)
+        with (
+            subtests.test(field=field, errata=False),
+            pytest.raises(
+                ValueError,
+                match=r"^Unrequested ancillary sources cannot become public facts$",
+            ),
+        ):
+            require_offline_coverage(poisoned, errata=False)
+        if field == "errata":
+            require_offline_coverage(poisoned, errata=True)
 
 
 @pytest.mark.parametrize("source", ["env", "cli", "cli-over-env"])

@@ -24,7 +24,7 @@ from sve_carddb.domains.digital.links.loader import (
     link_id,
     load_links,
 )
-from sve_carddb.domains.digital.links.models import Record, Shard, SveName
+from sve_carddb.domains.digital.links.models import Record, SveName
 from sve_carddb.domains.translations.digital import import_digital
 from sve_carddb.domains.translations.names.sources import NameOwner, name_source
 from sve_carddb.domains.translations.sources import Sources
@@ -107,7 +107,7 @@ class Result:
             for record in records
         )
 
-    def eligible_owner(  # ruff: ignore[complex-structure,too-many-branches,too-many-locals] -- current printed state and the authored relation are independent owner proofs
+    def eligible_owner(  # ruff: ignore[complex-structure,too-many-branches] -- current printed state and the authored relation are independent owner proofs
         self,
         db: Database,
         sources: Sources,
@@ -125,18 +125,6 @@ class Result:
             return frozenset()
         if source.lang != "ja":
             raise ValueError("Digital-link owner requires exact Japanese name")
-        revisions = {r.values["id"]: r.values for r in db.rows("face_revision")}
-        if owner.kind == "face_revision":
-            versions: tuple[str, ...] = (str(revisions[owner.identifier]["source_id"]),)
-        else:
-            versions = tuple(
-                str(row.values["source_id"])
-                for row in db.rows("printing_face_observation")
-                if row.values["printing_id"] == owner.identifier
-                and row.values["face_id"] == source.face_id
-                and revisions.get(row.values["revision_id"], {}).get("name_unit_id")
-                == source.unit_id
-            )
         if name_ref is not None:
             if (
                 name_ref.text_hash != source.source_hash
@@ -145,25 +133,36 @@ class Result:
                 raise ValueError(
                     "Digital-link owner reference differs from its own name"
                 )
-            versions = (name_ref.source_version_id,)
-        face = {"id": source.face_id, "card_id": source.card_id}
-        unit = {"content_hash": source.source_hash}
+            versions: tuple[str, ...] = (name_ref.source_version_id,)
+        else:
+            revisions = {r.values["id"]: r.values for r in db.rows("face_revision")}
+            if owner.kind == "face_revision":
+                versions = (str(revisions[owner.identifier]["source_id"]),)
+            else:
+                versions = tuple(
+                    str(row.values["source_id"])
+                    for row in db.rows("printing_face_observation")
+                    if row.values["printing_id"] == owner.identifier
+                    and row.values["face_id"] == source.face_id
+                    and revisions.get(row.values["revision_id"], {}).get("name_unit_id")
+                    == source.unit_id
+                )
         review = review_context(sources)
         evidence = Evidence(sources)
         printings = tuple(
             p
-            for p in evidence.index(review).by_card.get(str(face["card_id"]), ())
+            for p in evidence.index(review).by_card.get(source.card_id, ())
             if p.region == "jp"
         )
         actual = {r.values["id"]: r.values for r in db.rows("digital_link")}
         eligible = set()
-        for record in self.by_owner.get((str(face["card_id"]), str(face["id"])), ()):
+        for record in self.by_owner.get((source.card_id, source.face_id), ()):
             subject, value = record.subject, record.value
             if (
                 record.review_level not in _HUMAN
                 or value.relation != "same_card"
-                or subject.face_id != face["id"]
-                or subject.card_id != face["card_id"]
+                or subject.face_id != source.face_id
+                or subject.card_id != source.card_id
             ):
                 continue
             if actual.get(link_id(record)) != _link_values(record):
@@ -171,14 +170,14 @@ class Result:
                     "Digital-link materialized relation differs from adoption"
                 )
             if not any(
-                name.name_ref.text_hash == unit["content_hash"]
+                name.name_ref.text_hash == source.source_hash
                 for name in value.sve_names
             ):
                 continue
             if not any(
                 name.lang == "ja"
                 and name.phase == subject.digital_phase
-                and name.name_ref.text_hash == unit["content_hash"]
+                and name.name_ref.text_hash == source.source_hash
                 for name in value.digital_names
             ):
                 continue
@@ -188,7 +187,7 @@ class Result:
                     for mapping, version in (
                         (m, v) for m in printing.source_face_map for v in versions
                     ):
-                        if mapping.face_id != face["id"] or (
+                        if mapping.face_id != source.face_id or (
                             owner.kind == "printing_face"
                             and printing.id != owner.identifier
                         ):
@@ -198,7 +197,7 @@ class Result:
                             source_version_id=version,
                             parser="translation-jp-v1",
                             locator=f"/faces/{mapping.source_index}/name",
-                            text_hash=str(unit["content_hash"]),
+                            text_hash=source.source_hash,
                         )
                         batch_key = batch.batch_id
                         frozen = sources.batch(batch_key)
@@ -252,7 +251,8 @@ def populate_links(  # ruff: ignore[complex-structure,too-many-locals] -- every 
     registry = evidence.index(review)
     names = inventory(current, configured_refs(current))
     available = {}
-    for game in sorted({r.subject.game for r in snapshot.records()}):
+    records = snapshot.records()
+    for game in sorted({r.subject.game for r in records}):
         available.update(
             inventory(current, batch_refs(current, review.source_batches, game))
         )
@@ -260,7 +260,7 @@ def populate_links(  # ruff: ignore[complex-structure,too-many-locals] -- every 
     published_faces = {r.values["id"]: r.values["card_id"] for r in db.rows("face")}
     fresh = []
     stale = []
-    for record in snapshot.records():
+    for record in records:
         subject, value = record.subject, record.value
         if subject.card_id not in registry.cards:
             raise ValueError("Digital-link current registry card is unknown")
@@ -324,7 +324,7 @@ def _audit(
 ) -> None:
     """Record the authored shard bytes behind each materialized relation."""
     shard_of = {}
-    for path, exact, content in snapshot.shards:
+    for path, exact, _, shard in snapshot.shards:
         identifier = (
             "authored:digital-links:"
             + digest(canonical([inputs.authored_revision, path, digest(exact)]))[7:]
@@ -347,7 +347,7 @@ def _audit(
             },
             ("id",),
         )
-        for raw in Shard.model_validate_json(content).records:
+        for raw in shard.records:
             shard_of[canonical(raw.model_dump(mode="json"))] = identifier, path
     for record in fresh:
         source, path = shard_of[canonical(record.model_dump(mode="json"))]

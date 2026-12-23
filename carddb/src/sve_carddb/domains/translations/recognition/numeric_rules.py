@@ -1,14 +1,11 @@
-"""Lexical vetoes and disabled diagnostic proposals, separate from active numeric roles."""
+"""Classify numeric contexts and veto ambiguous suffixes."""
 
 import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from pydantic import JsonValue
-
     from sve_carddb.domains.translations.recognition.models import NumericRule
 
-VERSION = "numeric-rule-proposals-v3"
 RECOVERY_PENDING = "numeric_recovery_amount_requires_review"
 ORDINAL_PENDING = "numeric_ordinal_requires_review"
 RECOVERY = re.compile(r"^\u56de\u5fa9")
@@ -52,64 +49,3 @@ def excluded(after: str) -> str | None:
     if ORDINAL.match(after):
         return ORDINAL_PENDING
     return None
-
-
-def configuration() -> dict[str, JsonValue]:
-    """Bind diagnostic definitions to the recipe without authorizing a new slot role."""
-    return {
-        "version": VERSION,
-        "guard_order": ["sign", "ascii_identifier", "lexical_veto", "suffix", "prefix"],
-        "context": "normalized body or unchanged reminder; immediately after numeric occurrence",
-        "value_validation": "exact ASCII/fullwidth decimal and safe unsigned integer; invalid values stay pending",
-        "rules": [definition(rule) for rule in NUMERIC_RULES],
-        "proposals": [
-            {
-                "id": "candidate_recovery_amount",
-                "enabled": False,
-                "status": "proposal_only",
-                "suffix_pattern": RECOVERY.pattern,
-                "reason": RECOVERY_PENDING,
-                "semantic_role_proposal": "amount recovered, not number of repetitions",
-            },
-            {
-                "id": "candidate_ordinal",
-                "enabled": False,
-                "status": "proposal_only",
-                "suffix_pattern": ORDINAL.pattern,
-                "reason": ORDINAL_PENDING,
-                "semantic_role_proposal": "ordinal index; unit and semantic lower bound require approval",
-            },
-        ],
-    }
-
-
-def conditions(rule: NumericRule) -> dict[str, JsonValue]:
-    """Bind classifier guards and precedence from the constants used by analysis."""
-    return {
-        "selected_group": rule,
-        "scope": {"region": "jp", "roles": ["body", "reminder"]},
-        "context": {"body_nfkc": True, "reminder_nfkc": False},
-        "sign_exclusion": list(SIGNS),
-        "ascii_before": ASCII_BEFORE,
-        "ascii_after": ASCII_AFTER,
-        "ascii_guard_exceptions": {
-            "prefix_pattern": NUMERIC_PREFIX.pattern,
-            "after_starts_with": RESOURCE_PREFIX_EXCEPTION,
-        },
-        "lexical_vetoes": [RECOVERY.pattern, ORDINAL.pattern],
-        "suffix_pattern": NUMERIC_SUFFIX.pattern,
-        "prefix_pattern": NUMERIC_PREFIX.pattern,
-        "guard_order": ["sign", "ascii_identifier", "lexical_veto", "suffix", "prefix"],
-        "suffix_precedes_prefix": True,
-        "exact_raw_safe_unsigned_decimal": True,
-    }
-
-
-def definition(rule: NumericRule) -> dict[str, JsonValue]:
-    """Export the lexical conditions used by the numeric classifier."""
-    match_conditions = conditions(rule)
-    return {
-        "id": rule,
-        "matcher_version": VERSION + ":" + rule,
-        "match_conditions": match_conditions,
-    }

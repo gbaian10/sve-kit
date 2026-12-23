@@ -42,6 +42,7 @@ from sve_carddb.domains.translations.four_layer_render import (
     validate_form,
 )
 
+from ...contracts.test_four_layer import CASES as CONTRACT_CASES
 from ...contracts.test_four_layer import frame
 from .test_four_layer_classification import classifier, source
 
@@ -54,6 +55,15 @@ DATA = object_value(
             Path(__file__).parents[2] / "fixtures/parameter-groups/render-cases.json"
         ).read_bytes()
     )
+)
+SHARED = object_value(CONTRACT_CASES["fixtures"])
+FIXTURES = {"g07": SHARED["n1_np_roles"], **object_value(DATA["fixtures"])}
+ROLE_FORMS = object_value(SHARED["n1_role_forms"])
+FORMS = (
+    ROLE_FORMS["zone.locative"],
+    ROLE_FORMS["quantity.classifier.source_selection"],
+    *array(DATA["forms"]),
+    ROLE_FORMS["zone.union_separator"],
 )
 CASES = tuple(object_value(c) for c in array(DATA["cases"]))
 
@@ -69,9 +79,7 @@ def engine() -> Renderer:
         )
         for label in array(DATA["labels"])
     )
-    forms = tuple(
-        FormDefinition.model_validate_json(canonical(f)) for f in array(DATA["forms"])
-    )
+    forms = tuple(FormDefinition.model_validate_json(canonical(f)) for f in FORMS)
     return Renderer(
         {
             (canonical(ref.model_dump(mode="json")), "zh-Hant"): Label(
@@ -202,7 +210,7 @@ def test_parameter_group_case(case: dict[str, JsonValue]) -> None:
             if s.type == "CardKind" and s.role == "counted_kind"
         ] == expected["counted_kinds"]
         return
-    fixture = object_value(object_value(DATA["fixtures"])[string(value["fixture"])])
+    fixture = object_value(FIXTURES[string(value["fixture"])])
     item = render_item(fixture)
     grouped = replace(
         item,
@@ -239,7 +247,7 @@ def test_parameter_group_case(case: dict[str, JsonValue]) -> None:
 def test_card_selection_requires_complete_language_form_and_labels(
     key: str, form_id: str, issue: str
 ) -> None:
-    fixture = object_value(object_value(DATA["fixtures"])[key])
+    fixture = object_value(FIXTURES[key])
     item = replace(
         render_item(fixture),
         selected=SelectedTarget(
@@ -258,9 +266,7 @@ def test_card_selection_requires_complete_language_form_and_labels(
 
 def test_form_cannot_hide_a_required_modifier_or_change_its_type() -> None:
     definition = next(
-        object_value(f)
-        for f in array(DATA["forms"])
-        if object_value(f)["id"] == "trait.filter"
+        object_value(f) for f in FORMS if object_value(f)["id"] == "trait.filter"
     )
     for mutation in ("hide", "type"):
         changed = deepcopy(definition)
@@ -280,7 +286,7 @@ def test_form_cannot_hide_a_required_modifier_or_change_its_type() -> None:
 
 
 def test_multi_trait_relation_is_not_assumed_by_card_np() -> None:
-    fixture = deepcopy(object_value(object_value(DATA["fixtures"])["g09"]))
+    fixture = deepcopy(object_value(FIXTURES["g09"]))
     nodes = array(object_value(fixture["np_target"])["nodes"])
     object_value(object_value(nodes[1])["args"])["traits"] = [
         {"slot": "trait"},
@@ -307,7 +313,7 @@ def test_multi_trait_relation_is_not_assumed_by_card_np() -> None:
 def test_registered_reference_domains_preserve_np_annotations(
     key: str, name: str, domain: str, category: str
 ) -> None:
-    fixture = deepcopy(object_value(object_value(DATA["fixtures"])[key]))
+    fixture = deepcopy(object_value(FIXTURES[key]))
     slots = array(
         object_value(object_value(fixture["semantic"])["leaf_schema"])["slots"]
     )
@@ -335,7 +341,7 @@ def test_registered_reference_domains_preserve_np_annotations(
 
 @pytest.mark.parametrize(("key", "name"), [("g09_class", "class"), ("g09", "token")])
 def test_class_or_token_cannot_be_a_trait(key: str, name: str) -> None:
-    fixture = deepcopy(object_value(object_value(DATA["fixtures"])[key]))
+    fixture = deepcopy(object_value(FIXTURES[key]))
     nodes = array(object_value(fixture["np_target"])["nodes"])
     args = object_value(object_value(nodes[1])["args"])
     args.pop(name)
@@ -351,7 +357,7 @@ def test_class_or_token_cannot_be_a_trait(key: str, name: str) -> None:
 
 
 def test_card_np_cannot_use_a_destination_as_its_counted_zone() -> None:
-    fixture = deepcopy(object_value(object_value(DATA["fixtures"])["g07"]))
+    fixture = deepcopy(object_value(FIXTURES["g07"]))
     slots = array(
         object_value(object_value(fixture["semantic"])["leaf_schema"])["slots"]
     )
@@ -369,7 +375,7 @@ def test_card_np_cannot_use_a_destination_as_its_counted_zone() -> None:
 
 
 def test_trait_cannot_be_a_class() -> None:
-    fixture = deepcopy(object_value(object_value(DATA["fixtures"])["g09"]))
+    fixture = deepcopy(object_value(FIXTURES["g09"]))
     nodes = array(object_value(fixture["np_target"])["nodes"])
     args = object_value(object_value(nodes[1])["args"])
     args["traits"] = []
@@ -385,7 +391,7 @@ def test_trait_cannot_be_a_class() -> None:
 
 
 def test_classifier_follows_the_np_zone_not_another_zone_leaf() -> None:
-    fixture = deepcopy(object_value(object_value(DATA["fixtures"])["g07"]))
+    fixture = deepcopy(object_value(FIXTURES["g07"]))
     semantic = object_value(fixture["semantic"])
     slots = array(object_value(semantic["leaf_schema"])["slots"])
     raw = string(semantic["canonical_source"])

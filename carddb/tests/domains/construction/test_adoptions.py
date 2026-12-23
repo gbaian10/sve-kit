@@ -11,7 +11,7 @@ from sve_carddb.build import create_database
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.core.json import array, canonical, digest, object_value, parse
 from sve_carddb.core.provenance import BuildContext, InputRecord
-from sve_carddb.domains.construction.adoption import prepare
+from sve_carddb.domains.construction import adoption
 from sve_carddb.domains.construction.adoption_loader import load
 from sve_carddb.domains.construction.adoption_reports import (
     REQUIRED_DEPENDENCIES,
@@ -27,6 +27,7 @@ from ...support.construction_adoption_fixtures import (
     AdoptionFixture,
     append_successor,
     create,
+    signed_members,
 )
 from ...support.source_import_fixtures import git
 
@@ -35,6 +36,16 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sve_carddb.build import Database
+
+
+def prepare(fixture: AdoptionFixture) -> adoption.Prepared:
+    assert fixture.settings is not None
+    return adoption.prepare(
+        fixture.repository / "authored",
+        fixture.repository,
+        fixture.revision,
+        fixture.settings,
+    )
 
 
 @pytest.fixture(scope="module")
@@ -139,13 +150,7 @@ def db() -> Iterator[Database]:
 def test_human_current_list_preserves_date_evidence_and_unknown_cr(
     authored: AdoptionFixture, db: Database
 ) -> None:
-    assert authored.settings is not None
-    prepared = prepare(
-        authored.repository / "authored",
-        authored.repository,
-        authored.revision,
-        authored.settings,
-    )
+    prepared = prepare(authored)
     build = BuildContext.from_inputs(authored.tool_revision, prepared.configuration())
     with db.transaction():
         adopted = prepared.populate(db, build)
@@ -197,13 +202,7 @@ def test_history_selects_the_successor_and_keeps_both_receipts(
     authored: AdoptionFixture, db: Database
 ) -> None:
     append_successor(authored)
-    assert authored.settings is not None
-    prepared = prepare(
-        authored.repository / "authored",
-        authored.repository,
-        authored.revision,
-        authored.settings,
-    )
+    prepared = prepare(authored)
     with db.transaction():
         result = prepared.populate(
             db,
@@ -230,13 +229,7 @@ def test_instant_list_adopts_future_dates_without_extending_coverage(
             )
         ]
         fixture.write()
-    assert fixture.settings is not None
-    prepared = prepare(
-        fixture.repository / "authored",
-        fixture.repository,
-        fixture.revision,
-        fixture.settings,
-    )
+    prepared = prepare(fixture)
     build = BuildContext.from_inputs(fixture.tool_revision, prepared.configuration())
     if missing_future:
         with pytest.raises(ValueError, match="every active entry"), db.transaction():
@@ -286,13 +279,7 @@ def test_explicit_lift_reconciles_only_the_original_linked_card(
             [*array(other["evidence"]), reconciliation], key=canonical
         )
         fixture.write()
-    assert fixture.settings is not None
-    prepared = prepare(
-        fixture.repository / "authored",
-        fixture.repository,
-        fixture.revision,
-        fixture.settings,
-    )
+    prepared = prepare(fixture)
     build = BuildContext.from_inputs(fixture.tool_revision, prepared.configuration())
     if wrong_card:
         with (
@@ -327,14 +314,8 @@ def test_coverage_mode_cannot_escape_its_review_scope(
         object_value(object_value(coverage["data"])["value"])["reconciliation"]
     )["mode"] = "observed-list-day-v1"
     authored.write()
-    assert authored.settings is not None
     with pytest.raises(ValueError, match="Coverage mode differs"):
-        prepare(
-            authored.repository / "authored",
-            authored.repository,
-            authored.revision,
-            authored.settings,
-        )
+        prepare(authored)
 
 
 def test_instant_evidence_cannot_use_the_original_date_only_review_scope(
@@ -351,14 +332,8 @@ def test_instant_evidence_cannot_use_the_original_date_only_review_scope(
     ]
     context["configuration"] = canonical(configuration).decode()
     fixture.write()
-    assert fixture.settings is not None
     with pytest.raises(ValueError, match="Instant or reconciled evidence"):
-        prepare(
-            fixture.repository / "authored",
-            fixture.repository,
-            fixture.revision,
-            fixture.settings,
-        )
+        prepare(fixture)
 
 
 def test_history_rejects_a_signed_wrong_predecessor(authored: AdoptionFixture) -> None:
@@ -412,13 +387,7 @@ def test_signed_incomplete_or_stale_values_roll_back(
         )
         object_value(members[0])["rules_name_id"] = "rules_name2"
     authored.write()
-    assert authored.settings is not None
-    prepared = prepare(
-        authored.repository / "authored",
-        authored.repository,
-        authored.revision,
-        authored.settings,
-    )
+    prepared = prepare(authored)
     expected = {
         "extend_day": "exact observed day",
         "stale_dependency": "stale",
@@ -463,12 +432,7 @@ def test_review_report_closure_is_required_before_admission(
             update={"review_stores": (store.model_copy(update={"store_id": "other"}),)}
         )
     with pytest.raises((ValueError, OSError)):
-        prepare(
-            authored.repository / "authored",
-            authored.repository,
-            authored.revision,
-            authored.settings,
-        )
+        prepare(authored)
 
 
 @pytest.mark.parametrize(
@@ -502,16 +466,10 @@ def test_invalid_human_envelopes_fail_closed(
         elsewhere.write_bytes(raw)
         path.symlink_to(elsewhere)
     if change not in {"orphan", "symlink"}:
-        path.write_bytes(canonical(shard))
-    if change not in {"orphan", "symlink"}:
         decision = object_value(array(shard["decisions"])[0])
-        members = sorted(
-            [
-                [str(object_value(item)["record_key"]), digest(canonical(item))]
-                for item in array(shard["records"])
-            ]
+        members, membership = signed_members(
+            [object_value(item) for item in array(shard["records"])]
         )
-        membership = digest(canonical([list(pair) for pair in members]))
         decision["members"] = [list(pair) for pair in members]
         decision["membership_hash"] = membership
         decision["id"] = "d:" + membership[7:]

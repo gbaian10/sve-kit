@@ -28,7 +28,6 @@ from sve_carddb.domains.card_extras.reviewed_errata import (
     configuration as errata_configuration,
 )
 from sve_carddb.domains.card_extras.reviewed_errata import read as read_errata
-from sve_carddb.domains.catalog.adoption_loader import load_adoptions
 from sve_carddb.domains.catalog.default_overrides import (
     load_overrides,
     populate_overrides,
@@ -420,13 +419,6 @@ def _templates(inputs: AdoptionInputs) -> FrameInputs | None:
     )
 
 
-def _collab_names(repo: Path) -> dict[tuple[str, str], frozenset[str]]:
-    """Declared collab name hashes are needed before the catalog sources are verified."""
-    return collab_hashes(
-        (load_adoptions(authored_root(repo), entry="catalog/adoptions"),)
-    )
-
-
 def _paired_printings(registry: RegistrySnapshot) -> dict[str, str]:
     """Reviewed EN printings keyed to the JP printing their own name is printed from."""
     printings = [
@@ -574,6 +566,13 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
         registry=identity.snapshot,
     )
     mark("load manual printings")
+    adoptions = AdoptionInputs(
+        authored_root(inputs.repo),
+        inputs.repo,
+        inputs.revision,
+        ("catalog/adoptions",),
+        include_translations=True,
+    )
     observations = TextObservations(
         identity,
         RegionalTexts(
@@ -593,7 +592,7 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
         ),
         images=image_index,
         wording_decisions=load_decisions(authored_root(inputs.repo)),
-        collab_names=_collab_names(inputs.repo),
+        collab_names=collab_hashes(adoptions.load()),
     )
     texts = observations.plan
     mark("text observations (parse sources)")
@@ -642,13 +641,6 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
         ).pages()
     )
     mark("products + pages")
-    adoptions = AdoptionInputs(
-        authored_root(inputs.repo),
-        inputs.repo,
-        inputs.revision,
-        ("catalog/adoptions",),
-        include_translations=True,
-    )
     errata_translations = load_errata_translations(authored_root(inputs.repo))
     overrides = load_overrides(authored_root(inputs.repo))
     configuration: dict[str, JsonValue] = adoptions.configuration() | {

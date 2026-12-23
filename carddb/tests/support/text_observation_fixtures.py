@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sve_carddb.build import Database
+    from sve_carddb.core.provenance import InputRecord
     from sve_carddb.core.regions import Region
     from sve_carddb.domains.products.loader import ProductSnapshot
     from sve_carddb.domains.registry.inputs import Card
@@ -74,6 +75,16 @@ class Case:
             REVISION,
             text_configuration(self.plan, self.vocabulary, ()),
         )
+
+    def populate(
+        self, db: Database, identity: PreviewPlan | None = None
+    ) -> InputRecord:
+        with db.transaction():
+            self.stage(db)
+        with db.transaction():
+            return self.compose(identity).populate(
+                db, build=self.context(), vocabulary=self.vocabulary, published=()
+            )
 
     def stage(self, db: Database) -> None:
         populate_product_preview(

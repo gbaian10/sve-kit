@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
 from sve_carddb.core.models import Hash, RecordData, Text
 from sve_carddb.domains.catalog.adoption_models import SourceRef
@@ -87,17 +87,6 @@ class ConceptSubject(RecordData):
     face_id: Text
     source_lang: Literal["ja", "en"]
     source_hash: Hash
-
-
-class Envelope(RecordData):
-    format: Literal[2]
-
-    @field_validator("format", mode="before")
-    @classmethod
-    def _format(cls, value: object) -> object:
-        if type(value) is not int:
-            raise ValueError("Translation format must be an integer")
-        return value
 
 
 Origin = Literal["official", "project", "machine"]

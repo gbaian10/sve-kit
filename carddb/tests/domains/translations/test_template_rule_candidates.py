@@ -2,21 +2,15 @@
 
 import copy
 import re
-from dataclasses import replace
 
 import pytest
 
-from sve_carddb.core.json import object_value
 from sve_carddb.domains.translations.recognition import candidate_matching as matching
 from sve_carddb.domains.translations.recognition.candidate_matching import recognize
 from sve_carddb.domains.translations.recognition.references import References
 from sve_carddb.domains.translations.recognition.rule_candidates import (
     BY_ID,
-    RULES,
     SUFFIXES,
-    conditions,
-    configuration,
-    definition,
     selection,
 )
 
@@ -346,29 +340,19 @@ def test_switches_cannot_implicitly_expand_to_unknown_or_duplicate_rules(
         selection(enabled)
 
 
-def test_registry_is_closed_default_off_and_not_an_approval_receipt() -> None:
-    config = configuration()
-    assert config["enabled"] == []
-    keyword = conditions(BY_ID["bracket_keyword_reference"])
-    assert keyword["scope"] == {"region": "jp", "roles": ["body"]}
-    assert "choice_evidence" not in keyword
+def test_keyword_references_exclude_choice_numbers_and_unregistered_roles() -> None:
     assert matches("【２】", "bracket_keyword_reference") == ()
     assert all("earth_rite" not in rule for rule in BY_ID)
-    assert configuration(("suffix_damage_amount",))["enabled"] == [
-        "suffix_damage_amount"
-    ]
     assert (
         matches("コスト２回復", "suffix_recovery_amount")[0]["recognized_role"]
         == "recovery_amount"
     )
 
 
-def test_configuration_tracks_matching_conditions(
+def test_general_suffix_cannot_reclaim_an_existing_unit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    previous = configuration()
     monkeypatch.setitem(SUFFIXES, "suffix_unit_items", r"^つ")
-    assert configuration() != previous
     old = candidate("試験２枚")
     assert (
         recognize("試験２枚", partition("試験２枚")[0], old, References(), tuple(BY_ID))
@@ -463,26 +447,3 @@ def test_fullwidth_reminder_sign_cannot_enable_a_new_signed_rule(
     assert (
         len(matches(text.replace(sign, "+" if sign == "＋" else "-"), rule, refs)) == 1
     )
-
-
-def test_display_description_does_not_change_matching_conditions() -> None:
-    for rule in RULES:
-        renamed = replace(rule, condition="Edited display explanation")
-        assert conditions(renamed) == conditions(rule)
-        wire = definition(rule)
-        assert "status" not in object_value(wire["match_conditions"])
-        assert "condition" not in object_value(wire["match_conditions"])
-
-
-def test_rule_specific_conditions_exclude_unrelated_family_syntax(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    before = {rule.id: conditions(rule) for rule in RULES}
-    monkeypatch.setattr(
-        "sve_carddb.domains.translations.recognition.rule_candidates.INTRO_PATTERN",
-        "altered choice introduction",
-    )
-    after = {rule.id: conditions(rule) for rule in RULES}
-    assert {key for key in before if before[key] != after[key]} == {
-        "bracket_choice_index"
-    }

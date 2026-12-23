@@ -106,6 +106,9 @@ def test_normal_offline_build_reads_authored_frames_and_keeps_whole_field_fallba
             return load_glossary(root)
 
     class AdoptedInputs:
+        def load(self) -> tuple[()]:
+            return ()
+
         def translation_inputs(self) -> CurrentInputs:
             return CurrentInputs()
 

@@ -4,8 +4,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sve_carddb.build import Json
-from sve_carddb.build.rows import insert_exact
-from sve_carddb.core.json import canonical, digest
 from sve_carddb.domains.catalog import adoption_validation as validate
 from sve_carddb.domains.catalog.adoption_models import (
     Batch,
@@ -18,7 +16,6 @@ from sve_carddb.domains.catalog.projection import CatalogProjection
 from sve_carddb.domains.catalog.records import (
     LanguageRecord,
     NameRecord,
-    Shard,
     VocabularyRecord,
 )
 from sve_carddb.domains.catalog.rules_name_adoptions import (
@@ -165,24 +162,8 @@ def populate(  # ruff: ignore[complex-structure,too-many-branches] -- indexed pr
     audit: dict[str, str] = {}
     for snapshot in snapshots:
         for shard in snapshot.shards:
-            identifier = (
-                "authored:catalog-current:"
-                + digest(canonical([revision, shard.path, digest(shard.exact)]))[7:]
-            )
-            insert_exact(
-                db,
-                "source_record",
-                {
-                    "id": identifier,
-                    "kind": "authored",
-                    "sha256": digest(shard.exact),
-                    "authored_path": "authored/" + shard.path,
-                    "authored_revision": revision,
-                    "parser_version": "catalog-current-v3",
-                },
-                ("id",),
-            )
-            for record in Shard.model_validate_json(shard.content).records:
+            identifier = shard.write_source(db, revision)
+            for record in shard.records():
                 audit[record.record_key] = identifier
     languages = {item.code: item for item in prepared.projection.catalog.languages}
     terms = {(item.kind, item.code): item for item in prepared.projection.catalog.terms}

@@ -47,15 +47,7 @@ def test_exact_initial_keeps_every_physical_source_and_one_revision_per_face_reg
     assert case.plan.report()["initial_current_count"] == 3
     schema = compile_build(("en", "related"))
     with create_database(schema) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         assert len(db.rows("printing_face_observation")) == 4
         assert len(db.rows("face_revision")) == 3
         assert len(db.rows("face_current")) == 3
@@ -134,15 +126,7 @@ def test_missing_effect_stays_distinct_from_present_empty(
     assert isinstance(possible, list)
     assert len(possible) == (2 if missing is None else 0)
     with create_database(compile_build()) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            result = case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        result = case.populate(db, case.plan.identity)
         assert len(result.uses) == 4
         assert len(db.rows("printing_face_observation")) == (
             0 if missing is None else 2
@@ -168,15 +152,7 @@ def test_sections_are_ordered_unknown_and_not_removed_from_diffs(
     case = make_case(tmp_path / "authored", inputs, regions=("jp",))
     assert case.plan.groups[0].current() is None
     with create_database(compile_build()) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         assert len(db.rows("face_revision")) == 2
         assert len(db.rows("face_text_section")) == 6
         assert {row.values["kind"] for row in db.rows("face_text_section")} == {
@@ -363,15 +339,7 @@ def test_flavor_is_physical_and_does_not_choose_a_different_current(
     group = next(group for group in case.plan.groups if group.region == "jp")
     assert group.current() is not None
     with create_database(compile_build(("en", "related"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         flavors = {
             row.values["flavor_unit_id"]
             for row in db.rows("printing_face")
@@ -519,15 +487,7 @@ def test_explicit_special_kinds_traits_and_titles_are_all_materialized(
     case.vocabulary = Vocabulary(bindings=tuple(bindings))
     case.plan = plan_text_observations(case.identity, case.provider)
     with create_database(compile_build()) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         assert len(db.rows("face_title")) == 2
         assert len(db.rows("face_trait")) == 2
         assert {
@@ -541,15 +501,7 @@ def test_initial_current_basis_never_claims_authored_adoption(
     inputs.jp["PR-001"].faces[0].text = "Rule."
     case = make_case(tmp_path / "authored", inputs, regions=("jp",))
     with create_database(compile_build()) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         currents = db.rows("face_current")
         assert len(currents) == 1
         assert currents[0].values["basis"] == "latest_observed_no_errata"
@@ -763,15 +715,7 @@ class TestDefaultTextInputs:
         case = default_text_case.copy(tmp_path)
         schema = compile_build(("en", "related"))
         with create_database(schema) as db:
-            with db.transaction():
-                case.stage(db)
-            with db.transaction():
-                case.compose(case.plan.identity).populate(
-                    db,
-                    build=case.context(),
-                    vocabulary=case.vocabulary,
-                    published=(),
-                )
+            case.populate(db, case.plan.identity)
             before = {table.name: db.rows(table.name) for table in schema.tables}
 
             def forbidden(*_args: object, **_kwargs: object) -> None:

@@ -240,27 +240,6 @@ class Layout:
         return row.copy()
 
 
-def references(value: JsonValue) -> tuple[set[str], set[str]]:
-    """Find bootstrap text/translation closure without following optional history."""
-    texts: set[str] = set()
-    translations: set[str] = set()
-    if isinstance(value, dict):
-        for field, item in value.items():
-            if item is not None and field.endswith("_unit_id"):
-                texts.add(string(item))
-            if item is not None and field == "translation_id":
-                translations.add(string(item))
-            nested_texts, nested_translations = references(item)
-            texts |= nested_texts
-            translations |= nested_translations
-    elif isinstance(value, list):
-        for item in value:
-            nested_texts, nested_translations = references(item)
-            texts |= nested_texts
-            translations |= nested_translations
-    return texts, translations
-
-
 def _key(row: Record, fields: list[str]) -> tuple[tuple[int, int | str | bytes], ...]:
     return tuple(row_key(row[field]) for field in fields)
 

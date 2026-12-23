@@ -124,16 +124,17 @@ def _range_starts(ranges: dict[str, IdRange]) -> dict[str, int]:
 
 def read_yaml(path: Path) -> JsonValue:
     """Require bounded UTF-8 YAML, JSON values and finite canonical content."""
-    return _read_yaml_content(path)[0]
+    return read_yaml_content(path)[0]
 
 
-def _read_yaml_content(path: Path) -> tuple[JsonValue, bytes]:
+def read_yaml_content(path: Path) -> tuple[JsonValue, bytes, bytes]:
+    """Derive checked values and canonical bytes from the exact file being pinned."""
     data = path.read_bytes()
     if len(data) >= MAX_BYTES:
         raise ValueError(f"Oversized YAML: {path.name}")
     value = parse_yaml(data)
     result = JSON_VALUE.validate_python(value, strict=True)
-    return result, canonical(result)
+    return result, canonical(result), data
 
 
 type OmittedFields = dict[str, bool | OmittedFields] | dict[int, bool | OmittedFields]
@@ -236,14 +237,14 @@ def read_base_files(root: Path) -> RegistryFiles:
             raise ValueError("Registry shards lack ids/index.yaml allocation cursors")
         return RegistryFiles(canonical(Index().model_dump(mode="json")), ())
     _safe_file(root, path)
-    raw_index, index_content = _read_yaml_content(path)
+    raw_index, index_content, _ = read_yaml_content(path)
     _wire_fields(raw_index, 2, {"format", "kind", "allocation_policy", "next_int_id"})
     Index.model_validate(raw_index)
     shards = []
     keys: set[str] = set()
     for file in files:
         _safe_file(root, file)
-        raw, content = _read_yaml_content(file)
+        raw, content, exact = read_yaml_content(file)
         _wire_fields(raw, 1, {"format", "kind", "records"})
         shard = Shard.model_validate(raw)
         for entry in shard.records:
@@ -256,7 +257,7 @@ def read_base_files(root: Path) -> RegistryFiles:
                 digest(content),
                 content,
                 shard.model_dump_json(round_trip=True).encode(),
-                file.read_bytes(),
+                exact,
             )
         )
     return RegistryFiles(index_content, tuple(shards))

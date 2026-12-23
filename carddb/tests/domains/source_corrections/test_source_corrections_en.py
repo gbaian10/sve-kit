@@ -91,15 +91,7 @@ def test_four_synthetic_english_corrections_have_distinct_evidence_and_rule_resu
     assert len(case.plan.corrections) == 4
     assert all(application.status == "applied" for application in case.plan.corrections)
     with create_database(compile_build(("en", "related", "correction"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         assert len(db.rows("source_correction")) == 4
         assert len(db.rows("correction_evidence")) == 4
         assert len(db.rows("correction_application")) == 4
