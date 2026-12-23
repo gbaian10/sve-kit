@@ -321,7 +321,7 @@ row_counts 只計 wire 實際儲存的非空集合及用途列；空集合不補
 
 | 欄位／資料 | P | Python R | TS 解碼／W | read_api／publish |
 | --- | --- | --- | --- | --- |
-| format／minimum／capabilities／types | 同步產生並拒未知值 | 准入、完整 descriptor／tuple 檢查 | 版本能力准入、固定欄序解碼；未支援不渲染新資料 | load_export 完整驗，publish 不另解碼或忽略能力 |
+| format／capabilities／types | 同步產生並拒未知值 | 准入、完整 descriptor／tuple 檢查 | 版本能力准入、固定欄序解碼；未支援不渲染新資料 | load_export 完整驗，publish 不另解碼或忽略能力 |
 | owner／field／ordinal／source／counterpart | 原來源、用途、face、freshness、採納門檻 | 公開鍵、模式、文字及語言交叉驗證 | 按 receiver 取用，原文比較載入 source；一致性由 P／R／U 把關 | 保留全部公開引用，驗全閉包 |
 | annotation id／text／ordinal／reference／ranges／bold | 從 occurrence 產生並重算 ID | scalar 座標、hash、排序、引用／重疊 | 按已驗座標轉 UTF-16 後切字；bold 三態、使用者開關 | 同 Python 驗證，不以未渲染為由略過 |
 | concept.category／explanations／card_ids | 必要公開投影，無 DB FK | 複合引用、種類、排序及目標存在 | 說明／卡片入口，未下載保持未備妥 | 連正文閉包一起計入完整文字 |
