@@ -38,7 +38,8 @@ describe("catalog", () => {
     const candidate = { ...snapshot }
     await prepareCatalog(candidate, () => undefined)
     const prepared = catalogOf(candidate)
-    const eager = catalogOf(candidate)
+    const eager = catalogOf({ ...candidate, bootstrap: [...candidate.bootstrap] })
+    expect(eager).not.toBe(prepared)
     const summaries = new Map(
       eager.index.cards.flatMap((card) =>
         eager.index.printingsOf(stringValue(card["id"])).map((printing) => {
@@ -65,6 +66,7 @@ describe("catalog", () => {
     const searchFirst = { ...snapshot }
     await prepareCatalog(searchFirst, () => undefined)
     const searched = catalogOf(searchFirst)
+    expect(searched).not.toBe(eager)
     expect(searched.entries).toEqual(eager.entries)
     for (const [id, summary] of summaries) expect(searched.summary(id)).toEqual(summary)
     expect(searched.summary("p:missing")).toBeUndefined()
