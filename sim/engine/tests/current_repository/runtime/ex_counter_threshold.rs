@@ -4,14 +4,7 @@ const PLAYER: PlayerId = PlayerId { seat: 1 };
 const PASSION: &str = "情熱カウンター";
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "ex-counter-threshold",
-    )
-    .unwrap()
+    seeded(initial, "ex-counter-threshold")
 }
 
 /// `source` stands on P1's field; each EX card holds the given passion counters.

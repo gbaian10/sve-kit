@@ -1,14 +1,7 @@
 use super::*;
 
 fn board(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "posture-light",
-    )
-    .unwrap()
+    seeded(initial, "posture-light")
 }
 
 fn position(form: &str, super_evolution: bool) -> Value {

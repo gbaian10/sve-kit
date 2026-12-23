@@ -4,14 +4,7 @@ use sve_engine::game::internal::{DecisionView, SearchAnswer};
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "live-power",
-    )
-    .unwrap()
+    seeded(initial, "live-power")
 }
 
 fn position(hand: &str, field: Value) -> Value {

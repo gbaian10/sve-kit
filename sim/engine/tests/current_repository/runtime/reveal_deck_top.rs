@@ -3,14 +3,7 @@ use super::*;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "reveal-deck-top",
-    )
-    .unwrap()
+    seeded(initial, "reveal-deck-top")
 }
 
 fn settle(game: &mut Game, mut step: Option<CardPlay>) {

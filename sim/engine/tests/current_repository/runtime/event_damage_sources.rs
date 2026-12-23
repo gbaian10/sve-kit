@@ -3,14 +3,7 @@ use super::union_burst_batch1::finish;
 use super::*;
 
 fn actual(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-damage-sources",
-    )
-    .unwrap()
+    seeded(initial, "printed-damage-sources")
 }
 
 fn resolve_printed(game: &mut Game, number: &str, line: u64) {

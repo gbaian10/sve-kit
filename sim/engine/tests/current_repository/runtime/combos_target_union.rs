@@ -3,14 +3,7 @@ use super::*;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "combos-target-union",
-    )
-    .unwrap()
+    seeded(initial, "combos-target-union")
 }
 
 fn position() -> Value {

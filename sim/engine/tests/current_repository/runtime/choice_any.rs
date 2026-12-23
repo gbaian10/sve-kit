@@ -34,14 +34,7 @@ fn sham_naqoa_crest_choice_any_all_printings_replace_the_real_oceanus_count() {
             initial["players"]["P1"]["zones"]["evolve_deck"] =
                 json!([{"id":"form","card":"BP02-119"}]);
             initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-            let mut game = Game::from_selected_effects(
-                selection().clone(),
-                &initial,
-                &Value::Null,
-                &Value::Null,
-                "crest-choice-any",
-            )
-            .unwrap();
+            let mut game = seeded(&initial, "crest-choice-any");
             let original = game.projection(View::Referee).unwrap();
             let enemy_hp = original["objects"]["enemy"]["hp"].as_i64().unwrap();
             game.internal_rule_action(

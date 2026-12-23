@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(state: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        state,
-        &Value::Null,
-        &Value::Null,
-        "look-cards",
-    )
-    .unwrap()
+    seeded(state, "look-cards")
 }
 
 fn position(source: &str, deck: &[(&str, &str)]) -> Value {

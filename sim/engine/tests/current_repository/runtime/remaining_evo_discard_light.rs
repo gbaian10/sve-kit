@@ -5,14 +5,7 @@ const MACHINUS: [&str; 3] = ["BP12-103", "BP12-SL27", "BP12-U07"];
 const AMULETS: [&str; 2] = ["ECP01-054", "ECP01-P30"];
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "complete-remaining-evo-discard",
-    )
-    .unwrap()
+    seeded(initial, "complete-remaining-evo-discard")
 }
 
 fn checks(board: &mut Game) {

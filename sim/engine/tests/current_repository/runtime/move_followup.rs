@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-move-followup",
-    )
-    .unwrap()
+    seeded(initial, "printed-move-followup")
 }
 
 fn position(card: &str, pp: u8) -> Value {

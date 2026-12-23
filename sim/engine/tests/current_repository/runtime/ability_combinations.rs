@@ -13,14 +13,7 @@ pub(super) fn position(number: &str, zone: &str) -> Value {
 }
 
 pub(super) fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-ability-combinations",
-    )
-    .unwrap()
+    seeded(initial, "printed-ability-combinations")
 }
 
 pub(super) fn decision_answer(domain: &InputDomain, modes: &[ModeId]) -> Answer {

@@ -15,14 +15,7 @@ fn evolve(base: &str, form: &str, super_evolution: bool) -> (Game, Value) {
     ]);
     initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"opponent","card":"BP01-T03"}]);
-    let mut board = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "r7a-fairy",
-    )
-    .unwrap();
+    let mut board = seeded(&initial, "r7a-fairy");
     let mut action =
         json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}});
     if super_evolution {

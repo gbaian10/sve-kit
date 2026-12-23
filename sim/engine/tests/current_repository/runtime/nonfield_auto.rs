@@ -2,14 +2,7 @@
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "nonfield-auto",
-    )
-    .unwrap()
+    seeded(initial, "nonfield-auto")
 }
 
 fn decks(initial: &mut Value) {

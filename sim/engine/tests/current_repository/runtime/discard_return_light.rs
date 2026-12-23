@@ -17,14 +17,7 @@ fn position() -> Value {
 }
 
 fn board(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "discard-return-light",
-    )
-    .unwrap()
+    seeded(initial, "discard-return-light")
 }
 
 #[expect(

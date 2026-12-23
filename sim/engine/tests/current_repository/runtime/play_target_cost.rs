@@ -16,14 +16,7 @@ fn position(pp: u8) -> Value {
     initial
 }
 fn build(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "play-target-cost",
-    )
-    .unwrap()
+    seeded(initial, "play-target-cost")
 }
 fn question(play: CardPlay) -> DecisionView {
     let CardPlay::Awaiting(question) = play else {

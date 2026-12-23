@@ -46,14 +46,7 @@ fn bp03_011_whole_card_gives_combo_fairy_rush_and_granted_damage_before_combat()
             {"id":format!("draw-{seat}"),"card":"BP01-009"}
         ]);
     }
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "native-granted-attack-target",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "native-granted-attack-target");
     for id in ["first", "second", "forest"] {
         assert!(
             matches!(

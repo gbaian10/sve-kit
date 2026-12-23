@@ -84,14 +84,7 @@ fn position(printing: &str) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-hand-banish",
-    )
-    .unwrap()
+    seeded(initial, "printed-hand-banish")
 }
 
 fn produce(printing: &str, banish: bool) -> Game {

@@ -1,14 +1,7 @@
 use super::*;
 
 fn new_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "number-count",
-    )
-    .unwrap()
+    seeded(initial, "number-count")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {

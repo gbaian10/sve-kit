@@ -13,14 +13,7 @@ fn bp05_086_whole_card_can_evolve_by_skipping_its_next_turn_instead_of_four_pp()
                 .collect::<Vec<_>>()
         );
     }
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "native-skip-turn-evolution",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "native-skip-turn-evolution");
     let definitions = selection().current["BP05-086"]
         .program
         .card()

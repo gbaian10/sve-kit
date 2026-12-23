@@ -1427,6 +1427,7 @@ fn opposite(seat: &str) -> &str {
     clippy::panic,
     reason = "An unexpected decision invalidates the scenario."
 )]
+#[track_caller]
 fn order(game: &mut Game, question: &DecisionView, remaining: usize) {
     let InputDomain::Order(cards) = &question.domain else {
         panic!("only the looked remainder is ordered")
@@ -1568,14 +1569,7 @@ fn rejects(game: &mut Game, question: &DecisionView, handles: Vec<u64>) {
 }
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "light-grants",
-    )
-    .unwrap()
+    seeded(initial, "light-grants")
 }
 
 /// Takes the first legal cards, one per printed name, group by group.
@@ -1611,6 +1605,7 @@ fn search(domain: &SearchDomain) -> SearchAnswer {
     }
 }
 
+#[track_caller]
 fn seeded(initial: &Value, seed: &str) -> Game {
     Game::from_selected_effects(
         selection().clone(),

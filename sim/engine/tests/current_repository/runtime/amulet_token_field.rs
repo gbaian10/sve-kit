@@ -12,14 +12,7 @@ fn initial(card: &str) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "amulet-token-field",
-    )
-    .unwrap()
+    seeded(initial, "amulet-token-field")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {

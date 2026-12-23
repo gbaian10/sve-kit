@@ -11,14 +11,7 @@ fn aliases(number: &str) -> Vec<String> {
         .collect()
 }
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "hand-selection-batch",
-    )
-    .unwrap()
+    seeded(initial, "hand-selection-batch")
 }
 fn initial(number: &str, zone: &str) -> Value {
     let mut initial = draw_position();

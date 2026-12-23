@@ -19,14 +19,7 @@ fn position(number: &str, active: &str) -> Value {
 }
 
 fn loaded(value: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        value,
-        &Value::Null,
-        &Value::Null,
-        "arena",
-    )
-    .unwrap()
+    seeded(value, "arena")
 }
 
 fn choose_first(board: &mut Game, q: &DecisionView) -> CardPlay {

@@ -3,14 +3,7 @@ use super::*;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "delayed-entry",
-    )
-    .unwrap()
+    seeded(initial, "delayed-entry")
 }
 
 /// P1 holds three vanilla followers (no Fanfare to blur the buff); P2 has one follower to target.

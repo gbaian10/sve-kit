@@ -20,14 +20,7 @@ fn initial(number: &str, zone: &str) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "r7c-ecp",
-    )
-    .unwrap()
+    seeded(initial, "r7c-ecp")
 }
 
 fn pending(board: &mut Game) -> CardPlay {

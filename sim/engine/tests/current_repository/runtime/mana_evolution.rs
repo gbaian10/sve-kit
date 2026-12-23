@@ -19,14 +19,7 @@ fn position(base: &str, form: &str) -> Value {
 }
 
 fn evolve(initial: &Value, super_evolve: bool) -> Game {
-    let mut board = Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "mana-evolution",
-    )
-    .unwrap();
+    let mut board = seeded(initial, "mana-evolution");
     let action = json!({
         "do":"evolve","source":"source","evolve_card":"form",
         "pay":{"pp":1_u8,"sep":u8::from(super_evolve)}

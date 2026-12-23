@@ -179,14 +179,7 @@ fn gordon_quick_reduction_survives_zero_attack_and_applies_to_one_positive_attac
         {"id":"second","card":"BP01-037"}, {"id":"third","card":"BP01-037"}
     ]);
     initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"gordon","card":"CP03-040"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "gordon-quick",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "gordon-quick");
     game.internal_rule_action(&json!({"do":"attack","attacker":"first","target":"P2.leader"}))
         .unwrap();
     let question = game.internal_quick_choice().unwrap().unwrap();

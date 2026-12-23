@@ -9,14 +9,7 @@ fn position(card: &str) -> Value {
     initial
 }
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "wire-sol-g-ready13",
-    )
-    .unwrap()
+    seeded(initial, "wire-sol-g-ready13")
 }
 fn finish(game: &mut Game, mut play: CardPlay) {
     while let CardPlay::Awaiting(q) = play {

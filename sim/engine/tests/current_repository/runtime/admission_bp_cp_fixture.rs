@@ -16,14 +16,7 @@ pub(super) fn position(card: &str) -> Value {
 }
 
 pub(super) fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "admission-bp-cp",
-    )
-    .unwrap()
+    seeded(initial, "admission-bp-cp")
 }
 
 pub(super) fn finish(game: &mut Game, mut play: CardPlay) {

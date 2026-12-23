@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::player::{DecisionShape, QuestionShape, SubmissionKind};
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "combos-choice-payment",
-    )
-    .unwrap()
+    seeded(initial, "combos-choice-payment")
 }
 
 fn position() -> Value {

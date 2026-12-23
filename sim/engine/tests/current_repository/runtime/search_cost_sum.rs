@@ -165,14 +165,7 @@ fn ecp01_051_race_searches_mejiro_followers_or_amulets_within_a_total_of_six() {
             {"id":"five","card":"ECP01-048"},
             {"id":"other","card":"BP01-037"}
         ]);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "search-cost-sum",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "search-cost-sum");
         meal_race::feed(&mut game, card, 0, false);
         let question = search_question(&mut game, card);
         assert_eq!(

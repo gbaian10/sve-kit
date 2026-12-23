@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::SearchAnswer;
 
 fn body_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "token-body-seeds",
-    )
-    .unwrap()
+    seeded(initial, "token-body-seeds")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {

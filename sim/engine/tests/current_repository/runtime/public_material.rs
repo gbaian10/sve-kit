@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game_with_rules(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "public-material",
-    )
-    .unwrap()
+    seeded(initial, "public-material")
 }
 
 #[expect(clippy::panic, reason = "A different question is a scenario failure.")]

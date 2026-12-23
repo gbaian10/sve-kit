@@ -25,14 +25,7 @@ fn guide_ability(number: &str) -> AbilityId {
 }
 
 fn board(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "real-face-down",
-    )
-    .unwrap()
+    seeded(initial, "real-face-down")
 }
 fn choose(board: &mut Game, question: &DecisionView, handles: Vec<u64>) -> CardPlay {
     board

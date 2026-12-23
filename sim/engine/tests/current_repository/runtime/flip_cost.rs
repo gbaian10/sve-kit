@@ -5,14 +5,7 @@ use sve_engine::game::internal::DecisionView;
 use sve_engine::game::player::{Input, Viewer};
 
 fn build(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "flip-cost",
-    )
-    .unwrap()
+    seeded(initial, "flip-cost")
 }
 fn position(number: &str) -> Value {
     let mut initial = draw_position();

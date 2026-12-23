@@ -2,14 +2,7 @@
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "super-evolve-targets",
-    )
-    .unwrap()
+    seeded(initial, "super-evolve-targets")
 }
 
 fn position(base: &str, form: &str) -> Value {

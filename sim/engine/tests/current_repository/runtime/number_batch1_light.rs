@@ -8,14 +8,7 @@ fn cards(prefix: &str, card: &str, count: usize) -> Vec<Value> {
 
 // Collaboration titles (ウマ娘, デレマス) need the repository's rule bindings.
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "number-batch1",
-    )
-    .unwrap()
+    seeded(initial, "number-batch1")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) -> Vec<u64> {

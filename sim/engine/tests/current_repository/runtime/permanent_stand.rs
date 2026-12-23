@@ -1,14 +1,7 @@
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "permanent-stand",
-    )
-    .unwrap()
+    seeded(initial, "permanent-stand")
 }
 
 fn initial(card: &str, hand: bool) -> Value {

@@ -18,14 +18,7 @@ fn position() -> Game {
     initial["players"]["P2"]["zones"]["field"] = json!([
         {"id":"enemy-a","card":"BP01-037"},{"id":"enemy-b","card":"BP01-037"}
     ]);
-    Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "layer3-io",
-    )
-    .unwrap()
+    seeded(&initial, "layer3-io")
 }
 
 fn ub_ability() -> AbilityId {

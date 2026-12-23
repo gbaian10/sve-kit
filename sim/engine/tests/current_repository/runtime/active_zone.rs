@@ -2,14 +2,7 @@
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "active-zone",
-    )
-    .unwrap()
+    seeded(initial, "active-zone")
 }
 
 fn finish(game: &mut Game, mut step: CardPlay) {

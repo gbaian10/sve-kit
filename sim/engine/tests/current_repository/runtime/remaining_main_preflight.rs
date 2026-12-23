@@ -3,14 +3,7 @@ use super::*;
 use sve_engine::game::player::{Input, MainActions, MainIntentKind, QuestionShape};
 
 fn actions(initial: &Value) -> MainActions {
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "remaining-main-preflight",
-    )
-    .unwrap();
+    let mut game = seeded(initial, "remaining-main-preflight");
     game.advance_player_input();
     let Input::Question(question) = game.input(Viewer::P1) else {
         panic!("main action question");

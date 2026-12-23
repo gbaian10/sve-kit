@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::{DecisionView, InstructionOutcome, SearchAnswer};
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-subject-evolution",
-    )
-    .unwrap()
+    seeded(initial, "printed-subject-evolution")
 }
 
 fn position(base: &str, form: &str, current: u8, maximum: u8) -> Value {

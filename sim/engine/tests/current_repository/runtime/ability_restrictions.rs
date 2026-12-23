@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn position(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "activation-prohibition",
-    )
-    .unwrap()
+    seeded(initial, "activation-prohibition")
 }
 fn ability(number: &str, line: u32) -> AbilityId {
     selection().current[number]

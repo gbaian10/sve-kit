@@ -76,14 +76,7 @@ fn cp05_071_requires_a_dark_discard_before_spending_its_source() {
         {"id":"drawn","card":"BP01-037"}, {"id":"tail","card":"BP01-037"}
     ]);
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy_amulet","card":"BP13-087"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "cp05-dragon-discard",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "cp05-dragon-discard");
     assert!(matches!(
         game.play_internal_card("amulet", ACTOR).unwrap(),
         CardPlay::Entered(_)

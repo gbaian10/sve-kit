@@ -20,14 +20,7 @@ fn cost_position(other: Option<&str>) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "discard-timing",
-    )
-    .unwrap()
+    seeded(initial, "discard-timing")
 }
 
 fn hand_activation() -> AbilityId {

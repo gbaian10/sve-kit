@@ -3,14 +3,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "real-played-traits",
-    )
-    .unwrap()
+    seeded(initial, "real-played-traits")
 }
 fn position() -> Value {
     let mut initial = draw_position();

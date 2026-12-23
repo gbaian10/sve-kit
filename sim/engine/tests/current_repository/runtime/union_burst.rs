@@ -11,14 +11,7 @@ fn position(card: &str, zone: &str, construction: &str, title: &str) -> Value {
 }
 
 fn from_position(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "ub",
-    )
-    .unwrap()
+    seeded(initial, "ub")
 }
 
 fn trigger(game: &mut Game, card: &str) -> CardPlay {

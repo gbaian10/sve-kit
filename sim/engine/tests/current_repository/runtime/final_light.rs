@@ -32,14 +32,7 @@ pub(super) fn princess(initial: &mut Value) {
     initial["players"]["P1"]["leader"]["life"] = json!(6_u8);
 }
 pub(super) fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "final-light",
-    )
-    .unwrap()
+    seeded(initial, "final-light")
 }
 pub(super) fn checks(game: &mut Game) {
     while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {

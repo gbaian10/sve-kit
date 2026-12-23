@@ -14,14 +14,7 @@ fn initial() -> Value {
 }
 
 fn board(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "unlimited-light",
-    )
-    .unwrap()
+    seeded(initial, "unlimited-light")
 }
 
 fn finish(board: &mut Game, mut play: CardPlay, leader: bool) {

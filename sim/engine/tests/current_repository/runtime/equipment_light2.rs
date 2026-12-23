@@ -23,14 +23,7 @@ fn settle(board: &mut Game) {
     panic!("printed trigger loop");
 }
 fn actual(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "equipment-light2",
-    )
-    .unwrap()
+    seeded(initial, "equipment-light2")
 }
 fn position() -> Value {
     let mut initial = draw_position();

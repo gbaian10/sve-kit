@@ -2,14 +2,7 @@ use super::event_cemetery::finish_checks;
 use super::*;
 
 fn transform_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "token-transform-seeds",
-    )
-    .unwrap()
+    seeded(initial, "token-transform-seeds")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {

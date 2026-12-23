@@ -13,14 +13,7 @@ const WILBERT: [&str; 6] = [
 const LADY: [&str; 2] = ["BP21-084", "BP21-P45"];
 
 fn actual(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-event-subject-characteristics",
-    )
-    .unwrap()
+    seeded(initial, "printed-event-subject-characteristics")
 }
 
 fn initial() -> Value {

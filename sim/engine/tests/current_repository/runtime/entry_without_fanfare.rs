@@ -1,14 +1,7 @@
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "entry-without-fanfare",
-    )
-    .unwrap()
+    seeded(initial, "entry-without-fanfare")
 }
 
 /// Takes the first `picks` offered targets and resolves every pending ability in order.

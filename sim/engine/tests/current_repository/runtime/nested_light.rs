@@ -24,14 +24,7 @@ fn position(card: &str) -> Value {
     initial
 }
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "nested-light",
-    )
-    .unwrap()
+    seeded(initial, "nested-light")
 }
 fn finish(game: &mut Game, mut play: CardPlay, mode: u64) -> CardPlay {
     while let CardPlay::Awaiting(question) = play {

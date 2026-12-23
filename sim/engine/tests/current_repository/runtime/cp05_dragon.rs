@@ -4,14 +4,7 @@ use super::*;
 const ACTOR: PlayerId = PlayerId { seat: 1 };
 
 fn game_for(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "cp05-dragon",
-    )
-    .unwrap()
+    seeded(initial, "cp05-dragon")
 }
 
 fn finish(game: &mut Game, mut play: Option<CardPlay>, picks: &[&str]) {

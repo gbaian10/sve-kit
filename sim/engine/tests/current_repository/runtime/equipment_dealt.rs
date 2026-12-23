@@ -34,14 +34,7 @@ fn resolve_count(board: &mut Game, printing: &str, count: usize) -> Activation {
 }
 
 fn actual(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "nachtfang-runtime",
-    )
-    .unwrap()
+    seeded(initial, "nachtfang-runtime")
 }
 
 fn q_position(host: &str, axe: &str, flight: &str) -> Value {

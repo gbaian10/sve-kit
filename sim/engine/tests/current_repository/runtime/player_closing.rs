@@ -14,14 +14,7 @@ fn assert_event_history_available(game: &Game) {
 }
 
 fn board(initial: &Value) -> Game {
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "player-closing",
-    )
-    .unwrap();
+    let mut game = seeded(initial, "player-closing");
     game.advance_player_input();
     assert_event_history_available(&game);
     game

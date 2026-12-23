@@ -49,14 +49,7 @@ fn bp15_058_whole_card_installs_awakened_tax_for_the_next_opponent_turn() {
             {"id":format!("draw-{seat}"),"card":"BP01-009"}
         ]);
     }
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "native-next-turn-tax",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "native-next-turn-tax");
     assert!(
         matches!(
             game.play_internal_card("source", PlayerId { seat: 1 })

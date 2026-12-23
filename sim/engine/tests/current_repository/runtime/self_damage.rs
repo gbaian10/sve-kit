@@ -134,14 +134,7 @@ fn aston_machan_race_buffs_then_self_damages_even_without_an_enemy_target() {
         if has_enemy {
             initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
         }
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "aston-race",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "aston-race");
         meal_race::feed(&mut game, "ECP01-014", 0, false);
         let race = resolve_machan_race(&mut game);
         let mut steps = Vec::new();

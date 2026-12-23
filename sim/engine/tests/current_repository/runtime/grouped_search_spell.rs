@@ -3,14 +3,7 @@ use super::*;
 use sve_engine::game::internal::{DecisionView, SearchAnswer};
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-grouped-search",
-    )
-    .unwrap()
+    seeded(initial, "printed-grouped-search")
 }
 
 fn position(number: &str, zone: &str, pp: u8) -> Value {

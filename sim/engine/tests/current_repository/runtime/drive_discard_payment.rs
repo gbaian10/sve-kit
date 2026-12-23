@@ -10,14 +10,7 @@ fn cp03_101_filters_its_private_drive_payment_before_drawing() {
         json!([{"id":"material","card":"CP03-101"},{"id":"other","card":"BP01-037"}]);
     initial["players"]["P1"]["zones"]["deck"] =
         json!([{"id":"first","card":"BP01-037"},{"id":"second","card":"BP01-037"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "drive-discard",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "drive-discard");
     let ability = selection().current["CP03-101"]
         .program
         .card()

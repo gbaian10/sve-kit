@@ -18,14 +18,7 @@ fn position(number: &str, old: usize, deck: usize) -> Value {
     initial
 }
 fn build(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "ex-repeat",
-    )
-    .unwrap()
+    seeded(initial, "ex-repeat")
 }
 fn cast(game: &mut Game) -> Activation {
     let play = game

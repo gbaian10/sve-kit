@@ -4,14 +4,7 @@ use sve_engine::game::internal::DecisionView;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "trait-union",
-    )
-    .unwrap()
+    seeded(initial, "trait-union")
 }
 
 fn position(card: &str) -> Value {

@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::SearchAnswer;
 
 fn batch_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "token-remaining-batch",
-    )
-    .unwrap()
+    seeded(initial, "token-remaining-batch")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay, choices: &[usize], take: bool) -> CardPlay {

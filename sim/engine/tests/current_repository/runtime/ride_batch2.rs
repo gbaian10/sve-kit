@@ -119,14 +119,7 @@ fn ride(game: &mut Game, card: &str) {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "ride-batch2",
-    )
-    .unwrap()
+    seeded(initial, "ride-batch2")
 }
 
 fn attack(game: &mut Game, source: &str) {

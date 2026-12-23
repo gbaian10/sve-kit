@@ -9,14 +9,7 @@ const PRINTINGS: [(&str, &str); 3] = [
 ];
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-advance-entry",
-    )
-    .unwrap()
+    seeded(initial, "printed-advance-entry")
 }
 
 fn position(base: &str, form: &str, feast: u8, royal: u8) -> Value {

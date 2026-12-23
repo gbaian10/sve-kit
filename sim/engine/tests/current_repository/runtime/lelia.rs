@@ -10,14 +10,7 @@ fn position(number: &str, damage: u8) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "lelia",
-    )
-    .unwrap()
+    seeded(initial, "lelia")
 }
 
 fn fire_pending(game: &mut Game) {

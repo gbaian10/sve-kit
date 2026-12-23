@@ -100,14 +100,7 @@ fn earth_forms(face_up: usize) -> Value {
 }
 
 fn earth_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "cp05-earth-flip",
-    )
-    .unwrap()
+    seeded(initial, "cp05-earth-flip")
 }
 
 fn activate_material(game: &mut Game, object: &str, printing: &str) -> CardPlay {

@@ -31,14 +31,7 @@ fn bp05_092_blocks_lethal_attack_and_active_players_victory_then_restores_one_li
         json!([{"id":"attacker","card":"BP04-003","state":{"entered_this_turn":false}}]);
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"guardian","card":"BP05-092"}]);
     initial["players"]["P2"]["leader"]["life"] = json!(2_u8);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "guardian-Q775",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "guardian-Q775");
     game.internal_rule_action(&json!({"do":"attack","attacker":"attacker","target":"P2.leader"}))
         .unwrap();
     finish_checks(&mut game);

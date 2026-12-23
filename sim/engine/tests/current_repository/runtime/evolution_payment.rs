@@ -9,14 +9,7 @@ pub(super) fn position(card: &str, form: &str) -> Value {
     initial
 }
 pub(super) fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-evolution-payment",
-    )
-    .unwrap()
+    seeded(initial, "printed-evolution-payment")
 }
 fn evolve(game: &mut Game, costs: &Value) -> String {
     game.internal_rule_action(

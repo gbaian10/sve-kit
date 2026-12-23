@@ -195,14 +195,7 @@ fn every_yukishima_print_shares_one_next_discount_and_observes_each_dual_trait_s
         );
         initial["players"]["P2"]["zones"]["field"] =
             json!([{"id":"enemy","card":"BP01-171","state":{"hp":10_u8}}]);
-        let mut board = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "played-original-cost-real",
-        )
-        .unwrap();
+        let mut board = seeded(&initial, "played-original-cost-real");
         assert!(matches!(
             board
                 .play_internal_card("source", PlayerId { seat: 1 })

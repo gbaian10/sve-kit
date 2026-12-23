@@ -18,14 +18,7 @@ fn position() -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "goddess",
-    )
-    .unwrap()
+    seeded(initial, "goddess")
 }
 
 fn variant(evolved: bool, material: &str, found: &str, count: usize, occupied: usize) -> Value {

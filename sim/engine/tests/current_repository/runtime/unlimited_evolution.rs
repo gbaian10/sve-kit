@@ -10,14 +10,7 @@ fn position() -> Value {
 }
 
 fn board(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "unlimited-current",
-    )
-    .unwrap()
+    seeded(initial, "unlimited-current")
 }
 
 fn settle(game: &mut Game) {

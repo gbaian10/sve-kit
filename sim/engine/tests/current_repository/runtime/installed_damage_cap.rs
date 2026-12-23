@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::QuickOption;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "installed-damage-cap",
-    )
-    .unwrap()
+    seeded(initial, "installed-damage-cap")
 }
 
 /// Picks P1's own follower for targets and `modes` for choices; at a Quick window P1 activates

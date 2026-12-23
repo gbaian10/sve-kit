@@ -76,14 +76,7 @@ fn r7b_verdilia_all_prints_evolve_and_super_evolve_into_the_complete_guidance_se
             if !enemy_present {
                 initial["players"]["P2"]["zones"]["field"] = json!([]);
             }
-            let mut board = Game::from_selected_effects(
-                selection().clone(),
-                &initial,
-                &Value::Null,
-                &Value::Null,
-                "r7b-verdilia",
-            )
-            .unwrap();
+            let mut board = seeded(&initial, "r7b-verdilia");
             let mut action =
                 json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}});
             if super_evolution {

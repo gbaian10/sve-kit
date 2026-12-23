@@ -5,14 +5,7 @@ const MANA: [&str; 2] = ["BP09-038", "BP09-P11"];
 const VEDD: [&str; 2] = ["BP18-079", "BP18-SL19"];
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-discard-followers",
-    )
-    .unwrap()
+    seeded(initial, "printed-discard-followers")
 }
 fn position(number: &str) -> Value {
     let mut initial = draw_position();

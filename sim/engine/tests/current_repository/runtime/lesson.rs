@@ -1,14 +1,7 @@
 use super::*;
 
 pub(super) fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "lesson",
-    )
-    .unwrap()
+    seeded(initial, "lesson")
 }
 
 pub(super) fn position() -> Value {

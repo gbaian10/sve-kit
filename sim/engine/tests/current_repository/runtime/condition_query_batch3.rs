@@ -8,14 +8,7 @@ fn position(number: &str, zone: &str) -> Value {
     state
 }
 fn fixture(state: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        state,
-        &Value::Null,
-        &Value::Null,
-        "condition-batch3",
-    )
-    .unwrap()
+    seeded(state, "condition-batch3")
 }
 fn finish(game: &mut Game, mut play: CardPlay, targets: &[&str]) -> CardPlay {
     let mut next = targets.iter();

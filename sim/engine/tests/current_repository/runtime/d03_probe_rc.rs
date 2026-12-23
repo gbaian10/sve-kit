@@ -4,14 +4,7 @@ use sve_engine::game::internal::SearchAnswer;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "d03-probe",
-    )
-    .unwrap()
+    seeded(initial, "d03-probe")
 }
 
 fn ability(number: &str, line: u32) -> AbilityId {

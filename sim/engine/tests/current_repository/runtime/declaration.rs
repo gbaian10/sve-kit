@@ -17,14 +17,7 @@ fn initial() -> Value {
     position
 }
 fn build(position: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        position,
-        &Value::Null,
-        &Value::Null,
-        "number-declaration",
-    )
-    .unwrap()
+    seeded(position, "number-declaration")
 }
 fn number_question(game: &mut Game) -> DecisionView {
     let play = game

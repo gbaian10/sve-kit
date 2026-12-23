@@ -38,14 +38,7 @@ fn kokkoro_all_printings_equip_and_keep_ameth_through_normal_evolution() {
         initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
         initial["players"]["P1"]["zones"]["deck"] =
             json!([{"id":"drawn","card":"BP01-037"},{"id":"spare","card":"BP01-037"}]);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "equipment-runtime",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "equipment-runtime");
         assert!(matches!(
             game.play_internal_card("host", PlayerId { seat: 1 })
                 .unwrap(),

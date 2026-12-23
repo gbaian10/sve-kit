@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "akane-look",
-    )
-    .unwrap()
+    seeded(initial, "akane-look")
 }
 
 fn position(card: &str, existing: usize) -> Value {

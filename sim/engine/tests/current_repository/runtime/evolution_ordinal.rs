@@ -248,14 +248,7 @@ fn a_real_super_evolution_is_one_first_evolution_for_both_kyou_prints() {
         let mut initial = position(number);
         initial["players"]["P1"]["sep"] = json!(1_u8);
         initial["turn"]["elapsed_turns"]["P1"] = json!(7_u8);
-        let mut board = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "real-kyou-super",
-        )
-        .unwrap();
+        let mut board = seeded(&initial, "real-kyou-super");
         assert_eq!(board.internal_rule_action(&json!({"do":"evolve","source":"first","evolve_card":"form-first","pay":{"pp":1_u8,"ep":0_u8,"sep":1_u8}})).unwrap().outcome,"resolved");
         resolved(pending(&mut board, number));
         finish_checks(&mut board);

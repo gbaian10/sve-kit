@@ -27,14 +27,7 @@ fn chaotic_angel_transfer_all_printings_keep_payment_capacity_and_new_owner_evol
     for number in ["BP03-109", "BP03-SL22"] {
         for full in [false, true] {
             let initial = position(number, full);
-            let mut game = Game::from_selected_effects(
-                selection().clone(),
-                &initial,
-                &Value::Null,
-                &Value::Null,
-                "native-transfer",
-            )
-            .unwrap();
+            let mut game = seeded(&initial, "native-transfer");
             let before = game.projection(View::Referee).unwrap();
             let source = game.internal_activated_sources("source").unwrap()[0];
             let mut play = game

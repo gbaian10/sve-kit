@@ -14,14 +14,7 @@ fn position() -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "earth-rite-stack-history",
-    )
-    .unwrap()
+    seeded(initial, "earth-rite-stack-history")
 }
 
 /// Plays BP01-063, answers its optional Earth Rite with `pay` and lets both golems enter standing.

@@ -4,14 +4,7 @@ use sve_engine::EngineFailure;
 use sve_engine::game::internal::DecisionView;
 
 fn real_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "nested-ability-real",
-    )
-    .unwrap()
+    seeded(initial, "nested-ability-real")
 }
 fn ameth_position(card: &str) -> Value {
     let mut initial = draw_position();
@@ -117,14 +110,7 @@ fn jiemon_all_printings_pay_the_inner_gold_coins_and_keep_its_choice_order_disco
                 {"id":"rest1","card":"BP01-171"},{"id":"rest2","card":"BP01-171"},
                 {"id":"rest3","card":"BP01-171"},{"id":"tail","card":"BP01-171"}
             ]);
-            let mut game = Game::from_selected_effects(
-                selection().clone(),
-                &initial,
-                &Value::Null,
-                &Value::Null,
-                "jiemon-replay",
-            )
-            .unwrap();
+            let mut game = seeded(&initial, "jiemon-replay");
             let play = activate(&mut game, "source", &card);
             let result = complete(&mut game, play);
             let state = game.projection(View::Referee).unwrap();
