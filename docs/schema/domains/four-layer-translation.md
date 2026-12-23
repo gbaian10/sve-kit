@@ -473,7 +473,7 @@ owner＋zone 使用 owner label 接區域形式；只有 owner、沒有 NP zone 
 A 案省略 owner 不選用時不提供 args.owner，不產所有格形式或選詞品質依賴；選用時引用同槽。
 ZoneSet 多成員按 canonical 排序顯示，每成員有自己的概念範圍；空簽章 separator 不讀值、不計入必要引用。
 這些呈現改動不新增來源葉或放寬來源單位守衛；v3 使 dependency_key 與相依 tr: 更新，不改來源 frame／binding。
-固定案例見 [參數群組渲染案例](../../../carddb/tests/fixtures/parameter-groups/render-cases.json)。
+[參數群組渲染案例](../../../carddb/tests/fixtures/parameter-groups/render-cases.json) 的 G07 與三個共用表達形式取自[四層契約案例](four-layer-cases.json) 的 `n1_np_roles` 和 `n1_role_forms`。
 案例的 `parameter_group_render` 只驗 renderer 的隔離 typed fixture；`parameter_group_source` 另從合成日文經現行來源推導驗選取單位與 counted_kind。
 N1 正文依 §4.3 的封閉來源構造提供 CardNP 的 counted_kind／ZoneSet／Player／TokenStatus 葉；仍只允許同一來源 operand、已涵蓋的修飾與角色，不以 generic renderer 案例擴大來源範圍。
 

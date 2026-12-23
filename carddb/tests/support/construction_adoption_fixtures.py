@@ -44,6 +44,13 @@ def synthetic_html() -> bytes:
     )
 
 
+def signed_members(records: list[dict[str, JsonValue]]) -> tuple[list[list[str]], str]:
+    members = sorted(
+        [str(record["record_key"]), digest(canonical(record))] for record in records
+    )
+    return members, digest(canonical([list(pair) for pair in members]))
+
+
 @dataclass
 class AdoptionFixture:
     repository: Path
@@ -155,13 +162,7 @@ class AdoptionFixture:
         authored.mkdir(parents=True)
         includes: list[JsonValue] = []
         for kind, records in groups.items():
-            members = sorted(
-                [
-                    [str(record["record_key"]), digest(canonical(record))]
-                    for record in records
-                ]
-            )
-            membership = digest(canonical([list(pair) for pair in members]))
+            members, membership = signed_members(records)
             identifier = "d:" + membership[7:]
             decision: dict[str, JsonValue] = {
                 "id": identifier,

@@ -76,15 +76,7 @@ def test_section_correction_preserves_raw_and_imports_only_the_verified_result(
     assert candidate.content.sections == corrected
     assert candidate.content.effect == "Rule. (Reminder.)"
     with create_database(compile_build(("en", "related", "correction"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
+        case.populate(db, case.plan.identity)
         units = {row.values["id"]: row.values["text"] for row in db.rows("text_unit")}
         sections = {
             row.values["revision_id"]: units[row.values["text_unit_id"]]

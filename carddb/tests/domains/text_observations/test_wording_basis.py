@@ -71,12 +71,7 @@ def test_current_wording_preferences_precede_release_dates(
     case = make_case(tmp_path / "authored", inputs, regions=(region,))
     group = case.plan.groups[0]
     with create_database(compile_build(("t0", "en", "related"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose().populate(
-                db, build=case.context(), vocabulary=case.vocabulary, published=()
-            )
+        case.populate(db)
         for item in group.observations:
             product(
                 db,
@@ -159,12 +154,7 @@ def test_current_selection_keeps_classification_and_breaks_release_ties(
     if mode == "stale":
         decision = decision.model_copy(update={"comparison_hash": "sha256:" + "0" * 64})
     with create_database(compile_build()) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose().populate(
-                db, build=case.context(), vocabulary=case.vocabulary, published=()
-            )
+        case.populate(db)
         for i, item in enumerate(group.observations):
             if mode == "ai_undated_pending" and i == 1:
                 continue
@@ -257,12 +247,7 @@ def test_adopted_current_wins_unless_a_manual_basis_is_locatable(
         else older.printing_id,
     )
     with create_database(compile_build()) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose().populate(
-                db, build=case.context(), vocabulary=case.vocabulary, published=()
-            )
+        case.populate(db)
         for item in group.observations:
             product(
                 db, item.printing_id, "2020-01-01" if item is older else "2026-01-01"
@@ -335,12 +320,7 @@ def test_undated_unreviewed_correction_does_not_block_a_dated_basis(
     group = next(group for group in case.plan.groups if group.region == "jp")
     known = next(item for item in group.observations if item.card_no == "PR-001")
     with create_database(compile_build(("en", "related", "correction"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose().populate(
-                db, build=case.context(), vocabulary=case.vocabulary, published=()
-            )
+        case.populate(db)
         product(db, known.printing_id, "2026-01-01")
         with db.transaction():
             for row in db.rows("face_wording"):
@@ -400,12 +380,7 @@ def test_shared_basis_uses_rules_text_instead_of_an_empty_printing(
         else case.plan
     )
     with create_database(compile_build()) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose().populate(
-                db, build=case.context(), vocabulary=case.vocabulary, published=()
-            )
+        case.populate(db)
         product(db, empty.printing_id, empty_day)
         product(
             db, full.printing_id, full_day, "unknown" if full_day is None else "day"
@@ -478,12 +453,7 @@ def test_corrected_missing_rule_is_not_reported_as_a_reminder(
     )
     group = next(group for group in case.plan.groups if group.region == region)
     with create_database(compile_build(("en", "related", "correction"))) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose().populate(
-                db, build=case.context(), vocabulary=case.vocabulary, published=()
-            )
+        case.populate(db)
         for item in group.observations:
             product(db, item.printing_id, "2026-01-01")
         with db.transaction():
