@@ -1,12 +1,6 @@
 use super::*;
 use sve_engine::game::internal::SearchAnswer;
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn finish(board: &mut Game, mut play: CardPlay, decline: bool) -> usize {
     while let CardPlay::Awaiting(question) = play {
         let answer = match &question.domain {
@@ -53,14 +47,14 @@ fn finish(board: &mut Game, mut play: CardPlay, decline: bool) -> usize {
     } else {
         0
     };
-    checks(board);
+    finish_checks(board);
     shuffles
 }
 
 fn settle(board: &mut Game, decline: bool) -> usize {
     let mut shuffles = 0_usize;
     loop {
-        checks(board);
+        finish_checks(board);
         if let Some(question) = board.internal_pending_choice().unwrap() {
             let InputDomain::Pending(options) = &question.domain else {
                 panic!("printed trigger ordering")

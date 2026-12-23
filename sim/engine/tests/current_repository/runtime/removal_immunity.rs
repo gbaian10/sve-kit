@@ -25,12 +25,6 @@ fn hit(name: &str, amount: i64) -> Action {
     }
 }
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 #[test]
 fn bp22_061_always_forbids_destruction_but_only_acted_prevents_ability_damage() {
     let name = "黒白の乱舞・ノール＆ブラン";
@@ -44,7 +38,7 @@ fn bp22_061_always_forbids_destruction_but_only_acted_prevents_ability_damage() 
         );
         let destruction = activate(&mut game, "P1");
         assert!(destruction.progress.receipts.values().any(|outcome| matches!(outcome, InstructionOutcome::Destroy(result) if result.successful.is_empty())), "a forbidden destruction has no successful members");
-        finish(&mut game);
+        finish_checks(&mut game);
         assert!(
             game.projection(View::Referee).unwrap()["P1"]["field"]
                 .as_array()
@@ -54,7 +48,7 @@ fn bp22_061_always_forbids_destruction_but_only_acted_prevents_ability_damage() 
         );
         let mut damage_game = with_producer(&initial, hit(name, 4));
         activate(&mut damage_game, "P1");
-        finish(&mut damage_game);
+        finish_checks(&mut damage_game);
         assert_eq!(
             damage_game.projection(View::Referee).unwrap()["P1"]["field"]
                 .as_array()
@@ -71,7 +65,7 @@ fn bp17_092_destruction_immunity_does_not_stop_putting_into_the_cemetery() {
     let action = move_named(ZoneKind::Field, OwnerZone::Cemetery, "レリックゴッデス");
     let mut game = with_producer(&initial, action);
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         !game.projection(View::Referee).unwrap()["P1"]["field"]
             .as_array()
@@ -92,7 +86,7 @@ fn bp06_022_banish_immunity_disappears_when_abilities_are_lost() {
             },
         );
         activate(&mut game, "P1");
-        finish(&mut game);
+        finish_checks(&mut game);
         assert_eq!(
             game.projection(View::Referee).unwrap()["P1"]["field"]
                 .as_array()

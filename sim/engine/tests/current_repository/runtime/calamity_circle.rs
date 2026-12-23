@@ -14,7 +14,7 @@ fn calamity_circle_uses_declared_counters_and_destroys_only_matching_original_co
     let mut board = game(&initial);
     let play = board.play_internal_card("source", actor()).unwrap();
     finish(&mut board, play);
-    checks(&mut board);
+    finish_checks(&mut board);
     let declaration = question(pending(&mut board, "BP10-102"));
     assert_eq!(
         declaration.domain,
@@ -34,7 +34,7 @@ fn calamity_circle_uses_declared_counters_and_destroys_only_matching_original_co
     assert!(result.progress.facts.iter().any(|fact| {
         matches!(fact, Fact::Declared { player, value: Nat(2) } if *player == actor())
     }));
-    checks(&mut board);
+    finish_checks(&mut board);
     assert_battle_counter(&board, "BP10-102", "災いカウンター", 2);
 
     let ability = selection().current["BP10-102"]
@@ -50,7 +50,7 @@ fn calamity_circle_uses_declared_counters_and_destroys_only_matching_original_co
         .activate_internal_card("source", ability, actor())
         .unwrap();
     drop(resolved(finish(&mut board, activation)));
-    checks(&mut board);
+    finish_checks(&mut board);
     let state = board.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["cemetery"], json!(["source"]));
     assert_eq!(state["P2"]["cemetery"], json!(["match-a", "match-b"]));

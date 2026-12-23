@@ -134,14 +134,8 @@ fn activate_line(
         )
         .unwrap(),
     );
-    finish_timing(game);
+    finish_checks(game);
     result
-}
-
-fn finish_timing(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
 }
 
 fn install_lastword(game: &mut Game, program: &WellFormedCardProgram) {
@@ -177,7 +171,7 @@ fn install_lastword(game: &mut Game, program: &WellFormedCardProgram) {
         )
         .unwrap(),
     );
-    finish_timing(game);
+    finish_checks(game);
 }
 
 #[test]
@@ -292,7 +286,7 @@ fn a_drain_attack_against_a_protected_leader_produces_no_damage_or_healing() {
     game.internal_rule_action(&json!({"do":"attack","attacker":"f","target":"P1.leader"}))
         .unwrap();
     quick::pass(&mut game);
-    finish_timing(&mut game);
+    finish_checks(&mut game);
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["objects"]["f"]["acted"], true);
     assert_eq!(

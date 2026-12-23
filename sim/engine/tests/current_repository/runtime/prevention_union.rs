@@ -1,11 +1,5 @@
 use super::*;
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn enter(game: &mut Game, id: &str) {
     assert!(
         matches!(
@@ -14,7 +8,7 @@ fn enter(game: &mut Game, id: &str) {
         ),
         "the native Castel play must enter"
     );
-    finish(game);
+    finish_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("fanfare pending");
@@ -32,7 +26,7 @@ fn enter(game: &mut Game, id: &str) {
         )
         .unwrap(),
     );
-    finish(game);
+    finish_checks(game);
 }
 
 #[test]
@@ -96,7 +90,7 @@ fn bp21_001_whole_card_deduplicates_dual_traits_and_prevents_only_other_named_al
             .unwrap();
     }
     resolved(play);
-    finish(&mut game);
+    finish_checks(&mut game);
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(
         after["objects"]["ally"]["damage"], 0_u8,

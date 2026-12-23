@@ -4,8 +4,6 @@
 //! must pass every scenario with it. `Mutant` wraps the oracle and breaks exactly one
 //! thing, so a correct runner must fail every scenario the mutation applies to.
 
-#![allow(dead_code, reason = "each test binary uses a different subset")]
-
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
@@ -184,9 +182,8 @@ impl Mutant {
         }
     }
 
-    /// Whether the mutation can apply to these checkpoint entries.
-    pub(crate) fn applies(mutation: Mutation, entries: &[&Expected]) -> bool {
-        entries.iter().any(|e| match mutation {
+    pub(crate) fn applies(mutation: Mutation, e: &Expected) -> bool {
+        match mutation {
             Mutation::WrongOutcome => true,
             Mutation::DropEvent => !e.events.is_empty(),
             Mutation::SplitGroup | Mutation::InterleaveGroup => has_real_group(&e.events),
@@ -210,7 +207,7 @@ impl Mutant {
                     && a.get("by").and_then(Value::as_str) != Some(e.view.as_str())
             }),
             Mutation::FillerWithId => e.assert.values().any(has_filler),
-        })
+        }
     }
 
     fn hidden(&self, view: View) -> Vec<Value> {
@@ -278,22 +275,14 @@ fn first_number_path(v: &Value) -> Option<()> {
 impl Engine for Mutant {
     fn load(&mut self, fixture: &Fixture) -> Result<(), EngineError> {
         self.inner.load(fixture)?;
-        let max = self
+        self.target = self
             .inner
             .current
             .iter()
+            .filter(|e| Self::applies(self.mutation, e))
             .filter_map(|e| e.decision_index().ok())
-            .max()
-            .unwrap_or(0);
-        self.target = (1..=max).find(|&n| {
-            let entries: Vec<&Expected> = self
-                .inner
-                .current
-                .iter()
-                .filter(|e| e.decision_index().ok() == Some(n))
-                .collect();
-            Self::applies(self.mutation, &entries)
-        });
+            .filter(|&n| n > 0)
+            .min();
         Ok(())
     }
 

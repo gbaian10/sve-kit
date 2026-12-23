@@ -20,7 +20,7 @@ fn finish(game: &mut Game, step: CardPlay) {
 fn play(game: &mut Game, id: &str) {
     let step = game.play_internal_card(id, actor()).unwrap();
     finish(game, step);
-    checks(game);
+    finish_checks(game);
 }
 
 fn trigger(game: &mut Game, card: &str) {
@@ -37,7 +37,7 @@ fn trigger_mode(game: &mut Game, card: &str, mode: ModeId) {
         .answer_internal_card(q.actor, q.token, Answer::Pending(chosen.handle))
         .unwrap();
     finish_mode(game, step, mode);
-    checks(game);
+    finish_checks(game);
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn bp06_105_plays_off_turn_and_uses_four_damage_with_a_friendly_ward() {
         .answer_internal_card(q.actor, q.token, Answer::Quick(Some(chosen.handle)))
         .unwrap();
     finish(&mut game, step);
-    checks(&mut game);
+    finish_checks(&mut game);
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["objects"]["enemy"]["damage"], 4_u8);
     assert_eq!(state["P1"]["cemetery"], json!(["source"]));

@@ -1,7 +1,6 @@
 use super::*;
 use alloc::collections::BTreeMap;
 use serde_json::Map;
-use std::{fs::read_to_string, path::PathBuf};
 use sve_engine::game::player::{DecisionShape, QuestionShape, SubmissionKind};
 
 const CONTROLS: [(&str, &str, &str, &str, u8); 9] = [
@@ -74,17 +73,7 @@ fn prepared() -> &'static Fixture {
         let (mut snapshot, keywords, mut input) = inputs().clone();
         add_controls(&mut snapshot, &mut input);
         let bases = add_bases(&mut snapshot, &mut input);
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../authored/rules/engine/index.yaml");
-        let mut rules: Value = serde_saphyr::from_str(&read_to_string(path).unwrap()).unwrap();
-        rules["input"] = rule_fixtures::rules(&snapshot, json!([]), json!([]))["input"].clone();
-        let selected = repository::select_with_rules(
-            &snapshot,
-            &keywords,
-            &input,
-            &rules.to_string(),
-        )
-        .unwrap();
+        let selected = repository::selection_with_rules_from(&snapshot, &keywords, &input);
         Fixture { selected, bases }
     })
 }

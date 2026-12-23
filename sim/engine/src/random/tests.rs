@@ -64,6 +64,13 @@ fn upstream_zero_seed_vector_and_full_width_cursor_survive_json() {
 #[test]
 fn unknown_or_malformed_versions_are_rejected() {
     let valid = serde_json::to_value(Random::new("invalid")).unwrap();
+    let mut missing_algorithm = valid.clone();
+    missing_algorithm
+        .as_object_mut()
+        .unwrap()
+        .remove("algorithm");
+    let mut legacy = valid.clone();
+    legacy["algorithm"] = json!("splitmix64");
     let mut unknown = valid.clone();
     unknown["algorithm"] = json!("chacha12-sha256-rand09-v2");
     let mut missing = valid.clone();
@@ -77,12 +84,15 @@ fn unknown_or_malformed_versions_are_rejected() {
     let mut bad_position = valid.clone();
     bad_position["state"]["word_pos"] = json!([-1_i64, 0_i64]);
     for bad in [
+        missing_algorithm,
+        legacy,
         unknown,
         missing,
         bad_seed,
         extra,
         extra_state,
         bad_position,
+        json!(0_u64),
         json!(-1_i64),
         json!(1.5_f64),
         json!(null),
@@ -135,31 +145,4 @@ fn words_range_sampling_and_shuffle_have_fixed_version_vectors() {
     let mut items = [0_u32, 1, 2, 3, 4, 5, 6, 7];
     random.shuffle(&mut items);
     assert_eq!(items, [6_u32, 7, 4, 2, 1, 0, 5, 3]);
-}
-
-#[test]
-fn wire_requires_an_explicit_known_algorithm() {
-    let valid = serde_json::to_value(Random::new("required")).unwrap();
-    let mut missing = valid.clone();
-    missing.as_object_mut().unwrap().remove("algorithm");
-    assert_eq!(
-        serde_json::from_value::<Random>(missing)
-            .unwrap_err()
-            .to_string(),
-        "missing field `algorithm`"
-    );
-    assert_eq!(
-        serde_json::from_value::<Random>(json!(0_u64))
-            .unwrap_err()
-            .to_string(),
-        "invalid type: integer `0`, expected adjacently tagged enum RandomWire"
-    );
-    let mut unknown = valid;
-    unknown["algorithm"] = json!("splitmix64");
-    assert_eq!(
-        serde_json::from_value::<Random>(unknown)
-            .unwrap_err()
-            .to_string(),
-        "unknown variant `splitmix64`, expected `chacha12-sha256-rand09-v1`"
-    );
 }

@@ -20,12 +20,6 @@ fn position(cemetery: usize) -> Value {
     initial
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 /// Acts BP19-074, sends BP19-117 to the cemetery as the cost and destroys the enemy.
 fn sacrifice(game: &mut Game) {
     sacrifice_with(game, "istend", 1);
@@ -54,7 +48,7 @@ fn sacrifice_with(game: &mut Game, source: &str, materials: usize) {
             .answer_internal_card(question.actor, question.token, answer)
             .unwrap();
     }
-    settle(game);
+    finish_checks(game);
 }
 
 #[test]

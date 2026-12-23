@@ -1,11 +1,5 @@
 use super::*;
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 #[test]
 fn bp21_023_whole_card_gains_storm_and_evolves_only_after_ability_entry() {
     let mut initial = draw_position();
@@ -39,7 +33,7 @@ fn bp21_023_whole_card_gains_storm_and_evolves_only_after_ability_entry() {
     };
     let mut game = with_producer(&initial, enter);
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("fanfare");
@@ -57,7 +51,7 @@ fn bp21_023_whole_card_gains_storm_and_evolves_only_after_ability_entry() {
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         game.projection(View::Referee).unwrap()["objects"]["source"]["keywords"]
             .as_array()

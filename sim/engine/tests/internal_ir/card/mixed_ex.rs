@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{InputDomain, ResumeStage};
+use sve_engine::game::internal::InputDomain;
 
 fn batch() -> Value {
     json!({"simultaneous":{"do":[
@@ -73,12 +73,6 @@ fn board(program: Option<&WellFormedCardProgram>, free: usize) -> Game {
     board
 }
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn fire(board: &mut Game, line: u64) -> CardPlay {
     let question = board.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = question.domain else {
@@ -111,7 +105,7 @@ fn mixed_ex_receipts_publish_one_atomic_batch_without_a_fake_token_movement_fact
             )
             .unwrap(),
     );
-    checks(&mut board);
+    finish_checks(&mut board);
     let result = resolved(fire(&mut board, 2));
     let batch = result
         .progress
@@ -195,11 +189,11 @@ fn mixed_ex_stale_departure_does_not_compete_with_or_follow_the_new_token() {
             )
             .unwrap(),
     );
-    checks(&mut board);
+    finish_checks(&mut board);
     resolved(fire(&mut board, 2));
-    checks(&mut board);
+    finish_checks(&mut board);
     let result = resolved(fire(&mut board, 3));
-    checks(&mut board);
+    finish_checks(&mut board);
     let after = board.projection(View::Referee).unwrap();
     assert_eq!(
         after["objects"]["s"]["generation"], 2,

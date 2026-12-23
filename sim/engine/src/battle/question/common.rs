@@ -1,10 +1,11 @@
 use super::{AnswerError, NativeHandle, Result};
 use crate::battle::ProjectionError;
+pub(super) use crate::battle::seat;
 use crate::game::player::{self, Viewer};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::result;
 use sve_battle_contract::{
-    Answer, OptionId, QuestionId, Seat, Subject, Zone,
+    Answer, OptionId, QuestionId, Subject, Zone,
     observation::{BattleObservation, ZoneView},
     question as wire,
 };
@@ -171,11 +172,4 @@ pub(super) fn stated_cards(
 
 pub(super) fn option(question: &QuestionId, index: usize) -> OptionId {
     OptionId::new(format!("{}:c{index}", question.as_str()))
-}
-
-pub(super) const fn seat(viewer: Viewer) -> Seat {
-    match viewer {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
-    }
 }

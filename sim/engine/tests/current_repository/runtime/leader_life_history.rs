@@ -1,11 +1,6 @@
 use super::event_combat_life::life;
 use super::*;
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn with_changes(initial: &Value, deltas: &[i64]) -> Game {
     let mut initial = initial.clone();
     initial["players"]["P1"]["zones"]["field"]
@@ -28,11 +23,11 @@ fn with_changes(initial: &Value, deltas: &[i64]) -> Game {
     );
     game.load_internal_card("producer", &program).unwrap();
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     game
 }
 fn resolve_trigger(game: &mut Game, accept: bool) {
-    finish(game);
+    finish_checks(game);
     let before = game.projection(View::Referee).unwrap()["P1"]["leader"]["life"].clone();
     let pending = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &pending.domain else {
@@ -85,7 +80,7 @@ fn resolve_trigger(game: &mut Game, accept: bool) {
         matches!(play, CardPlay::Resolved(_) | CardPlay::Cancelled),
         "the selected trigger finishes or declines"
     );
-    finish(game);
+    finish_checks(game);
 }
 
 #[test]

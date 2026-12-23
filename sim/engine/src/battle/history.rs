@@ -1,10 +1,10 @@
 //! Committed history keeps its facts after a current object link retires.
 
-use super::{ProjectionError, objects::ObjectScope};
-use crate::game::player::{Viewer, observation as native};
+use super::{ProjectionError, objects::ObjectScope, seat};
+use crate::game::player::observation as native;
 use crate::ir::CardKind;
 use core::result;
-use sve_battle_contract::{Nat, Seat, Zone, observation as wire};
+use sve_battle_contract::{Nat, Zone, observation as wire};
 
 type Result<T> = result::Result<T, ProjectionError>;
 
@@ -94,13 +94,6 @@ fn subject(
         destroyed: fact.destroyed,
         destination: fact.destination.map(zone),
     })
-}
-
-const fn seat(viewer: Viewer) -> Seat {
-    match viewer {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
-    }
 }
 
 const fn zone(value: native::ObservedZone) -> Zone {

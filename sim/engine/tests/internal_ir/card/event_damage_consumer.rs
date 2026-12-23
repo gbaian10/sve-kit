@@ -57,12 +57,6 @@ fn board(
     game
 }
 
-fn finish_checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn resolve_all(game: &mut Game) -> usize {
     finish_checks(game);
     let mut count = 0_usize;

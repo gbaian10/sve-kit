@@ -28,7 +28,7 @@ fn mitra_resolves_the_turn_players_roll_and_draw_before_the_other_players_roll_a
         board.play_internal_card("source", actor()).unwrap(),
         CardPlay::Entered(_)
     ));
-    checks(&mut board);
+    finish_checks(&mut board);
     let reroll = question(pending(&mut board, "BP06-110"));
     assert_eq!(reroll.actor, PlayerId { seat: 2 });
     assert_eq!(
@@ -54,7 +54,7 @@ fn mitra_resolves_the_turn_players_roll_and_draw_before_the_other_players_roll_a
         Some((event.roller.seat, event.value))
     });
     assert!(rolls.eq([(1, DieFace::Two), (2, DieFace::Five)]));
-    checks(&mut board);
+    finish_checks(&mut board);
     let state = board.projection(View::Referee).unwrap();
     assert_eq!(state["P2"]["hand"], json!(["keep"]));
     assert_eq!(state["P2"]["cemetery"], json!(["discard-a", "discard-b"]));

@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{InstructionOutcome, ResumeStage};
+use sve_engine::game::internal::InstructionOutcome;
 
 fn initial(silenced: bool, target: &str) -> Value {
     let mut initial = draw_position();
@@ -10,12 +10,6 @@ fn initial(silenced: bool, target: &str) -> Value {
         {"id":"departing","card":target}
     ]);
     initial
-}
-
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
 }
 
 #[test]
@@ -64,7 +58,7 @@ fn field_banish_replacement_redirects_effect_movement_and_destruction_without_la
                         .is_some_and(|to| to.kind == ZoneKind::Banish)
             })
         }));
-        finish(&mut game);
+        finish_checks(&mut game);
         let view = game.projection(View::Referee).unwrap();
         assert_eq!(view["P2"]["banish"], json!(["departing"]));
         assert!(game.internal_pending_choice().unwrap().is_none());
@@ -89,7 +83,7 @@ fn field_banish_replacement_stops_providing_after_silence_and_respects_banish_pr
             move_named(ZoneKind::Field, OwnerZone::Cemetery, name),
         );
         activate(&mut game, "P1");
-        finish(&mut game);
+        finish_checks(&mut game);
         assert_eq!(
             game.projection(View::Referee).unwrap()["P2"]["cemetery"],
             json!(["departing"])
@@ -104,7 +98,7 @@ fn field_banish_replacement_replacement_uses_the_before_batch_field_even_when_it
         movement(OwnerZone::Cemetery),
     );
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     let view = game.projection(View::Referee).unwrap();
     assert!(
         view["P1"]["cemetery"]
@@ -130,7 +124,7 @@ fn field_banish_replacement_relative_opponent_uses_control_and_returns_to_the_ca
         move_named(ZoneKind::Field, OwnerZone::Cemetery, "body"),
     );
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P2"]["banish"],
         json!(["departing"])
@@ -152,7 +146,7 @@ fn field_banish_replacement_redirects_lethal_damage_rule_departures() {
     };
     let mut game = with_producer(&initial(false, "unit-lastword"), action);
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P2"]["banish"],
         json!(["departing"])
@@ -205,7 +199,7 @@ fn field_banish_replacement_redirected_source_movement_still_pays_its_cost() {
     let program = WellFormedCardProgram::check(raw).unwrap();
     let mut game = with_program(&initial, &program);
     activate(&mut game, "P2");
-    finish(&mut game);
+    finish_checks(&mut game);
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(view["P2"]["banish"], json!(["producer"]));
     assert_eq!(view["P2"]["leader"]["life"], 21_u8);

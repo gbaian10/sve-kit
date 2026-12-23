@@ -11,9 +11,9 @@ fn phoenix_empress_spends_maximum_pp_to_return_acted() {
         },
     );
     drop(activate(&mut game, "P1"));
-    checks(&mut game);
+    finish_checks(&mut game);
     drop(resolve_pending_card(&mut game, "BP06-058"));
-    checks(&mut game);
+    finish_checks(&mut game);
 
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["pp"]["max"], 0_i64);

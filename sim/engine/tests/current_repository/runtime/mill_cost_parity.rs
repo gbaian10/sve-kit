@@ -10,7 +10,7 @@ fn miu_yaguchi_draws_if_the_milled_cards_printed_cost_is_odd() {
     ]);
     let mut board = game(&initial);
     drop(resolved(enter_with_fanfare(&mut board, "CSD02c-P06")));
-    checks(&mut board);
+    finish_checks(&mut board);
 
     let state = board.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["cemetery"], json!(["odd"]));

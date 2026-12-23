@@ -14,8 +14,9 @@ use alloc::collections::BTreeSet;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use support::variants;
 use sve_battle_contract::question::{AutoAnswer, Question, QuestionShape, QuestionUse, ShapeKind};
-use sve_battle_contract::{Answer, ClientMessage, Command, HostError, decode, encode, schema};
+use sve_battle_contract::{Answer, ClientMessage, Command, HostError, decode, encode};
 
 fn fixtures<T>(group: &str) -> Vec<T>
 where
@@ -24,27 +25,6 @@ where
     support::fixtures(group)
         .into_iter()
         .map(|(_, text)| decode(&text).unwrap())
-        .collect()
-}
-
-/// Every variant of one definition in the generated schema, by the string at `pointer`.
-fn variants(definition: &str, pointer: &str) -> BTreeSet<String> {
-    let document = serde_json::to_value(schema()).unwrap();
-    let listed = document
-        .pointer(&format!("/$defs/{definition}/oneOf"))
-        .unwrap()
-        .as_array()
-        .unwrap();
-    listed
-        .iter()
-        .map(|variant| {
-            variant
-                .pointer(pointer)
-                .unwrap()
-                .as_str()
-                .unwrap()
-                .to_owned()
-        })
         .collect()
 }
 

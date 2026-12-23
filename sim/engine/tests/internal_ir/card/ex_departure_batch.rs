@@ -1,11 +1,6 @@
 use super::*;
-use sve_engine::game::internal::{InputDomain, ResumeStage};
+use sve_engine::game::internal::InputDomain;
 use sve_engine::game::player::{Input, Viewer};
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn observer() -> WellFormedCardProgram {
     lowerer().lower(&equipment_played::tree(&json!({"auto":{
         "on":{"moved":{"from":{"who":"self","zone":"ex"},"during":{"turn":"self"}}},
@@ -62,7 +57,7 @@ fn ex_departure_batch_counts_only_successful_own_members_and_preserves_a_departe
             game.activate_internal_card("producer", AbilityId(1), PlayerId { seat: 1 })
                 .unwrap(),
         );
-        finish(&mut game);
+        finish_checks(&mut game);
         let question = game.internal_pending_choice().unwrap();
         assert_eq!(
             question.is_some(),
@@ -95,7 +90,7 @@ fn ex_departure_batch_counts_only_successful_own_members_and_preserves_a_departe
                 )
                 .unwrap(),
             );
-            finish(&mut game);
+            finish_checks(&mut game);
             assert_eq!(
                 game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
                 22_u8,
@@ -135,7 +130,7 @@ fn ex_departure_batch_includes_a_formal_play_from_ex() {
         ),
         "the ordinary EX play commits its movement"
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("played EX departure");
@@ -153,7 +148,7 @@ fn ex_departure_batch_includes_a_formal_play_from_ex() {
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
         21_u8,

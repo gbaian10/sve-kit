@@ -11,12 +11,6 @@ fn position() -> Value {
     initial
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn take_pending(game: &mut Game, card: &str, count: usize) -> CardPlay {
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
@@ -54,9 +48,9 @@ fn bp17_074_terror_night_watch_drains_once_per_own_leader_decrease_this_turn() {
         matches!(entry, CardPlay::Entered(_)),
         "BP17-074 enters before its Fanfare"
     );
-    settle(&mut game);
+    finish_checks(&mut game);
     resolved(take_pending(&mut game, "BP17-074", 1));
-    settle(&mut game);
+    finish_checks(&mut game);
     let created: Vec<String> = ex_tokens(&game)
         .into_iter()
         .filter(|id| id != "spare")
@@ -73,7 +67,7 @@ fn bp17_074_terror_night_watch_drains_once_per_own_leader_decrease_this_turn() {
         game.play_internal_card(created, PlayerId { seat: 1 })
             .unwrap(),
     );
-    settle(&mut game);
+    finish_checks(&mut game);
     let installed = game.projection(View::Referee).unwrap();
     assert_eq!(installed["P1"]["pp"]["current"], 6_u8, "3 + 1 PP spent");
     assert_eq!(installed["P1"]["leader"]["life"], 20_u8);
@@ -96,7 +90,7 @@ fn bp17_074_terror_night_watch_drains_once_per_own_leader_decrease_this_turn() {
         .unwrap()
         .outcome;
     assert_eq!(outcome, "resolved");
-    settle(&mut game);
+    finish_checks(&mut game);
     let CardPlay::Awaiting(modes) = take_pending(&mut game, "BP17-075", 1) else {
         panic!("mode declaration");
     };
@@ -108,13 +102,13 @@ fn bp17_074_terror_night_watch_drains_once_per_own_leader_decrease_this_turn() {
         )
         .unwrap(),
     );
-    settle(&mut game);
+    finish_checks(&mut game);
     let damaged = game.projection(View::Referee).unwrap();
     assert_eq!(damaged["P1"]["leader"]["life"], 18_u8, "two self-damage modes");
     resolved(take_pending(&mut game, "BP17-T07", 2));
-    settle(&mut game);
+    finish_checks(&mut game);
     resolved(take_pending(&mut game, "BP17-T07", 1));
-    settle(&mut game);
+    finish_checks(&mut game);
     assert!(
         game.internal_pending_choice().unwrap().is_none(),
         "both occurrences resolved"

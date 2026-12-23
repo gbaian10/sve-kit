@@ -119,16 +119,7 @@ pub(crate) fn select(
     input: &Value,
 ) -> sve_engine::Result<SelectedEffects> {
     // Full repository selections include cards whose admitted text depends on bound rule resources.
-    select_with_rules(snapshot, keywords, input, &bound_rules(snapshot))
-}
-
-pub(crate) fn select_with_rules(
-    snapshot: &str,
-    keywords: &str,
-    input: &Value,
-    rules: &str,
-) -> sve_engine::Result<SelectedEffects> {
-    let (rules, identity) = rule_fixtures::resolved(snapshot, rules)?;
+    let (rules, identity) = rule_fixtures::resolved(snapshot, &bound_rules(snapshot))?;
     loader().select_with_rules(snapshot, keywords, input, &rules, &identity)
 }
 

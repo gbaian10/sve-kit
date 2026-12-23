@@ -1,6 +1,5 @@
 use super::*;
 use alloc::collections::BTreeMap;
-use std::{fs::read_to_string, path::PathBuf};
 
 #[expect(
     clippy::too_many_lines,
@@ -218,17 +217,7 @@ fn prepared() -> &'static (SelectedEffects, BTreeMap<String, WellFormedCardProgr
                 .unwrap()
             });
         }
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../authored/rules/engine/index.yaml");
-        let mut rules: Value = serde_saphyr::from_str(&read_to_string(path).unwrap()).unwrap();
-        rules["input"] = rule_fixtures::rules(&snapshot, json!([]), json!([]))["input"].clone();
-        let selected = repository::select_with_rules(
-            &snapshot,
-            &keywords,
-            &input,
-            &rules.to_string(),
-        )
-        .unwrap();
+        let selected = repository::selection_with_rules_from(&snapshot, &keywords, &input);
         (selected, programs)
     })
 }

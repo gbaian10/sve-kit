@@ -20,7 +20,7 @@ fn finish(game: &mut Game, step: CardPlay) {
 fn play(game: &mut Game, id: &str) {
     let step = game.play_internal_card(id, actor()).unwrap();
     finish(game, step);
-    checks(game);
+    finish_checks(game);
 }
 
 fn trigger(game: &mut Game, card: &str) {
@@ -37,7 +37,7 @@ fn trigger_mode(game: &mut Game, card: &str, mode: ModeId) {
         .answer_internal_card(q.actor, q.token, Answer::Pending(chosen.handle))
         .unwrap();
     finish_mode(game, step, mode);
-    checks(game);
+    finish_checks(game);
 }
 
 fn keyword(state: &Value, object: &str, word: &str) -> bool {

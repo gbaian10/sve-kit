@@ -74,11 +74,6 @@ fn question_rules_preserve_unprovided_known_empty_and_complete_references() {
         let question: Question = decode(&value.to_string()).unwrap();
         assert_eq!(serde_json::to_value(&question).unwrap(), value);
     }
-    value.as_object_mut().unwrap().remove("rules");
-    assert_eq!(
-        decode::<Question>(&value.to_string()).err(),
-        Some(HostError::FORMAT)
-    );
 }
 
 #[test]

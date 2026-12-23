@@ -1,11 +1,11 @@
 //! Native disclosure owns authorization; the wire boundary only resolves its frozen data.
 
-use super::{BattleReferences, ProjectionError, objects::ObjectScope, sources};
+use super::{BattleReferences, ProjectionError, objects::ObjectScope, seat, sources};
 use crate::catalog::Catalog;
-use crate::game::player::{Viewer, observation as native};
+use crate::game::player::observation as native;
 use crate::ir::QuantityUnit;
 use core::result;
-use sve_battle_contract::{Int, Nat, Seat, Subject, observation as wire};
+use sve_battle_contract::{Int, Nat, Subject, observation as wire};
 
 type Result<T> = result::Result<T, ProjectionError>;
 
@@ -185,12 +185,5 @@ pub(super) const fn stage(value: native::ProcessingStage) -> wire::ProcessingSta
         native::ProcessingStage::Allocate => wire::ProcessingStage::Allocate,
         native::ProcessingStage::Pay => wire::ProcessingStage::Pay,
         native::ProcessingStage::Resolve => wire::ProcessingStage::Resolve,
-    }
-}
-
-const fn seat(value: Viewer) -> Seat {
-    match value {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
     }
 }

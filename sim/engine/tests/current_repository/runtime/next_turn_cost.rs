@@ -1,12 +1,6 @@
 use super::*;
 use sve_engine::game::internal::SearchAnswer;
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 #[expect(
     clippy::panic,
     reason = "Unexpected decisions invalidate the native evolution-search fixture."
@@ -41,7 +35,7 @@ fn resolve_evolved_search(game: &mut Game) {
         )
         .unwrap(),
     );
-    finish(game);
+    finish_checks(game);
 }
 
 #[test]
@@ -71,7 +65,7 @@ fn bp15_058_whole_card_installs_awakened_tax_for_the_next_opponent_turn() {
         ),
         "Filene enters normally"
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("Fanfare");
@@ -84,7 +78,7 @@ fn bp15_058_whole_card_installs_awakened_tax_for_the_next_opponent_turn() {
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         game.projection(View::Referee).unwrap()["objects"]["source"]["keywords"]
             .as_array()
@@ -102,7 +96,7 @@ fn bp15_058_whole_card_installs_awakened_tax_for_the_next_opponent_turn() {
         "resolved",
         "the printed intrinsic evolution remains usable"
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     resolve_evolved_search(&mut game);
     attack_batch::end_turn(&mut game);
     let before = game.projection(View::Referee).unwrap()["P2"]["pp"]["current"]

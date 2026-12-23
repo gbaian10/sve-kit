@@ -68,11 +68,6 @@ fn position(programs: &BTreeMap<String, WellFormedCardProgram>, initial: &Value)
     }
     game
 }
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn install(game: &mut Game, programs: &BTreeMap<String, WellFormedCardProgram>) {
     resolved(
         game.activate_internal_card(
@@ -82,7 +77,7 @@ fn install(game: &mut Game, programs: &BTreeMap<String, WellFormedCardProgram>) 
         )
         .unwrap(),
     );
-    finish(game);
+    finish_checks(game);
 }
 #[test]
 fn banish_play_permission_keeps_normal_payment_owner_and_resolution_cleanup() {
@@ -124,7 +119,7 @@ fn banish_play_permission_keeps_normal_payment_owner_and_resolution_cleanup() {
         game.play_internal_card("banished", PlayerId { seat: 1 })
             .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["pp"]["current"], 0);
     assert_eq!(after["P1"]["leader"]["life"], 23);
@@ -151,13 +146,13 @@ fn banish_play_permission_applies_to_later_arrivals_and_stops_at_turn_end() {
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(matches!(
         game.play_internal_card("later", PlayerId { seat: 1 })
             .unwrap(),
         CardPlay::Entered(_)
     ));
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["field"],
         json!(["grant", "later"])
@@ -165,12 +160,12 @@ fn banish_play_permission_applies_to_later_arrivals_and_stops_at_turn_end() {
     for _ in 0..2 {
         game.internal_rule_action(&json!({"do":"end-phase"}))
             .unwrap();
-        finish(&mut game);
+        finish_checks(&mut game);
         quick::pass(&mut game);
-        finish(&mut game);
+        finish_checks(&mut game);
     }
     resolved(game.play_internal_card("a0", PlayerId { seat: 1 }).unwrap());
-    finish(&mut game);
+    finish_checks(&mut game);
     let before = game.projection(View::Referee).unwrap();
     game.play_internal_card("banished", PlayerId { seat: 1 })
         .unwrap_err();
@@ -197,7 +192,7 @@ fn banish_play_permission_composes_with_next_spell_discount_without_granting_per
         let result = game.play_internal_card("banished", PlayerId { seat: 1 });
         if with_permission {
             resolved(result.unwrap());
-            finish(&mut game);
+            finish_checks(&mut game);
         } else {
             result.unwrap_err();
         }
@@ -224,7 +219,7 @@ fn banish_play_permission_opens_only_legal_quick_spells_in_the_owners_question()
     let mut game = position(&programs, &start);
     game.internal_rule_action(&json!({"do":"end-phase"}))
         .unwrap();
-    finish(&mut game);
+    finish_checks(&mut game);
     let first = game.internal_quick_choice().unwrap().unwrap();
     let InputDomain::Quick { options, .. } = &first.domain else {
         panic!("Quick window")
@@ -239,7 +234,7 @@ fn banish_play_permission_opens_only_legal_quick_spells_in_the_owners_question()
         game.answer_internal_card(first.actor, first.token, Answer::Quick(Some(handle)))
             .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let second = game.internal_quick_choice().unwrap().unwrap();
     assert!(game.internal_decision(View::P2).is_none());
     let InputDomain::Quick { options, .. } = &second.domain else {
@@ -254,7 +249,7 @@ fn banish_play_permission_opens_only_legal_quick_spells_in_the_owners_question()
         game.answer_internal_card(second.actor, second.token, Answer::Quick(Some(handle)))
             .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
         23

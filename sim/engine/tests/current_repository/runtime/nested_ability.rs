@@ -28,11 +28,6 @@ fn ameth_position(card: &str) -> Value {
     initial
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn activate(game: &mut Game, holder: &str, number: &str) -> CardPlay {
     let definition = selection().current[number]
         .program
@@ -167,7 +162,7 @@ fn jiemon_all_printings_pay_the_inner_gold_coins_and_keep_its_choice_order_disco
                         .count(),
                     2
                 );
-                settle(&mut game);
+                finish_checks(&mut game);
                 assert!(matches!(
                     game.play_internal_card("picked", PlayerId { seat: 1 })
                         .unwrap(),
@@ -208,7 +203,7 @@ fn ameth_all_printings_exclude_her_own_ub_from_the_threshold_then_replay_an_alre
             for index in 0..prior {
                 let play = activate(&mut game, &format!("hatsune{index}"), "CP04-051");
                 resolved(finish(&mut game, play));
-                settle(&mut game);
+                finish_checks(&mut game);
             }
             game.internal_rule_action(
                 &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
@@ -277,12 +272,12 @@ fn ameth_all_printings_replay_akari_after_her_normal_limit_and_share_the_inferre
             if normally_used {
                 let play = activate(&mut game, "akari", "CP04-083");
                 complete(&mut game, play);
-                settle(&mut game);
+                finish_checks(&mut game);
             }
             for index in 0..if normally_used { 1_u8 } else { 2 } {
                 let play = activate(&mut game, &format!("hatsune{index}"), "CP04-051");
                 complete(&mut game, play);
-                settle(&mut game);
+                finish_checks(&mut game);
             }
             let before = game.projection(View::Referee).unwrap()["objects"]["student"]["power"]
                 .as_i64()
@@ -325,7 +320,7 @@ fn ameth_all_printings_replay_akari_after_her_normal_limit_and_share_the_inferre
                     .count(),
                 2
             );
-            settle(&mut game);
+            finish_checks(&mut game);
             assert!(game.internal_pending_choice().unwrap().is_none());
             let ready = game.projection(View::Referee).unwrap();
             let definition = selection().current["CP04-083"]

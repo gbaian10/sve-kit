@@ -19,12 +19,6 @@ fn position(returned: &str) -> Value {
     initial
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 /// Plays BP10-007, returns the field beast as its Fanfare cost and searches サルビアパンサー.
 fn return_beast(game: &mut Game) {
     let mut entry = game.play_internal_card("tiger", PLAYER).unwrap();
@@ -39,7 +33,7 @@ fn return_beast(game: &mut Game) {
         matches!(entry, CardPlay::Entered(_)),
         "BP10-007 enters before its Fanfare"
     );
-    settle(game);
+    finish_checks(game);
     let pending = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &pending.domain else {
         panic!("BP10-007 Fanfare");
@@ -67,7 +61,7 @@ fn return_beast(game: &mut Game) {
             .answer_internal_card(question.actor, question.token, answer)
             .unwrap();
     }
-    settle(game);
+    finish_checks(game);
     let hand = game.projection(View::Referee).unwrap()["P1"]["hand"].clone();
     for id in ["fox", "panther", "returned"] {
         assert!(
@@ -118,7 +112,7 @@ fn bp13_016_deals_four_and_gains_aura_only_beside_a_big_beast() {
             matches!(entry, CardPlay::Entered(_)),
             "BP13-016 enters before its Fanfare"
         );
-        settle(&mut game);
+        finish_checks(&mut game);
         let pending = game.internal_pending_choice().unwrap().unwrap();
         let InputDomain::Pending(options) = &pending.domain else {
             panic!("BP13-016 Fanfare");
@@ -144,7 +138,7 @@ fn bp13_016_deals_four_and_gains_aura_only_beside_a_big_beast() {
             )
             .unwrap(),
         );
-        settle(&mut game);
+        finish_checks(&mut game);
         let state = game.projection(View::Referee).unwrap();
         assert_eq!(state["objects"]["enemy"]["damage"], damage, "1 or 4 damage");
         assert_eq!(

@@ -1,6 +1,4 @@
 use super::*;
-use crate::rule_fixtures;
-use std::{fs::read_to_string, path::PathBuf};
 
 fn selected() -> &'static SelectedEffects {
     static READY: OnceLock<SelectedEffects> = OnceLock::new();
@@ -10,10 +8,7 @@ fn selected() -> &'static SelectedEffects {
         snapshot.push_str(&json!({"number":"shuffle-luck","faces":[{"name":"運の行方","card_class":"ニュートラル","card_type":"アミュレット","cost":"1","power":"-","hp":"-","traits":[],"text":null,"sections":[]}]}).to_string());
         snapshot.push('\n');
         input["documents"].as_array_mut().unwrap().push(json!(["shuffle-controls.yaml",json!({"format":1_u8,"kind":"fixture_cards","cards":{"shuffle-luck":{"status":"complete"}}}).to_string()]));
-        let path=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../authored/rules/engine/index.yaml");
-        let mut rules:Value=serde_saphyr::from_str(&read_to_string(path).unwrap()).unwrap();
-        rules["input"]=rule_fixtures::rules(&snapshot,json!([]),json!([]))["input"].clone();
-        repository::select_with_rules(&snapshot,&keywords,&input,&rules.to_string(),).unwrap()
+        repository::selection_with_rules_from(&snapshot, &keywords, &input)
     })
 }
 
@@ -55,7 +50,7 @@ fn position(number: &str) -> Value {
 }
 
 fn pending(game: &mut Game, number: &str, line: u64) -> CardPlay {
-    checks(game);
+    finish_checks(game);
     let q = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &q.domain else {
         panic!("printed pending");
@@ -114,7 +109,7 @@ fn finish(
         };
         play = game.answer_internal_card(q.actor, q.token, answer).unwrap();
     }
-    checks(game);
+    finish_checks(game);
     play
 }
 

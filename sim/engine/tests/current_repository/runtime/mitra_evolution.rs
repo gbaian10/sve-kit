@@ -63,7 +63,7 @@ fn evolved_mitra_declares_before_rolling_and_gets_all_three_rewards_on_a_match()
     assert!(
         matches!(facts.as_slice(), [Fact::Declared { value: Nat(4), .. }, Fact::Dice(event)] if event.value == DieFace::Four)
     );
-    checks(&mut board);
+    finish_checks(&mut board);
     let state = board.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["leader"]["life"], 15_u8);
     assert_eq!(state["P1"]["ex"], json!(["prize"]));

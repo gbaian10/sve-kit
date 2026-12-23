@@ -1,11 +1,6 @@
 use super::*;
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn pending(game: &mut Game) {
-    finish(game);
+    finish_checks(game);
     while let Some(question) = game.internal_pending_choice().unwrap() {
         let InputDomain::Pending(options) = &question.domain else {
             panic!("printed trigger");
@@ -18,7 +13,7 @@ fn pending(game: &mut Game) {
             )
             .unwrap(),
         );
-        finish(game);
+        finish_checks(game);
     }
 }
 #[test]

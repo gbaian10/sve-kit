@@ -14,20 +14,29 @@
 mod support;
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
-use support::{ALL, Mutant, Mutation, Oracle};
-use sve_scenario_runner::model::Expected;
-use sve_scenario_runner::{RunOptions, Verdict, load_dir, run, summary};
+use support::{ALL, Mutant, Oracle};
+use sve_scenario_runner::{Question, RunOptions, Verdict, load_dir, run, summary};
 
-fn questions_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/rules-scenarios/questions")
+#[expect(
+    clippy::unwrap_used,
+    reason = "The repository question set must load before any scenario can run."
+)]
+fn questions() -> &'static [Question] {
+    static QUESTIONS: OnceLock<Vec<Question>> = OnceLock::new();
+    QUESTIONS.get_or_init(|| {
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/rules-scenarios/questions");
+        load_dir(&dir).unwrap()
+    })
 }
 
 #[test]
 fn oracle_passes_every_scenario() {
-    let questions = load_dir(&questions_dir()).unwrap();
-    let mut engine = Oracle::new(&questions);
-    let reports = run(&mut engine, &questions, None, RunOptions::default()).unwrap();
+    let questions = questions();
+    let mut engine = Oracle::new(questions);
+    let reports = run(&mut engine, questions, None, RunOptions::default()).unwrap();
     let failed: Vec<_> = reports
         .iter()
         .filter(|r| !matches!(r.verdict, Verdict::Pass))
@@ -44,16 +53,21 @@ fn oracle_passes_every_scenario() {
 
 #[test]
 fn every_mutation_is_caught_where_it_applies() {
-    let questions = load_dir(&questions_dir()).unwrap();
-    let mut applied = std::collections::BTreeMap::<String, usize>::new();
+    let questions = questions();
     for &mutation in ALL {
-        let mut engine = Mutant::new(Oracle::new(&questions), mutation);
-        let reports = run(&mut engine, &questions, None, RunOptions::default()).unwrap();
-        for (report, applies) in reports.iter().zip(applicability(&questions, mutation)) {
-            if !applies {
+        let mut applied = false;
+        let mut engine = Mutant::new(Oracle::new(questions), mutation);
+        let reports = run(&mut engine, questions, None, RunOptions::default()).unwrap();
+        let scenarios = questions.iter().flat_map(|q| &q.scenarios);
+        for (report, scenario) in reports.iter().zip(scenarios) {
+            if !scenario
+                .expected
+                .iter()
+                .any(|e| Mutant::applies(mutation, e))
+            {
                 continue;
             }
-            *applied.entry(format!("{mutation:?}")).or_default() += 1;
+            applied = true;
             assert!(
                 matches!(report.verdict, Verdict::Fail { .. }),
                 "{mutation:?} not caught in {} / {}",
@@ -61,36 +75,6 @@ fn every_mutation_is_caught_where_it_applies() {
                 report.scenario
             );
         }
+        assert!(applied, "{mutation:?} never applied");
     }
-    // Every mutation must have been exercised somewhere in the question set.
-    for &mutation in ALL {
-        assert!(
-            applied.contains_key(&format!("{mutation:?}")),
-            "{mutation:?} never applied"
-        );
-    }
-    println!("{applied:?}");
-}
-
-fn applicability(questions: &[sve_scenario_runner::Question], mutation: Mutation) -> Vec<bool> {
-    let mut out = Vec::new();
-    for q in questions {
-        for s in &q.scenarios {
-            let max = s
-                .expected
-                .iter()
-                .filter_map(|e| e.decision_index().ok())
-                .max()
-                .unwrap_or(0);
-            out.push((1..=max).any(|n| {
-                let entries: Vec<&Expected> = s
-                    .expected
-                    .iter()
-                    .filter(|e| e.decision_index().ok() == Some(n))
-                    .collect();
-                Mutant::applies(mutation, &entries)
-            }));
-        }
-    }
-    out
 }

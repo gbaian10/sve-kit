@@ -5,7 +5,6 @@
 //! carried identities) so the checks can observe correct and broken skeletons.
 //! Each mutation breaks exactly one thing a real skeleton could get wrong.
 
-#![allow(dead_code, reason = "each test binary uses a different subset")]
 #![allow(
     clippy::struct_excessive_bools,
     reason = "The scripted engine flags mirror the fixture."

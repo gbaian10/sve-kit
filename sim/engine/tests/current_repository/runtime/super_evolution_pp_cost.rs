@@ -1,6 +1,5 @@
 use super::*;
-use crate::{expanded, rule_fixtures};
-use std::{fs::read_to_string, path::PathBuf};
+use crate::expanded;
 
 // Some printed bases are not admitted yet, so a same-name companion supplies only evolution.
 pub(super) fn synthetic_base(form: &str, initial: &Value) -> Game {
@@ -25,22 +24,7 @@ pub(super) fn synthetic_base(form: &str, initial: &Value) -> Game {
         .unwrap()
         .remove("synthetic-evolution")
         .unwrap();
-    let mut rules: Value = serde_saphyr::from_str(
-        &read_to_string(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../authored/rules/engine/index.yaml"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    rules["input"] = rule_fixtures::rules(&snapshot, json!([]), json!([]))["input"].clone();
-    let selected = repository::select_with_rules(
-        &snapshot,
-        &keywords,
-        &input,
-        &rules.to_string(),
-    )
-    .unwrap();
+    let selected = repository::selection_with_rules_from(&snapshot, &keywords, &input);
     let mut game = Game::from_selected_effects(
         selected,
         initial,

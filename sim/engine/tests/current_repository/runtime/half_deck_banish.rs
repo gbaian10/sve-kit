@@ -8,7 +8,7 @@ fn magna_legacy_rounds_up_its_own_deck_and_uses_the_banish_result_for_damage() {
         json!([{"id":"enemy","card":"BP01-171","state":{"hp":9_u8,"max_hp":9_u8}}]);
     let mut board = game(&initial);
     drop(resolved(enter_with_fanfare(&mut board, "BP05-SL06")));
-    checks(&mut board);
+    finish_checks(&mut board);
 
     let state = board.projection(View::Referee).unwrap();
     let banished = state["P1"]["banish"].as_array().unwrap();

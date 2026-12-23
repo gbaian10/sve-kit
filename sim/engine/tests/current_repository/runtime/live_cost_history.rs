@@ -1,10 +1,5 @@
 use super::*;
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn resolve_next(game: &mut Game) {
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
@@ -18,7 +13,7 @@ fn resolve_next(game: &mut Game) {
         )
         .unwrap(),
     );
-    finish(game);
+    finish_checks(game);
 }
 
 #[test]
@@ -39,7 +34,7 @@ fn bp18_004_whole_card_draws_for_own_ex_entry_then_discounts_eve_from_live_plays
         ),
         "Tia enters normally"
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     resolve_next(&mut game);
     resolve_next(&mut game);
     let before = game.projection(View::Referee).unwrap();
@@ -75,7 +70,7 @@ fn bp18_004_whole_card_draws_for_own_ex_entry_then_discounts_eve_from_live_plays
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         matches!(
             game.play_internal_card("other", PlayerId { seat: 1 })
@@ -84,7 +79,7 @@ fn bp18_004_whole_card_draws_for_own_ex_entry_then_discounts_eve_from_live_plays
         ),
         "another play updates the live history"
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         matches!(
             game.play_internal_card(&eve, PlayerId { seat: 1 }).unwrap(),

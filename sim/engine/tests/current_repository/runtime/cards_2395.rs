@@ -13,7 +13,7 @@ fn jabberwock_uses_the_paid_followers_original_cost_as_a_strict_lower_bound() {
     let play = enter_with_fanfare(&mut game, "BP03-055");
     let play = choose_card_by_number(&mut game, play, "BP03-056");
     drop(accept(&mut game, play));
-    checks(&mut game);
+    finish_checks(&mut game);
 
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["field"], json!(["source", "greater"]));
@@ -64,7 +64,7 @@ fn valdain_declares_trees_before_choosing_at_most_that_many_modes() {
         .unwrap();
     let play = choose_card_by_number(&mut game, play, "BP01-171");
     drop(accept(&mut game, play));
-    checks(&mut game);
+    finish_checks(&mut game);
 
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["field"].as_array().unwrap().len(), 2);

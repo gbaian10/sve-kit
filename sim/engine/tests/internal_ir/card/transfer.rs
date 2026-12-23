@@ -144,11 +144,6 @@ fn steal(
     }
     resolved(play)
 }
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 #[test]
 fn transfer_preserves_the_same_field_object_and_full_field_still_pays_and_stands() {
     let programs = programs();
@@ -169,7 +164,7 @@ fn transfer_preserves_the_same_field_object_and_full_field_still_pays_and_stands
             let before = game.projection(View::Referee).unwrap();
             let played = steal(&mut game, &programs, seat);
             assert!(played.progress.receipts.values().any(|outcome| matches!(outcome,InstructionOutcome::Transferred(members) if members.len()==usize::from(!full))));
-            finish(&mut game);
+            finish_checks(&mut game);
             assert!(
                 game.internal_pending_choice().unwrap().is_none(),
                 "control change must not trigger Fanfare"
@@ -361,7 +356,7 @@ fn transfer_keeps_evolution_and_equipment_but_previous_evolution_does_not_allow_
         let mut game = model_loaded(&initial, &programs, keyword);
         let before = game.projection(View::Referee).unwrap();
         steal(&mut game, &programs, 1);
-        finish(&mut game);
+        finish_checks(&mut game);
         let transferred = game.projection(View::Referee).unwrap();
         assert_eq!(transferred["objects"]["victim"]["evolved_with"], "form");
         assert_eq!(transferred["P2"]["evolution"], json!(["form"]));
@@ -392,7 +387,7 @@ fn stolen_with_equipment(owner: &str) -> Game {
     let mut game = model_loaded(&initial, &programs, "");
     game.advance_player_input();
     steal(&mut game, &programs, 1);
-    finish(&mut game);
+    finish_checks(&mut game);
     game.advance_player_input();
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["equipment"],
@@ -478,12 +473,12 @@ fn transfer_base_uses_the_thiefs_evolution_resource_and_returns_each_to_its_owne
         .push(json!({"id":"z-target","card":"unit-follower","state":{"acted":true}}));
     let mut game = model_loaded(&initial, &programs, "");
     steal(&mut game, &programs, 1);
-    finish(&mut game);
+    finish_checks(&mut game);
     game.internal_rule_action(
         &json!({"do":"evolve","source":"victim","evolve_card":"form","pay":{"pp":1_u8}}),
     )
     .unwrap();
-    finish(&mut game);
+    finish_checks(&mut game);
     let evolved = game.projection(View::Referee).unwrap();
     assert_eq!(evolved["objects"]["victim"]["evolved_with"], "form");
     assert_eq!(evolved["P1"]["evolution"], json!(["form"]));
@@ -519,7 +514,7 @@ fn transfer_base_uses_the_thiefs_evolution_resource_and_returns_each_to_its_owne
         game.answer_internal_card(target.actor, target.token, Answer::Targets(vec![handle]))
             .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P2"]["cemetery"], json!(["victim"]));
     assert_eq!(after["P1"]["evolve_deck"], json!(["form"]));
@@ -543,7 +538,7 @@ fn transfer_does_not_turn_an_old_field_object_into_an_entered_this_turn_target()
             json!(entered);
         let mut game = loaded(&initial, &programs, false);
         steal(&mut game, &programs, 1);
-        finish(&mut game);
+        finish_checks(&mut game);
         let probe = game.activate_internal_card(
             "source",
             programs["unit-follower"].card().abilities[2].node.id,
@@ -585,7 +580,7 @@ fn transfer_does_not_rebind_a_target_to_a_later_generation_after_it_leaves_the_f
     let mut game = loaded(&initial(1, false), &programs, false);
     let before = game.projection(View::Referee).unwrap();
     let played = steal(&mut game, &programs, 1);
-    finish(&mut game);
+    finish_checks(&mut game);
     let after = game.projection(View::Referee).unwrap();
     assert!(played.progress.receipts.values().any(
         |outcome| matches!(outcome,InstructionOutcome::Transferred(members) if members.is_empty())
@@ -606,7 +601,7 @@ fn a_stolen_follower_destroyed_by_lethal_damage_still_offers_its_lastword_to_the
     let programs = lowerer().lower(&document).unwrap();
     let mut game = loaded(&initial(1, false), &programs, false);
     steal(&mut game, &programs, 1);
-    finish(&mut game);
+    finish_checks(&mut game);
     let target = question(
         game.activate_internal_card(
             "source",
@@ -628,7 +623,7 @@ fn a_stolen_follower_destroyed_by_lethal_damage_still_offers_its_lastword_to_the
         game.answer_internal_card(target.actor, target.token, Answer::Targets(vec![handle]))
             .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P2"]["cemetery"], json!(["victim"]), "{after}");
     let pending = game

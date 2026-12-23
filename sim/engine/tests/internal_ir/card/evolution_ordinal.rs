@@ -313,11 +313,6 @@ fn producer_tree(total: usize, source_return: SourceReturn, opponent_turn: bool)
     producer["cards"]["unit-follower"]["abilities"] = json!([intrinsic, activation]);
     producer
 }
-fn checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn effect_evolve(game: &mut Game, recipient: usize) {
     effect_batch(game, 1, false);
     assert_eq!(
@@ -328,11 +323,11 @@ fn effect_evolve(game: &mut Game, recipient: usize) {
 }
 fn effect_batch(game: &mut Game, total: usize, phase: bool) {
     use sve_engine::game::internal::InputDomain;
-    checks(game);
+    finish_checks(game);
     let mut play = if phase {
         game.internal_rule_action(&json!({"do":"end-phase"}))
             .unwrap();
-        checks(game);
+        finish_checks(game);
         let question = game.internal_pending_choice().unwrap().unwrap();
         let InputDomain::Pending(options) = &question.domain else {
             panic!("phase producer")
@@ -413,12 +408,12 @@ fn effect_batch(game: &mut Game, total: usize, phase: bool) {
             .unwrap();
     }
     resolved(play);
-    checks(game);
+    finish_checks(game);
 }
 
 fn resolve_at(game: &mut Game, index: usize) {
     use sve_engine::game::internal::InputDomain;
-    checks(game);
+    finish_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("ordinal pending")
@@ -438,7 +433,7 @@ fn resolve_at(game: &mut Game, index: usize) {
         )
         .unwrap(),
     );
-    checks(game);
+    finish_checks(game);
 }
 
 #[test]
@@ -451,7 +446,7 @@ fn history_before_observer_entry_and_own_evolutions_on_opponent_turn_are_counted
             .unwrap(),
         CardPlay::Entered(_)
     ));
-    checks(&mut late);
+    finish_checks(&mut late);
     effect_evolve(&mut late, 1);
     resolve_at(&mut late, 0);
     assert_eq!(
@@ -461,7 +456,7 @@ fn history_before_observer_entry_and_own_evolutions_on_opponent_turn_are_counted
     );
     let mut other_turn = fixture(false, true);
     other_turn.internal_rule_action(&json!({"do":"evolve","source":"opponent","evolve_card":"opponent-form","pay":{"pp":1}})).unwrap();
-    checks(&mut other_turn);
+    finish_checks(&mut other_turn);
     assert!(
         other_turn.internal_pending_choice().unwrap().is_none(),
         "the opponent's actual evolution does not trigger the own observer"

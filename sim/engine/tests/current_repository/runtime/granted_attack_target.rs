@@ -1,10 +1,5 @@
 use super::*;
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn pending(game: &mut Game) -> Activation {
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
@@ -67,10 +62,10 @@ fn bp03_011_whole_card_gives_combo_fairy_rush_and_granted_damage_before_combat()
             ),
             "each native card enters normally"
         );
-        finish(&mut game);
+        finish_checks(&mut game);
     }
     let forest = pending(&mut game);
-    finish(&mut game);
+    finish_checks(&mut game);
     let before = game.projection(View::Referee).unwrap();
     let fairy = before["P1"]["field"]
         .as_array()
@@ -100,13 +95,13 @@ fn bp03_011_whole_card_gives_combo_fairy_rush_and_granted_damage_before_combat()
         2_u8,
         "the captured defender takes ability damage before combat"
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     damage_prevent::pass_quick(&mut game);
-    finish(&mut game);
+    finish_checks(&mut game);
     next_turn(&mut game);
     next_turn(&mut game);
     pending(&mut game);
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         game.projection(View::Referee).unwrap()["P1"]["cemetery"]
             .as_array()

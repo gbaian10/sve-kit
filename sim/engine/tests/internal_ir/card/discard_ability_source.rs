@@ -81,12 +81,6 @@ fn fixture(head: &Value, source: &Value, traits: Option<&str>, state: &Value) ->
     game
 }
 
-fn finish_checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn take_pending(game: &mut Game) -> CardPlay {
     finish_checks(game);
     let q = game.internal_pending_choice().unwrap().unwrap();

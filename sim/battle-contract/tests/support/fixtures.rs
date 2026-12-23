@@ -9,9 +9,38 @@
     reason = "A missing or malformed fixture must fail the test."
 )]
 
+extern crate alloc;
+
+use self::alloc::collections::BTreeSet;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
+use std::sync::OnceLock;
+
+pub(crate) fn document() -> &'static Value {
+    static SCHEMA: OnceLock<Value> = OnceLock::new();
+    SCHEMA.get_or_init(|| serde_json::to_value(sve_battle_contract::schema()).unwrap())
+}
+
+/// Every variant of one definition in the generated schema, by the string at `pointer`.
+pub(crate) fn variants(definition: &str, pointer: &str) -> BTreeSet<String> {
+    let listed = document()
+        .pointer(&format!("/$defs/{definition}/oneOf"))
+        .unwrap()
+        .as_array()
+        .unwrap();
+    listed
+        .iter()
+        .map(|variant| {
+            variant
+                .pointer(pointer)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
 
 /// Every fixture of one group as (path, text), in a stable order.
 pub(crate) fn fixtures(group: &str) -> Vec<(String, String)> {

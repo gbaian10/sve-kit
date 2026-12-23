@@ -12,7 +12,7 @@ fn evolve_without_departures(game: &mut Game) {
         "resolved",
         "the actual linked evolution pays its printed fee"
     );
-    checks(game);
+    finish_checks(game);
     let mut play = declare(game, 2);
     while let CardPlay::Awaiting(q) = play {
         let answer = match &q.domain {
@@ -40,7 +40,7 @@ fn evolve_without_departures(game: &mut Game) {
         play = game.answer_internal_card(q.actor, q.token, answer).unwrap();
     }
     resolved(play);
-    checks(game);
+    finish_checks(game);
     assert!(
         game.internal_pending_choice().unwrap().is_none(),
         "five damage does not kill the twenty-health target"
@@ -76,7 +76,7 @@ fn act_twice(game: &mut Game, printing: &str) {
             game.answer_internal_card(q.actor, q.token, Answer::CostMaterials(vec![0, 1]))
                 .unwrap(),
         );
-        checks(game);
+        finish_checks(game);
     }
 }
 
@@ -104,7 +104,7 @@ fn sweet_medusa_q1073_stacks_two_activations_on_one_next_card_without_discountin
                 .unwrap(),
             CardPlay::Entered(_)
         ));
-        checks(&mut game);
+        finish_checks(&mut game);
         assert_eq!(
             game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
             6_u8,
@@ -115,7 +115,7 @@ fn sweet_medusa_q1073_stacks_two_activations_on_one_next_card_without_discountin
                 .unwrap(),
             CardPlay::Entered(_)
         ));
-        checks(&mut game);
+        finish_checks(&mut game);
         assert_eq!(
             game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
             0_u8,

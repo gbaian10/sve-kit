@@ -12,7 +12,7 @@ fn tanzanite_convictor_checks_current_friendly_hp_for_its_fanfare() {
     ]);
     let mut board = game(&initial);
     drop(resolved(enter_with_fanfare(&mut board, "BP10-097")));
-    checks(&mut board);
+    finish_checks(&mut board);
 
     let state = board.projection(View::Referee).unwrap();
     assert_eq!(state["objects"]["ally"]["hp"], 7_u8);
@@ -22,7 +22,7 @@ fn tanzanite_convictor_checks_current_friendly_hp_for_its_fanfare() {
     initial["players"]["P1"]["zones"]["field"][0]["state"]["hp"] = json!(6_u8);
     let mut below_threshold = game(&initial);
     drop(resolved(enter_with_fanfare(&mut below_threshold, "BP10-097")));
-    checks(&mut below_threshold);
+    finish_checks(&mut below_threshold);
 
     let below_threshold_state = below_threshold.projection(View::Referee).unwrap();
     assert_eq!(below_threshold_state["objects"]["ally"]["hp"], 6_u8);

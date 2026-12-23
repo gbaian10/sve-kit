@@ -74,14 +74,8 @@ fn awaiting(play: CardPlay) -> DecisionView {
     question
 }
 
-fn checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn pending(game: &mut Game) -> CardPlay {
-    checks(game);
+    finish_checks(game);
     let pending = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &pending.domain else {
         panic!("one pending occurrence");

@@ -1,6 +1,6 @@
 //! 「場から墓場に置かれたとき、それを場に出す」 needs a header that guarantees the cemetery.
 use super::*;
-use sve_engine::game::internal::{InputDomain, ResumeStage};
+use sve_engine::game::internal::InputDomain;
 
 fn observer(to: &str, gate: bool) -> Value {
     let mut sel = json!({"kind":"follower","other":true});
@@ -58,12 +58,6 @@ fn card_program(heads: &[Value], number: &str) -> WellFormedCardProgram {
     lowerer().lower(&tree).unwrap().remove(number).unwrap()
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn pending_count(game: &mut Game) -> usize {
     game.internal_pending_choice()
         .unwrap()
@@ -118,7 +112,7 @@ fn a_departed_card_returns_to_its_owners_field_not_the_observers() {
         )
         .unwrap(),
     );
-    settle(&mut game);
+    finish_checks(&mut game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("observer occurrence");
@@ -131,7 +125,7 @@ fn a_departed_card_returns_to_its_owners_field_not_the_observers() {
         )
         .unwrap(),
     );
-    settle(&mut game);
+    finish_checks(&mut game);
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(
         state["P2"]["field"],
@@ -199,7 +193,7 @@ fn a_batch_reads_the_gate_before_any_member_moves_and_counts_fillers() {
             game.activate_internal_card("boom", wipe, PlayerId { seat: 1 })
                 .unwrap(),
         );
-        settle(&mut game);
+        finish_checks(&mut game);
         assert_eq!(
             pending_count(&mut game),
             expected,

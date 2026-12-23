@@ -13,11 +13,6 @@ fn triggered(mut ability: Located<Ability>, on: EventPattern) -> Located<Ability
     });
     ability
 }
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn resolve(game: &mut Game) {
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
@@ -36,7 +31,7 @@ fn resolve(game: &mut Game) {
         )
         .unwrap(),
     );
-    finish(game);
+    finish_checks(game);
 }
 fn combat(game: &mut Game, target: &str) {
     assert_eq!(
@@ -55,7 +50,7 @@ fn combat(game: &mut Game, target: &str) {
         ),
         "the defender's real pass commits combat damage"
     );
-    finish(game);
+    finish_checks(game);
 }
 fn combat_position(program: &WellFormedCardProgram, state: &Value) -> Game {
     let mut initial = setup(1, json!([]));
@@ -186,7 +181,7 @@ fn outgoing_combat_observer_rejects_actual_ability_damage_from_the_same_source()
     let mut game = combat_position(&program, &json!({"entered_this_turn":false}));
     let activation = activate(&mut game, 1);
     assert!(activation.progress.facts.iter().any(|fact| matches!(fact, Fact::Damage(event) if event.flags == DamageFlags::Ability && event.amount.0.get()==1)), "the negative case really deals ability damage from this source");
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         game.internal_pending_choice().unwrap().is_none(),
         "ability damage cannot satisfy combat damage"
@@ -274,7 +269,7 @@ fn life_up_uses_the_actual_set_delta_without_a_twenty_life_cap() {
             usize::from(delta != 0),
             "zero actual delta creates no life fact"
         );
-        finish(&mut game);
+        finish_checks(&mut game);
         if delta > 0 {
             resolve(&mut game);
         } else {
@@ -399,7 +394,7 @@ fn author_attack_filters_read_the_actual_opposing_follower_name_class_and_token_
         let quick = game.internal_quick_choice().unwrap().unwrap();
         game.answer_internal_card(quick.actor, quick.token, Answer::Quick(None))
             .unwrap();
-        finish(&mut game);
+        finish_checks(&mut game);
     }
 }
 

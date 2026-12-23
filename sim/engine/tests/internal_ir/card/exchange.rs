@@ -729,7 +729,7 @@ fn follower_exchange_material_lastword_and_fanfare_share_the_next_pending_order_
         .iter()
         .enumerate()
         {
-            finish_exchange_checks(&mut game);
+            finish_checks(&mut game);
             let question = game.internal_pending_choice().unwrap().unwrap();
             let InputDomain::Pending(options) = &question.domain else {
                 panic!("entry and departure share a pending order")
@@ -760,7 +760,7 @@ fn follower_exchange_material_lastword_and_fanfare_share_the_next_pending_order_
                 );
             }
         }
-        finish_exchange_checks(&mut game);
+        finish_checks(&mut game);
         assert!(game.internal_pending_choice().unwrap().is_none());
         assert_eq!(
             game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
@@ -770,12 +770,6 @@ fn follower_exchange_material_lastword_and_fanfare_share_the_next_pending_order_
             game.projection(View::Referee).unwrap()["P1"]["hand"],
             json!(["d"])
         );
-    }
-}
-
-fn finish_exchange_checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
     }
 }
 

@@ -1,6 +1,5 @@
 use super::union_burst_batch1::{finish, pending};
 use super::*;
-use std::{fs::read_to_string, path::PathBuf};
 
 struct Fixture {
     selection: SelectedEffects,
@@ -22,9 +21,7 @@ fn fixture() -> &'static Fixture {
         base_template["abilities"][0]["evolve"]["cost"]["pp"] = json!(2_u8);
         tree["cards"] = json!({base_name:base_template});
         let base_program = lowerer().lower(&tree).unwrap().remove(base_name).unwrap();
-        let mut rules: Value = serde_saphyr::from_str(&read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../authored/rules/engine/index.yaml")).unwrap()).unwrap();
-        rules["input"]["snapshot_sha256"] = json!(rule_fixtures::hash(snapshot.as_bytes()));
-        let selection = repository::select_with_rules(&snapshot,&keywords,&input,&rules.to_string(),).unwrap();
+        let selection = repository::selection_with_rules_from(&snapshot, &keywords, &input);
         Fixture { selection, base: base_program }
     })
 }

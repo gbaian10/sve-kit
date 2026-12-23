@@ -1,12 +1,7 @@
 use super::*;
-use sve_engine::game::internal::{InputDomain, ResumeStage};
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
+use sve_engine::game::internal::InputDomain;
 fn resolve_all(game: &mut Game) {
-    finish(game);
+    finish_checks(game);
     while let Some(question) = game.internal_pending_choice().unwrap() {
         let InputDomain::Pending(options) = &question.domain else {
             panic!("mixed-family pending");
@@ -19,7 +14,7 @@ fn resolve_all(game: &mut Game) {
             )
             .unwrap(),
         );
-        finish(game);
+        finish_checks(game);
     }
 }
 fn subscription_position(base: &WellFormedCardProgram, observer: &WellFormedCardProgram) -> Game {

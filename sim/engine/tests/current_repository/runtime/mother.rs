@@ -27,12 +27,6 @@ fn position(number: &str, foreign: bool, full: bool, form: bool) -> Value {
     initial
 }
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn finish(board: &mut Game, mut play: CardPlay, decline: bool) {
     while let CardPlay::Awaiting(question) = play {
         let answer = match &question.domain {
@@ -90,12 +84,12 @@ fn finish(board: &mut Game, mut play: CardPlay, decline: bool) {
             .answer_internal_card(question.actor, question.token, answer)
             .unwrap();
     }
-    checks(board);
+    finish_checks(board);
 }
 
 fn settle(board: &mut Game, decline: bool) {
     loop {
-        checks(board);
+        finish_checks(board);
         if let Some(question) = board.internal_pending_choice().unwrap() {
             let InputDomain::Pending(options) = &question.domain else {
                 panic!("Mother Lastword ordering");

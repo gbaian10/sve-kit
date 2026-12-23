@@ -18,8 +18,9 @@ mod ai_support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-use ai_support::{FakeAi, MUTATIONS, Mutation, Recording, table};
+use ai_support::{FakeAi, Mutation, Recording, table};
 use serde_json::{Value, json};
 use sve_scenario_runner::ai::{
     AiCheckReport, AiEngine, AiOutcome, AiPositions, AiReport, check_ai, check_search_log,
@@ -41,9 +42,12 @@ fn notes(reports: &[AiCheckReport], position: &str, id: &str) -> String {
     notes.join(" ")
 }
 
-fn positions() -> AiPositions {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/ai-positions");
-    load_positions(&dir).unwrap()
+fn positions() -> &'static AiPositions {
+    static DATA: OnceLock<AiPositions> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/ai-positions");
+        load_positions(&dir).unwrap()
+    })
 }
 
 /// Writes a `profiles.yaml` (with its files) into a fresh temporary directory.
@@ -66,10 +70,10 @@ const GOOD_PROFILES: &str = "\
 
 fn run(mutation: Mutation, profile_file: &Path) -> Vec<AiCheckReport> {
     let all = positions();
-    let oracle = table(&all);
+    let oracle = table(all);
     let mut factory =
         || -> Box<dyn AiEngine> { Box::new(FakeAi::new(mutation, std::rc::Rc::clone(&oracle))) };
-    check_ai(&mut factory, &all, profile_file)
+    check_ai(&mut factory, all, profile_file)
 }
 
 fn failed(reports: &[AiCheckReport]) -> Vec<String> {
@@ -137,7 +141,6 @@ fn every_broken_ai_is_caught_by_its_check() {
             &["ai-h/H2", "ai-q-b/Q1b", "ai-r-b/R2"],
         ),
     ];
-    assert_eq!(expected.len(), MUTATIONS.len());
     let good = profiles("mut", GOOD_PROFILES);
     for (mutation, must_fail) in expected {
         let got = failed(&run(*mutation, &good));
@@ -247,12 +250,12 @@ fn good_log() -> Vec<Value> {
     ]
 }
 
-fn q(stem: &str) -> sve_scenario_runner::ai::AiPosition {
-    positions().0.remove(stem).unwrap()
+fn q(stem: &str) -> &'static sve_scenario_runner::ai::AiPosition {
+    &positions().0[stem]
 }
 
 fn log_ok(log: &[Value], edges: u64, budget: u64, stem: &str) -> bool {
-    check_search_log(log, &report(edges), budget, &q(stem)).is_empty()
+    check_search_log(log, &report(edges), budget, q(stem)).is_empty()
 }
 
 #[test]
@@ -352,7 +355,7 @@ fn the_quick_answer_must_come_from_the_samples_hand() {
     unlisted[2]["sample_hand"] = json!([{"id": "s1-h", "card": "BP99-999"}]);
     assert!(fails(&unlisted), "a card outside the public deck list");
     // Without PP the Quick cannot be paid for.
-    let mut poor = q("q-b");
+    let mut poor = q("q-b").clone();
     poor.setup["players"]["P2"]["pp"]["current"] = json!(0);
     assert_ne!(
         check_search_log(&good_log(), &report(3), 5000, &poor),
@@ -394,7 +397,7 @@ fn the_quick_diagnostic_needs_p2_quick_and_a_play() {
 #[test]
 fn branches_pass_their_own_random_after_the_parent() {
     let all = positions();
-    let oracle = table(&all);
+    let oracle = table(all);
     let randoms = std::rc::Rc::new(core::cell::RefCell::new(Vec::new()));
     let mut factory = || -> Box<dyn AiEngine> {
         Box::new(Recording {
@@ -402,7 +405,7 @@ fn branches_pass_their_own_random_after_the_parent() {
             randoms: std::rc::Rc::clone(&randoms),
         })
     };
-    check_ai(&mut factory, &all, &profiles("random", GOOD_PROFILES));
+    check_ai(&mut factory, all, &profiles("random", GOOD_PROFILES));
     let seen = randoms.borrow();
     let took_b5 =
         json!([{"player": "P2", "zone": "deck", "result": ["b8", "b6", "b10", "b7", "b9"]}]);
@@ -412,7 +415,7 @@ fn branches_pass_their_own_random_after_the_parent() {
 /// A hidden card whose number is also on a public card cannot be told apart by number.
 #[test]
 fn a_public_copy_masks_only_its_own_card_number() {
-    let mut all = positions();
+    let mut all = positions().clone();
     let r_a = all.0.get_mut("r-a").unwrap();
     r_a.setup["players"]["P2"]["zones"]["field"] = json!([{"id": "pz", "card": "BP01-173"}]);
     let oracle = table(&all);

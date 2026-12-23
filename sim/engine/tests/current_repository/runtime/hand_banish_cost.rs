@@ -111,12 +111,12 @@ fn finish(game: &mut Game, mut play: CardPlay, mode: ModeId, accept_fee: bool, s
             )
             .unwrap();
     }
-    checks(game);
+    finish_checks(game);
 }
 
 fn settle(game: &mut Game, mode: ModeId, accept_fee: bool, seen: &mut Seen) {
     loop {
-        checks(game);
+        finish_checks(game);
         if let Some(q) = game.internal_pending_choice().unwrap() {
             let InputDomain::Pending(options) = &q.domain else {
                 panic!("printed pending ability");
@@ -197,7 +197,7 @@ fn saito_empty_hand_acceptance_cancels_only_the_pending_play_and_allows_decline_
             &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
         )
         .unwrap();
-        checks(&mut game);
+        finish_checks(&mut game);
         let pending = game.internal_pending_choice().unwrap().unwrap();
         let InputDomain::Pending(options) = pending.domain else {
             panic!("evolution creates a pending printed ability");
@@ -352,7 +352,7 @@ fn speculation_of_an_unaffordable_fee_is_refused_whatever_the_draw_order() {
             &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
         )
         .unwrap();
-        checks(&mut game);
+        finish_checks(&mut game);
         let pending = game.internal_pending_choice().unwrap().unwrap();
         let InputDomain::Pending(options) = pending.domain else {
             panic!("expected pending options")
