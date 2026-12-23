@@ -288,7 +288,7 @@ def test_missing_unarchived_old_raw_blocks_replacement(
     writer: RefreshWriter, store: ArchiveStore, damage: str
 ) -> None:
     ordinary = Writer(store.data_root, writer._manifest)
-    ordinary.write(fetched(), request_id=start(writer._manifest))
+    saved = ordinary.write(fetched(), request_id=start(writer._manifest)).resource
     target = store.data_root / PATH
     if damage == "missing":
         target.unlink()
@@ -305,7 +305,7 @@ def test_missing_unarchived_old_raw_blocks_replacement(
         b"synthetic-A"
     )
     assert (target.read_bytes() if target.exists() else None) == original
-    assert writer._manifest.resources.get(URL) == ordinary._manifest.resources.get(URL)
+    assert writer._manifest.resources.get(URL) == saved
     assert not list((store.root / "replacements").glob("*.json"))
 
 
