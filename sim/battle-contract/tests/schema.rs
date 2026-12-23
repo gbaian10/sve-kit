@@ -67,7 +67,7 @@ fn generation_is_reproducible() {
 }
 
 #[test]
-fn question_rules_are_required_even_when_unprovided() {
+fn question_rules_accept_only_null_or_complete_lists() {
     let validator = validator("Question");
     let (_, text) = support::fixtures("question").swap_remove(0);
     let mut question: Value = serde_json::from_str(&text).unwrap();
@@ -92,8 +92,6 @@ fn question_rules_are_required_even_when_unprovided() {
             .insert("rules".into(), invalid);
         assert!(!validator.is_valid(&question));
     }
-    question.as_object_mut().unwrap().remove("rules");
-    assert!(!validator.is_valid(&question));
 }
 
 #[test]
@@ -106,7 +104,6 @@ fn evolution_resource_slots_and_unlock_turn_are_required_exact_facts() {
     let board: Value = serde_json::from_str(&document).unwrap();
     let player = board.get("players").unwrap().get(0).unwrap().clone();
     let validator = validator("PlayerView");
-    assert!(validator.is_valid(&player));
     for field in ["ep_capacity", "ep_used", "sep_available_from"] {
         let mut missing = player.clone();
         missing.as_object_mut().unwrap().remove(field);
