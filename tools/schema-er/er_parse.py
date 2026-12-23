@@ -30,16 +30,6 @@ class SnapshotRefs:
 
 
 @dataclass(slots=True)
-class _ConstraintFk:
-    cols: list[str]
-    target: str
-    target_cols: list[str] | None
-    nullable: bool
-    label: str
-    source_tokens: list[str]
-
-
-@dataclass(slots=True)
 class _Context:
     layer: LayerName
     table: str
@@ -274,9 +264,9 @@ def _apply_uq(ctx: _Context, cols: list[Column], cons: str) -> None:
 
 def _apply_constraint_fks(
     ctx: _Context, cols: list[Column], cons: str
-) -> list[_ConstraintFk]:
+) -> list[Relation]:
     by = {c.name: c for c in cols}
-    extra: list[_ConstraintFk] = []
+    extra: list[Relation] = []
     seen: set[tuple[tuple[str, ...], str, tuple[str, ...] | None]] = set()
     for m in _CONSTRAINT_FK.finditer(cons):
         src = [" ".join(x.split()) for x in m.group(1).split(",")]
@@ -309,11 +299,13 @@ def _apply_constraint_fks(
                 c.fk_via = "constraint"
                 c.fk_cols = present if len(present) > 1 else None
         extra.append(
-            _ConstraintFk(
+            Relation(
+                ctx.table,
                 present,
                 target,
                 target_cols,
                 all(by[n].nullable for n in present),
+                "constraint",
                 label,
                 src,
             )
@@ -388,19 +380,7 @@ def build_layer(
             for r in _column_relations(t.name, cols)
             if r.via != "decl" or (tuple(r.cols), r.target) not in covered
         )
-        rels.extend(
-            Relation(
-                t.name,
-                e.cols,
-                e.target,
-                e.target_cols,
-                e.nullable,
-                "constraint",
-                e.label,
-                e.source_tokens,
-            )
-            for e in extra
-        )
+        rels.extend(extra)
         fk_targets = {c.fk_target for c in cols if c.fk_target} | {
             e.target for e in extra
         }
