@@ -76,6 +76,9 @@ def install_inputs(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             return load_glossary(root)
 
     class AdoptedInputs:
+        def load(self) -> tuple[()]:
+            return ()
+
         def translation_inputs(self) -> CurrentInputs:
             return CurrentInputs()
 
