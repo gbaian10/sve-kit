@@ -1,6 +1,7 @@
 use super::*;
 use crate::rule_fixtures;
 use alloc::collections::BTreeMap;
+use std::sync::LazyLock;
 use sve_engine::game::internal::{Answer, CardPlay, InputDomain};
 
 fn history_catalog(lesson_role: bool) -> Arc<Catalog> {
@@ -51,7 +52,7 @@ fn position() -> Game {
 }
 
 fn position_with(change: impl FnOnce(&mut Value)) -> Game {
-    position_with_other(change, &operator("unit-other"))
+    position_with_other(change, &OTHER)
 }
 
 fn position_with_other(change: impl FnOnce(&mut Value), other: &WellFormedCardProgram) -> Game {
@@ -85,7 +86,7 @@ fn position_with_other(change: impl FnOnce(&mut Value), other: &WellFormedCardPr
     )
     .unwrap();
     board
-        .load_internal_card("unit-follower", &operator("unit-follower"))
+        .load_internal_card("unit-follower", &FOLLOWER)
         .unwrap();
     board.load_internal_card("unit-other", other).unwrap();
     let lesson = lowerer()
@@ -145,6 +146,9 @@ fn operator_input(number: &str) -> Value {
     );
     input
 }
+
+static FOLLOWER: LazyLock<WellFormedCardProgram> = LazyLock::new(|| operator("unit-follower"));
+static OTHER: LazyLock<WellFormedCardProgram> = LazyLock::new(|| operator("unit-other"));
 
 fn operator(number: &str) -> WellFormedCardProgram {
     let accepted = lowerer()
@@ -222,8 +226,8 @@ fn operator(number: &str) -> WellFormedCardProgram {
     }
     WellFormedCardProgram::check(raw).unwrap()
 }
-fn activate_line(board: &mut Game, holder: &str, number: &str, line: u32) {
-    let definition = operator(number);
+#[track_caller]
+fn activate_line(board: &mut Game, holder: &str, definition: &WellFormedCardProgram, line: u32) {
     let id = definition
         .card()
         .abilities
@@ -245,13 +249,13 @@ fn activate_line(board: &mut Game, holder: &str, number: &str, line: u32) {
     }
 }
 fn hit(board: &mut Game, amount: i64) {
-    activate_line(board, "s", "unit-follower", if amount == 0 { 2 } else { 1 });
+    activate_line(board, "s", &FOLLOWER, if amount == 0 { 2 } else { 1 });
 }
 fn read_lesson(board: &mut Game) {
-    activate_line(board, "s", "unit-follower", 4);
+    activate_line(board, "s", &FOLLOWER, 4);
 }
 fn destroy_damaged(board: &mut Game) {
-    activate_line(board, "s", "unit-follower", 5);
+    activate_line(board, "s", &FOLLOWER, 5);
 }
 fn next_turn(board: &mut Game) {
     board
@@ -282,7 +286,7 @@ fn zero_damage_does_not_mark_a_candidate_or_destroy_the_uninjured() {
 fn a_new_field_generation_does_not_inherit_the_old_damage_history() {
     let mut board = position();
     hit(&mut board, 1);
-    activate_line(&mut board, "s", "unit-follower", 6);
+    activate_line(&mut board, "s", &FOLLOWER, 6);
     let question = board.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("the departure must produce the opponent's return occurrence");
@@ -312,7 +316,7 @@ fn a_new_field_generation_does_not_inherit_the_old_damage_history() {
 fn the_lesson_counter_and_object_history_reset_at_the_next_turn() {
     let mut board = position();
     hit(&mut board, 1);
-    activate_line(&mut board, "s", "unit-follower", 3);
+    activate_line(&mut board, "s", &FOLLOWER, 3);
     next_turn(&mut board);
     next_turn(&mut board);
     let hand = board.projection(View::Referee).unwrap()["P1"]["hand"].clone();
@@ -442,14 +446,14 @@ fn no_lesson_banish_means_no_draw_and_each_wrong_owner_remains_independent() {
         board.projection(View::Referee).unwrap()["P1"]["hand"],
         json!([])
     );
-    activate_line(&mut board, "s", "unit-follower", 9);
+    activate_line(&mut board, "s", &FOLLOWER, 9);
     read_lesson(&mut board);
     assert_eq!(
         board.projection(View::Referee).unwrap()["P1"]["hand"],
         json!([]),
         "banishing the opposing EX item does not satisfy the controller's history"
     );
-    activate_line(&mut board, "s", "unit-follower", 3);
+    activate_line(&mut board, "s", &FOLLOWER, 3);
     let view = board.projection(View::Referee).unwrap();
     assert_eq!(view["P1"]["ex"], json!([]));
     assert_eq!(view["P1"]["cemetery"], json!([]));
@@ -477,7 +481,7 @@ fn banishing_a_lesson_alias_does_not_count_as_banishing_the_registered_item() {
         },
         &alias,
     );
-    activate_line(&mut board, "s", "unit-follower", 3);
+    activate_line(&mut board, "s", &FOLLOWER, 3);
     let view = board.projection(View::Referee).unwrap();
     assert_eq!(view["P1"]["ex"], json!([]));
     assert_eq!(view["P1"]["banish"], json!(["alias"]));
@@ -567,7 +571,7 @@ fn actual_attack_and_counter_damage_commit_history_without_damage_observers() {
 
 #[test]
 fn full_prevention_does_not_record_positive_damage_history() {
-    let mut protective = operator("unit-other").card().clone();
+    let mut protective = OTHER.card().clone();
     let declaration = lowerer().lower(&equipment_played::tree(&json!({"static":{"effects":[{"prevent":{"kind":"ability","on":{"who":"self","zone":"field","kind":"follower"}}}]}}), "unit-other")).unwrap().remove("unit-other").unwrap();
     protective.abilities = declaration.card().abilities.clone();
     let protective = WellFormedCardProgram::check(protective).unwrap();
@@ -596,7 +600,7 @@ fn a_departure_condition_reads_a_later_banish_at_resolution() {
     });
     let reader = lowerer().lower(&equipment_played::tree(&departure(&json!({"event":"banished","window":"this_turn","who":"self","from":"ex","sel":{"name":"魔法のアイテム"}})), "unit-amulet")).unwrap().remove("unit-amulet").unwrap();
     board.load_internal_card("unit-amulet", &reader).unwrap();
-    activate_line(&mut board, "s", "unit-follower", 10);
+    activate_line(&mut board, "s", &FOLLOWER, 10);
     let question = board.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("two departure occurrences")
@@ -671,7 +675,7 @@ fn rejected(raw: CardProgram) {
 #[test]
 fn raw_damage_history_cannot_escape_its_selector_scope_window_or_consumer() {
     for variant in 0..5 {
-        let mut raw = operator("unit-follower").card().clone();
+        let mut raw = FOLLOWER.card().clone();
         let body = raw.abilities[4].node.body.as_mut().unwrap();
         let Node::Instruction { instruction } = &mut body.steps[0].node else {
             panic!("canonical destruction instruction")
@@ -729,7 +733,7 @@ fn raw_damage_history_cannot_escape_its_selector_scope_window_or_consumer() {
 #[test]
 fn raw_banish_history_cannot_change_its_snapshot_scope_or_execution_window() {
     for variant in 0..3 {
-        let mut raw = operator("unit-follower").card().clone();
+        let mut raw = FOLLOWER.card().clone();
         let body = raw.abilities[3].node.body.as_mut().unwrap();
         let Node::Control {
             control:
@@ -851,8 +855,8 @@ fn an_opposing_effect_records_the_ex_holder_and_not_the_banishing_controller() {
     });
     let reader = lowerer().lower(&equipment_played::tree(&departure(&json!({"event":"banished","window":"this_turn","who":"self","from":"ex","sel":{"name":"魔法のアイテム"}})), "unit-amulet")).unwrap().remove("unit-amulet").unwrap();
     board.load_internal_card("unit-amulet", &reader).unwrap();
-    activate_line(&mut board, "untouched", "unit-other", 9);
-    activate_line(&mut board, "untouched", "unit-other", 12);
+    activate_line(&mut board, "untouched", &OTHER, 9);
+    activate_line(&mut board, "untouched", &OTHER, 12);
     let question = board.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("the opposing effect created the reader's own departure occurrence")

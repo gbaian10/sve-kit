@@ -101,22 +101,9 @@ fn grouped_search_result_names_remain_unique_and_cannot_escape_optional_bodies()
     clippy::too_many_lines,
     reason = "One authority trace compares the private search, capacity choice and exact successful-entry effects."
 )]
-fn run_case(free: u8, find: u8, survivor: usize) {
+#[track_caller]
+fn run_case(program: &WellFormedCardProgram, free: u8, find: u8, survivor: usize) {
     use sve_engine::game::internal::{InputDomain, SearchAnswer};
-    let mut input = tree(true);
-    let steps = &mut input["cards"]["unit-follower"]["abilities"][0]["activate"]["do"];
-    for group in steps[0]["search"]["groups"].as_array_mut().unwrap() {
-        group["sel"]["name"] = json!("unit-follower");
-    }
-    steps
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"buff":{"on":"this","power":1,"hp":1}}));
-    let program = lowerer()
-        .lower(&input)
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
     let mut initial = setup(1, json!([]));
     initial["players"]["P1"]["zones"]["hand"] = json!([]);
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-follower"}]);
@@ -137,7 +124,7 @@ fn run_case(free: u8, find: u8, survivor: usize) {
         "grouped-follow",
     )
     .unwrap();
-    game.load_internal_card("unit-follower", &program).unwrap();
+    game.load_internal_card("unit-follower", program).unwrap();
     let CardPlay::Awaiting(q) = game
         .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
         .unwrap()
@@ -258,10 +245,24 @@ fn run_case(free: u8, find: u8, survivor: usize) {
 
 #[test]
 fn grouped_follow_modifies_only_successful_entries_with_zero_one_or_two_field_spaces() {
+    let mut input = tree(true);
+    let steps = &mut input["cards"]["unit-follower"]["abilities"][0]["activate"]["do"];
+    for group in steps[0]["search"]["groups"].as_array_mut().unwrap() {
+        group["sel"]["name"] = json!("unit-follower");
+    }
+    steps
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"buff":{"on":"this","power":1,"hp":1}}));
+    let program = lowerer()
+        .lower(&input)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
     for free in 0..=2 {
         for find in 0..=2 {
-            run_case(free, find, 0);
+            run_case(&program, free, find, 0);
         }
     }
-    run_case(1, 2, 1);
+    run_case(&program, 1, 2, 1);
 }
