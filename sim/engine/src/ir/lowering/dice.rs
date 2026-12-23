@@ -8,11 +8,11 @@ use crate::ir::{DiceOperation, IterationCheck, RepeatBody, RuleId, Termination};
 
 impl BodyContext<'_> {
     pub(super) fn dice(&mut self, value: &ast::Dice, path: &str) -> Result<Action, LoweringError> {
-        if self.dice_results.contains_key(&value.bind) {
+        if self.local.dice_results.contains_key(&value.bind) {
             return Err(unsupported(path));
         }
         let result = Binding::new(self.allocator.id(path)?, self.scope);
-        self.dice_results.insert(value.bind.clone(), result);
+        self.local.dice_results.insert(value.bind.clone(), result);
         Ok(Action::Dice {
             operation: DiceOperation::Roll {},
             result,

@@ -131,12 +131,12 @@ fn record_receipt(
     path: &str,
 ) -> Result<(), LoweringError> {
     if name.is_empty()
-        || context.observations.contains_key(name)
+        || context.local.observations.contains_key(name)
         || context.definitions.contains_key(name)
     {
         return Err(unsupported(path));
     }
-    context.observations.insert(
+    context.local.observations.insert(
         name.to_owned(),
         super::super::ObjectReceipt::Fusion {
             receipt: super::super::ReceiptReference::new(receipt),

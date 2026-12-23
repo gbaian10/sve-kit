@@ -259,6 +259,7 @@ impl BodyContext<'_> {
                     });
                 }
                 return self
+                    .local
                     .targets
                     .get(name)
                     .copied()
@@ -267,6 +268,7 @@ impl BodyContext<'_> {
             }
             ast::Objects::Follow { follow } => {
                 return self
+                    .local
                     .ex_outputs
                     .get(follow)
                     .cloned()
@@ -287,6 +289,7 @@ impl BodyContext<'_> {
     ) -> Result<Selector, LoweringError> {
         if let ast::Objects::Follow { follow } = objects {
             let output = self
+                .local
                 .field_outputs
                 .get(follow)
                 .filter(|output| output.kind == FieldOutputKind::ObservedSelection)
@@ -411,10 +414,11 @@ impl BodyContext<'_> {
             Some(except) => {
                 // Only a formal or resolution target chosen earlier in this ability qualifies.
                 let reference = self
+                    .local
                     .targets
                     .get(&except.reference)
                     .copied()
-                    .filter(|_| !self.observed_targets.contains(&except.reference))
+                    .filter(|_| !self.local.observed_targets.contains(&except.reference))
                     .ok_or_else(|| unsupported(path))?;
                 Selector::Difference {
                     input: Box::new(objects),

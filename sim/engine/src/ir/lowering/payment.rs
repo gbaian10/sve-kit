@@ -590,12 +590,12 @@ pub(super) fn record_discard(
     path: &str,
 ) -> Result<(), LoweringError> {
     if name.is_empty()
-        || context.observations.contains_key(name)
-        || context.targets.contains_key(name)
-        || context.recipient_targets.contains_key(name)
+        || context.local.observations.contains_key(name)
+        || context.local.targets.contains_key(name)
+        || context.local.recipient_targets.contains_key(name)
         || context.definitions.contains_key(name)
-        || context.searches.contains(name)
-        || context.ex_outputs.contains_key(name)
+        || context.local.searches.contains(name)
+        || context.local.ex_outputs.contains_key(name)
         || context.receipt_reads.paid_material_acts.contains_key(name)
         || context.receipt_reads.paid_materials.contains_key(name)
         || context.receipt_reads.paid_counters.contains_key(name)
@@ -603,7 +603,7 @@ pub(super) fn record_discard(
         return Err(unsupported(path));
     }
     context.receipt_reads.discard_bounds.insert(receipt, bounds);
-    context.observations.insert(
+    context.local.observations.insert(
         name.to_owned(),
         super::super::ObjectReceipt::Movement {
             receipt: super::super::MovementReceipt::Discard {

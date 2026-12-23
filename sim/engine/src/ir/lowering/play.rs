@@ -390,23 +390,23 @@ impl BodyContext<'_> {
             }
             return self.recipient_choice(target, cardinality, path);
         }
-        if self.recipient_targets.contains_key(&target.bind) {
+        if self.local.recipient_targets.contains_key(&target.bind) {
             return Err(unsupported(path));
         }
         let binding = Binding::new(self.allocator.id(path)?, self.scope);
         if self.definitions.contains_key(&target.bind)
-            || self.searches.contains(&target.bind)
-            || self.observations.contains_key(&target.bind)
-            || self.targets.insert(target.bind.clone(), binding).is_some()
+            || self.local.searches.contains(&target.bind)
+            || self.local.observations.contains_key(&target.bind)
         {
             return Err(unsupported(path));
         }
+        self.local.bind_target(&target.bind, binding, path)?;
         self.record_target_zone(target, cardinality);
         if matches!(
             target.from.zone,
             Some(ast::TargetZone::Single(ast::TargetSingleZone::EvolveDeck))
         ) {
-            self.flip_targets.insert(target.bind.clone());
+            self.local.flip_targets.insert(target.bind.clone());
         }
         if resolution
             && matches!(
@@ -473,7 +473,7 @@ impl BodyContext<'_> {
         path: &str,
     ) -> Result<Selector, LoweringError> {
         if let Some(name) = &target.from.observation {
-            let reference = *self.targets.get(name).ok_or_else(|| unsupported(path))?;
+            let reference = self.local.target(name, path)?;
             let input = Selector::Bound { reference };
             let candidate =
                 Binding::new(self.allocator.id(path)?, self.card_allocator.scope(path)?);
@@ -644,7 +644,7 @@ impl BodyContext<'_> {
             })
             && matches!(target.from.who, None | Some(ast::Side::Controller))
         {
-            self.deck_return_targets.insert(target.bind.clone());
+            self.local.deck_return_targets.insert(target.bind.clone());
         }
         if ability_holder_target(target, cardinality) {
             self.ability_holders.insert(target.bind.clone());
@@ -684,23 +684,27 @@ impl BodyContext<'_> {
             Some(ast::TargetZone::Single(ast::TargetSingleZone::Cemetery))
                 if cardinality.maximum == Some(Nat(1)) =>
             {
-                self.playable_targets.insert(target.bind.clone());
+                self.local.playable_targets.insert(target.bind.clone());
                 if target.any_of.is_none()
                     && target.from.observation.is_none()
                     && matches!(target.from.who, Some(ast::Side::Controller))
                     && cardinality.minimum == Nat(1)
                 {
-                    self.cemetery_banish_targets.insert(target.bind.clone());
+                    self.local
+                        .cemetery_banish_targets
+                        .insert(target.bind.clone());
                 }
                 if matches!(target.from.who, Some(ast::Side::Opponent)) {
-                    self.opponent_cemetery_targets.insert(target.bind.clone());
+                    self.local
+                        .opponent_cemetery_targets
+                        .insert(target.bind.clone());
                 }
             }
             Some(ast::TargetZone::Single(ast::TargetSingleZone::Ex)) => {
-                self.ex_targets.insert(target.bind.clone());
+                self.local.ex_targets.insert(target.bind.clone());
             }
             Some(ast::TargetZone::Single(ast::TargetSingleZone::Hand)) => {
-                self.hand_targets.insert(target.bind.clone());
+                self.local.hand_targets.insert(target.bind.clone());
             }
             _ => {}
         }
@@ -820,19 +824,19 @@ impl BodyContext<'_> {
                         .as_ref()
                         .is_some_and(ast::NumericArgument::is_dynamic)
             })
-            || self.recipient_targets.contains_key(&target.bind)
+            || self.local.recipient_targets.contains_key(&target.bind)
         {
             return Err(unsupported(path));
         }
         let cardinality = target_cardinality(target, path)?;
         let binding = Binding::new(self.allocator.id(path)?, self.scope);
         if self.definitions.contains_key(&target.bind)
-            || self.searches.contains(&target.bind)
-            || self.observations.contains_key(&target.bind)
-            || self.targets.insert(target.bind.clone(), binding).is_some()
+            || self.local.searches.contains(&target.bind)
+            || self.local.observations.contains_key(&target.bind)
         {
             return Err(unsupported(path));
         }
+        self.local.bind_target(&target.bind, binding, path)?;
         self.record_target_zone(target, cardinality);
         if cardinality.maximum.is_none_or(|maximum| maximum.0 > 1) {
             self.field_entry.multi.insert(target.bind.clone());
@@ -893,14 +897,15 @@ impl BodyContext<'_> {
                     || branch.power_ge.is_some()
             })
             || (target.distinct_by.is_some() && target.cost_sum_le.is_some())
-            || self.recipient_targets.contains_key(&target.bind)
-            || self.targets.contains_key(&target.bind)
+            || self.local.recipient_targets.contains_key(&target.bind)
+            || self.local.targets.contains_key(&target.bind)
             || self.definitions.contains_key(&target.bind)
-            || self.searches.contains(&target.bind)
+            || self.local.searches.contains(&target.bind)
         {
             return Err(unsupported(path));
         }
         let receipt = self
+            .local
             .observations
             .get(observation)
             .filter(|receipt| {
@@ -927,12 +932,11 @@ impl BodyContext<'_> {
             _ => return Err(unsupported(path)),
         };
         let binding = Binding::new(self.allocator.id(path)?, self.scope);
-        if self.observations.contains_key(&target.bind)
-            || self.targets.insert(target.bind.clone(), binding).is_some()
-        {
+        if self.local.observations.contains_key(&target.bind) {
             return Err(unsupported(path));
         }
-        self.observed_targets.insert(target.bind.clone());
+        self.local.bind_target(&target.bind, binding, path)?;
+        self.local.observed_targets.insert(target.bind.clone());
         if cardinality.maximum.is_none_or(|maximum| maximum.0 > 1) {
             self.field_entry.multi.insert(target.bind.clone());
         }
@@ -984,11 +988,11 @@ impl BodyContext<'_> {
             || target.from.has_numeric_filter()
             || target.from.class.is_some()
             || target.from.not_class.is_some()
-            || self.recipient_targets.contains_key(&target.bind)
-            || self.targets.contains_key(&target.bind)
+            || self.local.recipient_targets.contains_key(&target.bind)
+            || self.local.targets.contains_key(&target.bind)
             || self.definitions.contains_key(&target.bind)
-            || self.searches.contains(&target.bind)
-            || self.observations.contains_key(&target.bind)
+            || self.local.searches.contains(&target.bind)
+            || self.local.observations.contains_key(&target.bind)
         {
             return Err(unsupported(path));
         }
@@ -1024,7 +1028,9 @@ impl BodyContext<'_> {
             leaders
         };
         let binding = Binding::new(self.allocator.id(path)?, self.scope);
-        self.recipient_targets.insert(target.bind.clone(), binding);
+        self.local
+            .recipient_targets
+            .insert(target.bind.clone(), binding);
         Ok((
             ChoiceDomain::Recipients {
                 candidates,
@@ -1082,9 +1088,10 @@ impl BodyContext<'_> {
                     text_quantifier: TextQuantifier::All,
                 },
             },
-            ast::Recipients::Target(name) if self.recipient_targets.contains_key(name) => {
+            ast::Recipients::Target(name) if self.local.recipient_targets.contains_key(name) => {
                 RecipientSet::Bound {
                     recipients: *self
+                        .local
                         .recipient_targets
                         .get(name)
                         .ok_or_else(|| unsupported(path))?,
@@ -1100,7 +1107,7 @@ impl BodyContext<'_> {
                 }],
             },
             ast::Recipients::Target(name) => RecipientSet::Objects {
-                objects: if let Some(reference) = self.targets.get(name) {
+                objects: if let Some(reference) = self.local.targets.get(name) {
                     Selector::Bound {
                         reference: *reference,
                     }
@@ -1381,8 +1388,18 @@ impl BodyContext<'_> {
             let mode_id = u64::try_from(mode_id).map_err(|_error| unsupported(path))?;
             let scope = self.card_allocator.scope(path)?;
             let mut context = BodyContext {
-                declared_names: self.declared_names.clone(),
-                declared_numbers: self.declared_numbers.clone(),
+                local: if resolution {
+                    self.local.clone()
+                } else {
+                    super::LocalBindings {
+                        declared_names: self.local.declared_names.clone(),
+                        declared_numbers: self.local.declared_numbers.clone(),
+                        dice_results: self.local.dice_results.clone(),
+                        look_viewers: self.local.look_viewers.clone(),
+                        payments: self.local.payments.clone(),
+                        ..super::LocalBindings::default()
+                    }
+                },
                 x: None,
                 declared_material: None,
                 discard_event: self.discard_event,
@@ -1394,7 +1411,6 @@ impl BodyContext<'_> {
                 subject_event: self.subject_event,
                 damage_event: self.damage_event,
                 dice_event: self.dice_event,
-                dice_results: self.dice_results.clone(),
                 equip_event: self.equip_event,
                 drive_checked_event: self.drive_checked_event,
                 source_use: self.source_use,
@@ -1402,7 +1418,6 @@ impl BodyContext<'_> {
                 players: self.players.clone(),
                 kind_followers: self.kind_followers.clone(),
                 procedure_player: self.procedure_player,
-                look_viewers: self.look_viewers.clone(),
                 leave_event: self.leave_event,
                 entry_event: self.entry_event,
                 evolution: None,
@@ -1413,31 +1428,16 @@ impl BodyContext<'_> {
                 scope,
                 definition: self.definition,
                 payment_result: None,
-                local_payments: self.local_payments.clone(),
                 allocator: Allocator {
                     next: self.allocator.next,
                     ..Allocator::default()
                 },
                 card_allocator: self.card_allocator,
                 definitions: self.definitions,
-                searches: BTreeSet::new(),
-                ex_outputs: BTreeMap::new(),
-                field_outputs: BTreeMap::new(),
-                evolution_targets: BTreeMap::new(),
                 transfer_targets: BTreeSet::new(),
-                ex_targets: BTreeSet::new(),
-                flip_targets: BTreeSet::new(),
-                hand_targets: BTreeSet::new(),
-                playable_targets: BTreeSet::new(),
-                opponent_cemetery_targets: BTreeSet::new(),
-                cemetery_banish_targets: BTreeSet::new(),
-                deck_return_targets: BTreeSet::new(),
                 nested_targets: super::nested_targets(steps),
-                observations: BTreeMap::new(),
                 receipt_reads: super::ReceiptReads::default(),
-                observed_targets: BTreeSet::new(),
                 field_entry: super::FieldEntryGuard::default(),
-                targets: BTreeMap::new(),
                 follower_targets: BTreeSet::new(),
                 target_roles: BTreeMap::new(),
                 single_roles: BTreeSet::new(),
@@ -1445,7 +1445,6 @@ impl BodyContext<'_> {
                 single_targets: BTreeSet::new(),
                 cemetery_targets: BTreeSet::new(),
                 holder_choice: None,
-                recipient_targets: BTreeMap::new(),
                 parameters: vec![],
                 resolution_scope: self.resolution_scope,
                 public_reveal_scope: self.resolution_scope,
@@ -1460,43 +1459,18 @@ impl BodyContext<'_> {
             };
             if resolution {
                 context.payment_result.clone_from(&self.payment_result);
-                context.searches.clone_from(&self.searches);
-                context.ex_outputs.clone_from(&self.ex_outputs);
-                context.field_outputs.clone_from(&self.field_outputs);
-                context
-                    .evolution_targets
-                    .clone_from(&self.evolution_targets);
-                context.ex_targets.clone_from(&self.ex_targets);
-                context.flip_targets.clone_from(&self.flip_targets);
-                context.hand_targets.clone_from(&self.hand_targets);
-                context.playable_targets.clone_from(&self.playable_targets);
-                context
-                    .opponent_cemetery_targets
-                    .clone_from(&self.opponent_cemetery_targets);
-                context
-                    .cemetery_banish_targets
-                    .clone_from(&self.cemetery_banish_targets);
-                context
-                    .deck_return_targets
-                    .clone_from(&self.deck_return_targets);
-                context.observations.clone_from(&self.observations);
                 context.receipt_reads.clone_from(&self.receipt_reads);
-                context.observed_targets.clone_from(&self.observed_targets);
                 context.field_entry.multi = self.field_entry.multi.clone();
                 context
                     .field_entry
                     .holders
                     .clone_from(&self.field_entry.holders);
-                context.targets.clone_from(&self.targets);
                 context.follower_targets.clone_from(&self.follower_targets);
                 context.target_roles.clone_from(&self.target_roles);
                 context.single_roles.clone_from(&self.single_roles);
                 context.ability_holders.clone_from(&self.ability_holders);
                 context.single_targets.clone_from(&self.single_targets);
                 context.cemetery_targets.clone_from(&self.cemetery_targets);
-                context
-                    .recipient_targets
-                    .clone_from(&self.recipient_targets);
             }
             if !resolution && let Some(targets) = self.mode_targets.get(&mode_id) {
                 for target in targets {

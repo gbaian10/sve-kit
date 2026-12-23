@@ -102,7 +102,7 @@ impl BodyContext<'_> {
         path: &str,
     ) -> Result<Selector, LoweringError> {
         let Some(receipt @ ObjectReceipt::Look { receipt: reference }) =
-            self.observations.get(name)
+            self.local.observations.get(name)
         else {
             return Err(unsupported(path));
         };
@@ -130,14 +130,14 @@ impl BodyContext<'_> {
             || top.n == 0
             || value.bind.is_empty()
             || !matches!(top.who, ast::DeckHolder::Side(ast::LeaderSide::Controller))
-            || self.observations.contains_key(&value.bind)
-            || self.targets.contains_key(&value.bind)
-            || self.searches.contains(&value.bind)
+            || self.local.observations.contains_key(&value.bind)
+            || self.local.targets.contains_key(&value.bind)
+            || self.local.searches.contains(&value.bind)
         {
             return Err(unsupported(path));
         }
         let look = ReceiptId(self.card_allocator.id(path)?);
-        self.observations.insert(
+        self.local.observations.insert(
             value.bind.clone(),
             ObjectReceipt::Look {
                 receipt: ReceiptReference::new(look),
@@ -190,7 +190,7 @@ impl BodyContext<'_> {
     /// A branch-local reveal stays readable only inside the branch that published it.
     pub(super) fn forget_branch_reveals(&mut self, outer: usize) {
         for name in self.branch_reveals.split_off(outer) {
-            if let Some(ObjectReceipt::Look { receipt }) = self.observations.remove(&name)
+            if let Some(ObjectReceipt::Look { receipt }) = self.local.observations.remove(&name)
                 && let ReceiptLocation::Local { id } = receipt.location()
             {
                 self.receipt_reads.published_looks.remove(id);
@@ -205,7 +205,7 @@ impl BodyContext<'_> {
     ) -> Result<Option<Action>, LoweringError> {
         if let Some(ast::MoveObjects::FilteredObserved(observed)) = &value.r#ref {
             let Some(receipt @ ObjectReceipt::Reveal { .. }) =
-                self.observations.get(&observed.r#in)
+                self.local.observations.get(&observed.r#in)
             else {
                 return Err(unsupported(path));
             };
@@ -246,7 +246,7 @@ impl BodyContext<'_> {
         let ast::Observation::Binding(name) = &observed.r#in else {
             return Ok(None);
         };
-        if !self.observations.get(name).is_some_and(|r| matches!(r, ObjectReceipt::Look { receipt } if matches!(receipt.location(), ReceiptLocation::Local { id } if self.receipt_reads.published_looks.contains(id)))) { return Ok(None); }
+        if !self.local.observations.get(name).is_some_and(|r| matches!(r, ObjectReceipt::Look { receipt } if matches!(receipt.location(), ReceiptLocation::Local { id } if self.receipt_reads.published_looks.contains(id)))) { return Ok(None); }
         if observed.except.is_some() {
             return Ok(None);
         }

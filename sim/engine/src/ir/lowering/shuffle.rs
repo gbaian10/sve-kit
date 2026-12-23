@@ -108,11 +108,12 @@ impl BodyContext<'_> {
             self.receipt_reads.whole_returns.insert(receipt);
         }
         if let Some(name) = &movement.result
-            && (self.targets.contains_key(name)
+            && (self.local.targets.contains_key(name)
                 || self.players.contains_key(name)
                 || self.receipt_reads.evolutions.contains_key(name)
-                || self.searches.contains(name)
+                || self.local.searches.contains(name)
                 || self
+                    .local
                     .observations
                     .insert(
                         name.clone(),
@@ -200,7 +201,7 @@ impl BodyContext<'_> {
                 }
             }
             Some(ast::MoveObjects::Field(objects @ ast::Objects::Bound(name)))
-                if self.deck_return_targets.contains(name) =>
+                if self.local.deck_return_targets.contains(name) =>
             {
                 self.objects(objects, path)?
             }

@@ -25,7 +25,7 @@ impl BodyContext<'_> {
     )]
     pub(super) fn declared_natural(&self, value: &ast::Number) -> Option<Expr<Nat>> {
         match value {
-            ast::Number::Alias(name) => match self.declared_numbers.get(name)? {
+            ast::Number::Alias(name) => match self.local.declared_numbers.get(name)? {
                 DeclaredBinding::Natural(binding) => Some(Expr::Bound(*binding)),
                 DeclaredBinding::Integer(_) => None,
             },
@@ -39,7 +39,7 @@ impl BodyContext<'_> {
         let ast::Number::Alias(name) = value else {
             return None;
         };
-        Some(match self.declared_numbers.get(name)? {
+        Some(match self.local.declared_numbers.get(name)? {
             DeclaredBinding::Natural(binding) => Expr::Bound(*binding),
             DeclaredBinding::Integer(binding) => {
                 // The question accepts only nonnegative answers. Keep that guarantee visible
@@ -59,10 +59,10 @@ impl BodyContext<'_> {
         value: &ast::Declare,
         path: &str,
     ) -> Result<Action, LoweringError> {
-        if self.declared_names.contains_key(&value.bind)
-            || self.declared_numbers.contains_key(&value.bind)
+        if self.local.declared_names.contains_key(&value.bind)
+            || self.local.declared_numbers.contains_key(&value.bind)
             || self.definitions.contains_key(&value.bind)
-            || self.dice_results.contains_key(&value.bind)
+            || self.local.dice_results.contains_key(&value.bind)
             || value.bind == "x"
         {
             return Err(unsupported(path));
@@ -74,7 +74,9 @@ impl BodyContext<'_> {
                 return Err(unsupported(path));
             }
             let binding = Binding::new(id, self.scope);
-            self.declared_names.insert(value.bind.clone(), binding);
+            self.local
+                .declared_names
+                .insert(value.bind.clone(), binding);
             return Ok(Action::Declare {
                 actor,
                 declaration: Declaration::CardNames {
@@ -105,7 +107,9 @@ impl BodyContext<'_> {
             }
             _ => return Err(unsupported(path)),
         };
-        self.declared_numbers.insert(value.bind.clone(), bound);
+        self.local
+            .declared_numbers
+            .insert(value.bind.clone(), bound);
         Ok(Action::Declare { actor, declaration })
     }
 }

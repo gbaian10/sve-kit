@@ -109,9 +109,9 @@ impl BodyContext<'_> {
         let ast::FieldZone::Field = movement.from;
         let ast::CemeteryZone::Cemetery = movement.to;
         if !self.follower_targets.contains(&movement.r#ref)
-            || self.hand_targets.contains(&movement.r#ref)
-            || self.ex_targets.contains(&movement.r#ref)
-            || self.deck_return_targets.contains(&movement.r#ref)
+            || self.local.hand_targets.contains(&movement.r#ref)
+            || self.local.ex_targets.contains(&movement.r#ref)
+            || self.local.deck_return_targets.contains(&movement.r#ref)
         {
             return Err(unsupported(path));
         }

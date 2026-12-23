@@ -91,7 +91,7 @@ impl BodyContext<'_> {
             ast::FlipDown::Selected(value) => {
                 let (ast::ObjectAction::Short(objects)
                 | ast::ObjectAction::Long { r#ref: objects, .. }) = value;
-                if !matches!(objects, ast::Objects::Bound(name) if self.flip_targets.contains(name))
+                if !matches!(objects, ast::Objects::Bound(name) if self.local.flip_targets.contains(name))
                 {
                     return Err(unsupported(path));
                 }

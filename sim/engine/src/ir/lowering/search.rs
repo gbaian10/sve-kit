@@ -357,7 +357,7 @@ impl BodyContext<'_> {
                         && matches!((group.n, group.upto), (Some(1), None) | (None, Some(1)))
                 }));
             if followers || grouped {
-                self.field_outputs.insert(
+                self.local.field_outputs.insert(
                     name.clone(),
                     super::FieldOutput {
                         receipt: MovementReceipt::Search {
@@ -380,7 +380,7 @@ impl BodyContext<'_> {
                 ast::SearchDestination::Single(ast::SearchZone::Ex)
             )
         {
-            self.ex_outputs.insert(
+            self.local.ex_outputs.insert(
                 name.clone(),
                 Selector::MoveAfter {
                     receipt: MovementReceipt::Search {
@@ -392,7 +392,7 @@ impl BodyContext<'_> {
         }
         if let ast::Step::Search(search) = step
             && let Some(name) = &search.result
-            && !self.searches.insert(name.clone())
+            && !self.local.searches.insert(name.clone())
         {
             return Err(unsupported(path));
         }

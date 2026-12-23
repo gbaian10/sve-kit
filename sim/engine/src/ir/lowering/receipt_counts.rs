@@ -13,7 +13,7 @@ impl BodyContext<'_> {
     ) -> Result<Expr<Int>, LoweringError> {
         let Some(ObjectReceipt::Movement {
             receipt: MovementReceipt::Discard { receipt },
-        }) = self.observations.get(name)
+        }) = self.local.observations.get(name)
         else {
             return Err(unsupported(path));
         };
@@ -39,6 +39,7 @@ impl BodyContext<'_> {
         path: &str,
     ) -> Result<Expr<Int>, LoweringError> {
         let receipt = self
+            .local
             .observations
             .get(&query.objects_of)
             .ok_or_else(|| unsupported(path))?;
@@ -73,6 +74,7 @@ impl BodyContext<'_> {
         path: &str,
     ) -> Result<Expr<Int>, LoweringError> {
         let receipt = self
+            .local
             .observations
             .get(&query.receipt)
             .ok_or_else(|| unsupported(path))?
@@ -132,6 +134,7 @@ impl BodyContext<'_> {
 
     fn named_count_of(&self, name: &str, path: &str) -> Result<Expr<Int>, LoweringError> {
         let receipt = self
+            .local
             .observations
             .get(name)
             .ok_or_else(|| unsupported(path))?;
@@ -151,7 +154,7 @@ impl BodyContext<'_> {
     }
 
     pub(super) fn is_mill_receipt(&self, name: &str) -> bool {
-        matches!(self.observations.get(name),
+        matches!(self.local.observations.get(name),
             Some(ObjectReceipt::Movement { receipt: MovementReceipt::Move { receipt } })
                 if matches!(receipt.location(), ReceiptLocation::Local { id }
                     if self.receipt_reads.deck_cemetery.contains(id)))
@@ -163,6 +166,7 @@ impl BodyContext<'_> {
         path: &str,
     ) -> Result<Expr<Int>, LoweringError> {
         let receipt = self
+            .local
             .observations
             .get(name)
             .ok_or_else(|| unsupported(path))?;
@@ -180,7 +184,8 @@ impl BodyContext<'_> {
         name: &str,
         path: &str,
     ) -> Result<&ObjectReceipt, LoweringError> {
-        self.observations
+        self.local
+            .observations
             .get(name)
             .filter(|receipt| {
                 matches!(
@@ -198,7 +203,7 @@ impl BodyContext<'_> {
         query: &ast::ReceiptCountQuery,
         path: &str,
     ) -> Result<Expr<Int>, LoweringError> {
-        if let Some(receipt) = self.observations.get(&query.r#in.objects_of).cloned()
+        if let Some(receipt) = self.local.observations.get(&query.r#in.objects_of).cloned()
             && (matches!(
                 receipt,
                 ObjectReceipt::Fusion { .. } | ObjectReceipt::Reveal { .. }
@@ -219,7 +224,7 @@ impl BodyContext<'_> {
         }
         let Some(ObjectReceipt::Movement {
             receipt: MovementReceipt::Discard { receipt },
-        }) = self.observations.get(&query.r#in.objects_of)
+        }) = self.local.observations.get(&query.r#in.objects_of)
         else {
             return Err(unsupported(path));
         };
@@ -248,6 +253,7 @@ impl BodyContext<'_> {
         path: &str,
     ) -> Result<Expr<Bool>, LoweringError> {
         let receipt = self
+            .local
             .observations
             .get(&query.r#in.objects_of)
             .ok_or_else(|| unsupported(path))?
@@ -329,6 +335,7 @@ impl BodyContext<'_> {
             return Ok((member, predicate));
         };
         let binding = *self
+            .local
             .declared_names
             .get(bound)
             .ok_or_else(|| unsupported(path))?;

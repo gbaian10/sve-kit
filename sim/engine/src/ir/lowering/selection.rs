@@ -132,17 +132,19 @@ impl BodyContext<'_> {
         if matches!(domain, super::super::ChoiceDomain::Objects { .. })
             && exact_own_cemetery_choice(choice, cardinality)
         {
-            self.cemetery_banish_targets.insert(choice.bind.clone());
+            self.local
+                .cemetery_banish_targets
+                .insert(choice.bind.clone());
         }
         // A card chosen from a player's own hand or own looked deck enters that player's field.
         let own_look = target
             .from
             .observation
             .as_ref()
-            .is_some_and(|name| self.look_viewers.get(name) == Some(&actor));
+            .is_some_and(|name| self.local.look_viewers.get(name) == Some(&actor));
         if (hand || own_look)
             && actor != (PlayerRef::Controller {})
-            && let Some(binding) = self.targets.get(&choice.bind)
+            && let Some(binding) = self.local.targets.get(&choice.bind)
         {
             self.field_entry
                 .holders
@@ -202,10 +204,10 @@ impl BodyContext<'_> {
     }
 
     pub(super) fn public_binding(&self, name: &str) -> bool {
-        self.targets.contains_key(name)
-            && !self.hand_targets.contains(name)
-            && !self.observed_targets.contains(name)
-            && !self.flip_targets.contains(name)
+        self.local.targets.contains_key(name)
+            && !self.local.hand_targets.contains(name)
+            && !self.local.observed_targets.contains(name)
+            && !self.local.flip_targets.contains(name)
     }
 
     /// Hands and looked cards are shown only to the chooser; a public reveal is shown to all.
@@ -217,7 +219,7 @@ impl BodyContext<'_> {
     ) -> Visibility {
         let revealed = observation.is_some_and(|name| {
             matches!(
-                self.observations.get(name),
+                self.local.observations.get(name),
                 Some(super::super::ObjectReceipt::Reveal { .. })
             )
         });
@@ -251,7 +253,7 @@ impl BodyContext<'_> {
         let actor = self.participant(choice.by.as_ref(), path)?;
         let revealed = from.observation.as_ref().is_some_and(|name| {
             matches!(
-                self.observations.get(name),
+                self.local.observations.get(name),
                 Some(super::super::ObjectReceipt::Reveal { .. })
             )
         });
@@ -270,7 +272,7 @@ impl BodyContext<'_> {
         let looked_by_actor = from
             .observation
             .as_ref()
-            .is_some_and(|name| self.look_viewers.get(name) == Some(&actor));
+            .is_some_and(|name| self.local.look_viewers.get(name) == Some(&actor));
         if ((from
             .observation
             .as_ref()
@@ -386,13 +388,14 @@ impl BodyContext<'_> {
             || from.has_numeric_filter()
             || from.class.is_some()
             || from.not_class.is_some()
-            || self.targets.contains_key(&choice.bind)
-            || self.searches.contains(&choice.bind)
-            || self.observations.contains_key(&choice.bind)
+            || self.local.targets.contains_key(&choice.bind)
+            || self.local.searches.contains(&choice.bind)
+            || self.local.observations.contains_key(&choice.bind)
         {
             return Err(unsupported(path));
         }
         let receipt = self
+            .local
             .observations
             .get(observation)
             .filter(|receipt| {
@@ -417,11 +420,9 @@ impl BodyContext<'_> {
             path,
         )?;
         let binding = super::Binding::new(self.allocator.id(path)?, self.scope);
-        if self.targets.insert(choice.bind.clone(), binding).is_some() {
-            return Err(unsupported(path));
-        }
+        self.local.bind_target(&choice.bind, binding, path)?;
         // Grouped picks stay members of their observation, like a single observed choice.
-        self.observed_targets.insert(choice.bind.clone());
+        self.local.observed_targets.insert(choice.bind.clone());
         self.field_entry.multi.insert(choice.bind.clone());
         let domain = super::super::ChoiceDomain::Objects {
             constraint,

@@ -45,9 +45,9 @@ impl BodyContext<'_> {
             || reveal.r#ref.is_some()
             || reveal.top.is_some()
             || reveal.random.is_some()
-            || self.observations.contains_key(&reveal.bind)
-            || self.targets.contains_key(&reveal.bind)
-            || self.searches.contains(&reveal.bind)
+            || self.local.observations.contains_key(&reveal.bind)
+            || self.local.targets.contains_key(&reveal.bind)
+            || self.local.searches.contains(&reveal.bind)
         {
             return Err(unsupported(path));
         }
@@ -112,7 +112,7 @@ impl BodyContext<'_> {
         let id = self.card_allocator.id(path)?;
         let receipt = ReceiptId(id);
         self.receipt_reads.hand_picks.insert(receipt);
-        self.observations.insert(
+        self.local.observations.insert(
             reveal.bind.clone(),
             ObjectReceipt::Reveal {
                 receipt: ReceiptReference::new(receipt),
@@ -142,7 +142,8 @@ impl BodyContext<'_> {
         summon: &ast::SummonRevealed,
         path: &str,
     ) -> Result<Action, LoweringError> {
-        let Some(ObjectReceipt::Reveal { receipt }) = self.observations.get(&summon.from) else {
+        let Some(ObjectReceipt::Reveal { receipt }) = self.local.observations.get(&summon.from)
+        else {
             return Err(unsupported(path));
         };
         if !matches!(receipt.location(), ReceiptLocation::Local { id }

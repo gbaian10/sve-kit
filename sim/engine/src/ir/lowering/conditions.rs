@@ -369,7 +369,8 @@ impl BodyContext<'_> {
         reference: &str,
         path: &str,
     ) -> Result<ObjectOperand, LoweringError> {
-        self.targets
+        self.local
+            .targets
             .get(reference)
             .copied()
             .map(|selection| ObjectOperand::Selected { selection })
@@ -764,6 +765,7 @@ impl BodyContext<'_> {
             )));
         }
         let receipt = self
+            .local
             .observations
             .get(name)
             .ok_or_else(|| unsupported(path))?;
@@ -1004,6 +1006,7 @@ impl BodyContext<'_> {
     ) -> Result<Expr<Bool>, LoweringError> {
         let binding = Binding::new(self.allocator.id(path)?, self.card_allocator.scope(path)?);
         let output = self
+            .local
             .field_outputs
             .get(&query.r#in.follow)
             .ok_or_else(|| unsupported(path))?;
@@ -1049,10 +1052,11 @@ impl BodyContext<'_> {
                 return Err(unsupported(path));
             };
             let input = if let Some(reference) = self
+                .local
                 .targets
                 .get(&query.reference)
                 .copied()
-                .filter(|_| !self.observed_targets.contains(&query.reference))
+                .filter(|_| !self.local.observed_targets.contains(&query.reference))
             {
                 Selector::Bound { reference }
             } else if query.reference == "it" {
@@ -1114,7 +1118,7 @@ impl BodyContext<'_> {
         name: &str,
         path: &str,
     ) -> Result<super::super::PaymentReference, LoweringError> {
-        if let Some(receipt) = self.local_payments.get(name) {
+        if let Some(receipt) = self.local.payments.get(name) {
             return Ok(super::super::PaymentReference::Local {
                 receipt: super::super::ReceiptReference::new(*receipt),
             });
@@ -1254,6 +1258,7 @@ impl BodyContext<'_> {
                         || self.cemetery_targets.contains(name) =>
                 {
                     let reference = self
+                        .local
                         .targets
                         .get(name)
                         .copied()
@@ -1321,6 +1326,7 @@ impl BodyContext<'_> {
                         || self.cemetery_targets.contains(name) =>
                 {
                     let reference = self
+                        .local
                         .targets
                         .get(name)
                         .copied()
@@ -1385,7 +1391,7 @@ impl BodyContext<'_> {
                 })))
             }
             ast::Number::Alias(name) => {
-                if let Some(binding) = self.declared_numbers.get(name) {
+                if let Some(binding) = self.local.declared_numbers.get(name) {
                     return Ok(binding.integer());
                 }
                 if name == "x"
@@ -1420,6 +1426,7 @@ impl BodyContext<'_> {
             ast::Number::Per { per } => self.per(per, path, active),
             ast::Number::Event { event } => self.event_number(event, path),
             ast::Number::Dice { dice } => self
+                .local
                 .dice_results
                 .get(dice)
                 .copied()

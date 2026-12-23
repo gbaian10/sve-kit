@@ -55,9 +55,9 @@ impl super::BodyContext<'_> {
             receipt: ReceiptId(id),
         };
         if let Some(name) = &evolution.result
-            && (self.targets.contains_key(name)
-                || self.searches.contains(name)
-                || self.observations.contains_key(name)
+            && (self.local.targets.contains_key(name)
+                || self.local.searches.contains(name)
+                || self.local.observations.contains_key(name)
                 || self
                     .receipt_reads
                     .evolutions
@@ -98,7 +98,9 @@ impl super::BodyContext<'_> {
             }
             _ => return,
         };
-        self.evolution_targets.insert(target.bind.clone(), zone);
+        self.local
+            .evolution_targets
+            .insert(target.bind.clone(), zone);
     }
 
     fn effect_evolution_subject(
@@ -121,9 +123,10 @@ impl super::BodyContext<'_> {
                 ))
             }
             ast::Objects::Bound(name)
-                if self.evolution_targets.get(name) == Some(&ZoneKind::Field) =>
+                if self.local.evolution_targets.get(name) == Some(&ZoneKind::Field) =>
             {
                 let selection = self
+                    .local
                     .targets
                     .get(name)
                     .copied()
@@ -132,6 +135,7 @@ impl super::BodyContext<'_> {
             }
             ast::Objects::Follow { follow } => {
                 let receipt = self
+                    .local
                     .field_outputs
                     .get(follow)
                     .filter(|output| {

@@ -31,7 +31,7 @@ impl BodyContext<'_> {
                 ability: invocation,
                 cost_policy: ast::AbilityPlayCost::WaiveOriginal,
             } if invocation.n == 1 && self.ability_holders.contains(name) => {
-                let selection = *self.targets.get(name).ok_or_else(|| unsupported(path))?;
+                let selection = self.local.target(name, path)?;
                 (
                     ObjectOperand::Selected { selection },
                     AbilityChoiceKind::UnionBurst,
@@ -114,7 +114,7 @@ impl BodyContext<'_> {
         if !self.follower_targets.contains(name) {
             return Err(unsupported(path));
         }
-        let reference = *self.targets.get(name).ok_or_else(|| unsupported(path))?;
+        let reference = self.local.target(name, path)?;
         let id = self.card_allocator.id(path)?;
         let instruction = Instruction {
             id: InstructionId(id),

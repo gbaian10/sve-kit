@@ -26,9 +26,9 @@ impl BodyContext<'_> {
         }
         let output = Binding::new(self.allocator.id(path)?, self.scope);
         if let Some(name) = value.result.as_ref().or(value.bind.as_ref())
-            && (self.searches.contains(name)
-                || self.observations.contains_key(name)
-                || self.targets.insert(name.clone(), output).is_some())
+            && (self.local.searches.contains(name)
+                || self.local.observations.contains_key(name)
+                || self.local.targets.insert(name.clone(), output).is_some())
         {
             return Err(unsupported(path));
         }
@@ -40,7 +40,8 @@ impl BodyContext<'_> {
             TokenDestination::Single { .. } | TokenDestination::Allocated { .. } => false,
         };
         if only_ex && let Some(name) = value.result.as_ref().or(value.bind.as_ref()) {
-            self.ex_outputs
+            self.local
+                .ex_outputs
                 .insert(name.clone(), Selector::Bound { reference: output });
         }
         let tokens = if let ast::CreateToken::SameName {
@@ -203,6 +204,7 @@ impl BodyContext<'_> {
             return Err(unsupported(path));
         }
         let receipt = self
+            .local
             .observations
             .get(&count.r#in.objects_of)
             .filter(|receipt| {
@@ -313,9 +315,9 @@ impl BodyContext<'_> {
             each.binding.as_str(),
             "self" | "opp" | "turn" | "non_turn" | "current" | "item"
         ) || self.players.contains_key(&each.binding)
-            || self.targets.contains_key(&each.binding)
-            || self.observations.contains_key(&each.binding)
-            || self.searches.contains(&each.binding)
+            || self.local.targets.contains_key(&each.binding)
+            || self.local.observations.contains_key(&each.binding)
+            || self.local.searches.contains(&each.binding)
             || !(legacy || procedure || choices)
         {
             return Err(unsupported(path));
