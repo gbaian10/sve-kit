@@ -509,8 +509,10 @@ After changing either member's dependencies (including Dependabot updates), run
 working directory; both install its `dev` and `test` groups by default. `uv run`
 only adds missing packages, but `uv sync` is exact: syncing one member removes the
 other member's tools from the shared `.venv`. Use `uv sync --all-packages --all-groups`
-to install both members' development tools together. Python must satisfy
-both members' Python 3.14.10 minimum; CI selects that patch explicitly.
+to install both members' development tools together. The root
+`.python-version` pins the Python that uv and CI use. Dependabot reads its minor version there too:
+it ignores the members' `requires-python` and would otherwise run its newest Python and fail.
+It ships one patch per minor version, so do not raise `requires-python` above that patch.
 `scan/` remains an independent uv project outside this workspace.
 
 For version updates Dependabot waits 7 days after a release before proposing it; security updates

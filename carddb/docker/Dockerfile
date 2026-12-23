@@ -1,5 +1,5 @@
 # Runtime mounts keep code and data changes from invalidating dependency layers.
-FROM python:3.14.10-slim-trixie
+FROM python:3.14.11-slim-trixie
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 RUN apt-get update && apt-get install --no-install-recommends -y git \
