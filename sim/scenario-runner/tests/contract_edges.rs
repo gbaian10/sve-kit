@@ -557,49 +557,6 @@ scenarios:
 
 // --- known limit: a public copy of the same card masks a card-number leak ---
 
-/// Reports P2's view as the public field plus, if `leaky`, the card numbers of
-/// P1's hand.
-struct HandEcho {
-    leaky: bool,
-    setup: Value,
-}
-
-impl HandEcho {
-    fn cards(&self, player: &str, zone: &str) -> Vec<Value> {
-        arr(self.setup["players"][player]["zones"][zone].clone())
-            .iter()
-            .map(|o| o["card"].clone())
-            .collect()
-    }
-}
-
-impl Engine for HandEcho {
-    fn load(&mut self, fixture: &Fixture) -> Result<(), EngineError> {
-        self.setup = fixture.setup.clone();
-        Ok(())
-    }
-
-    fn decide(&mut self, _decision: &Value) -> Result<Step, EngineError> {
-        step("resolved", json!([]))
-    }
-
-    fn query(&self, _view: View, path: &str) -> Result<Option<Value>, EngineError> {
-        Ok((path == "knowledge").then(|| json!({"identifiable": ["p"]})))
-    }
-
-    fn awaiting(&self, _view: View) -> Result<Option<Value>, EngineError> {
-        Ok(None)
-    }
-
-    fn projection(&self, _view: View) -> Result<Value, EngineError> {
-        let mut out = json!({"field": self.cards("P2", "field")});
-        if self.leaky {
-            out["opponent_hand_card"] = self.cards("P1", "hand").into();
-        }
-        Ok(out)
-    }
-}
-
 const SAME_CARD_PUBLIC: &str = "
 id: t-3
 status: verified
@@ -625,10 +582,19 @@ scenarios:
 #[test]
 fn known_limit_public_copy_masks_a_card_number_leak() {
     let q = parse_question(SAME_CARD_PUBLIC).unwrap();
-    let mut leaky = HandEcho {
-        leaky: true,
-        setup: Value::Null,
-    };
+    let fixtures = sve_scenario_runner::inherit::expand(&q.id, &q.scenarios).unwrap();
+    let players = &fixtures[0].setup["players"];
+    let public = &players["P2"]["zones"]["field"][0];
+    let hidden = &players["P1"]["zones"]["hand"][0];
+    assert_eq!(public["id"], "p");
+    assert_eq!(hidden["id"], "d");
+    assert_eq!(public["card"], "BP01-042");
+    assert_eq!(public["card"], hidden["card"]);
+    let mut leaky = Script::new(vec![step("resolved", json!([]))]);
+    leaky
+        .answers
+        .push(("knowledge".into(), json!({"identifiable": ["p"]})));
+    leaky.projection = json!({"field":[public["card"]], "opponent_hand_card":[hidden["card"]]});
     let reports = run(&mut leaky, &[q], None, RunOptions::default()).unwrap();
     assert!(matches!(reports[0].verdict, Verdict::Pass));
 }
