@@ -386,120 +386,57 @@ fn entry_mode_condition(predicate: &Predicate) -> bool {
             } if matches!(field.as_ref(), EntryOriginFields::EnterFieldFrom { .. })))
 }
 
-/// Whether no printed mode carries its own fee; head-cost materials only sit beside such modes.
-pub(super) fn play_modes_without_fees(program: &Program) -> bool {
-    program.steps.iter().all(|step| match &step.node {
-        Node::Control {
-            control: Control::Sequence { body },
-        } => play_modes_without_fees(body),
-        Node::Control {
-            control:
-                Control::Mode {
-                    modes,
-                    choice_kind: ModeChoiceKind::ChoiceKeyword,
-                    ..
-                },
-        } => modes.iter().all(|mode| {
-            let free = matches!(&mode.costs, CostSpec::Ordered { steps } if steps.is_empty());
-            free && !mode.parameters.iter().any(|decision| {
-                matches!(
-                    decision.kind,
-                    DecisionKind::PlayParameter {
-                        slot: PlaySlot::CostMaterials,
-                        ..
+#[derive(Default)]
+pub(super) struct PlayModes<'program> {
+    pub(super) groups: usize,
+    pub(super) fixed_costs: bool,
+    pub(super) materials: Vec<&'program Decision>,
+}
+
+impl<'program> PlayModes<'program> {
+    pub(super) fn collect(program: &'program Program) -> Self {
+        let mut modes = Self::default();
+        modes.visit(program);
+        modes
+    }
+
+    fn visit(&mut self, program: &'program Program) {
+        for step in &program.steps {
+            match &step.node {
+                Node::Control {
+                    control: Control::Sequence { body },
+                } => self.visit(body),
+                Node::Control {
+                    control:
+                        Control::Mode {
+                            modes,
+                            choice_kind: ModeChoiceKind::ChoiceKeyword,
+                            ..
+                        },
+                } => {
+                    self.groups = self.groups.saturating_add(1);
+                    for mode in modes {
+                        self.fixed_costs |=
+                            !matches!(&mode.costs, CostSpec::Ordered { steps } if steps.is_empty());
+                        self.materials
+                            .extend(mode.parameters.iter().filter(|decision| {
+                                matches!(
+                                    decision.kind,
+                                    DecisionKind::PlayParameter {
+                                        slot: PlaySlot::CostMaterials,
+                                        ..
+                                    }
+                                )
+                            }));
                     }
-                )
-            })
-        }),
-        Node::Instruction { .. }
-        | Node::Control { .. }
-        | Node::Capture { .. }
-        | Node::Decision { .. } => true,
-    })
-}
-
-/// Whether every printed mode pays only through its own declared parameters, never fixed steps.
-pub(super) fn play_modes_without_fixed_costs(program: &Program) -> bool {
-    program.steps.iter().all(|step| match &step.node {
-        Node::Control {
-            control: Control::Sequence { body },
-        } => play_modes_without_fixed_costs(body),
-        Node::Control {
-            control:
-                Control::Mode {
-                    modes,
-                    choice_kind: ModeChoiceKind::ChoiceKeyword,
-                    ..
-                },
-        } => modes
-            .iter()
-            .all(|mode| matches!(&mode.costs, CostSpec::Ordered { steps } if steps.is_empty())),
-        Node::Instruction { .. }
-        | Node::Control { .. }
-        | Node::Capture { .. }
-        | Node::Decision { .. } => true,
-    })
-}
-
-/// Material decisions owned by the printed modes, for the disjointness check beside head costs.
-pub(super) fn play_mode_materials(program: &Program) -> Vec<&Decision> {
-    program
-        .steps
-        .iter()
-        .flat_map(|step| match &step.node {
-            Node::Control {
-                control: Control::Sequence { body },
-            } => play_mode_materials(body),
-            Node::Control {
-                control:
-                    Control::Mode {
-                        modes,
-                        choice_kind: ModeChoiceKind::ChoiceKeyword,
-                        ..
-                    },
-            } => modes
-                .iter()
-                .flat_map(|mode| {
-                    mode.parameters.iter().filter(|decision| {
-                        matches!(
-                            decision.kind,
-                            DecisionKind::PlayParameter {
-                                slot: PlaySlot::CostMaterials,
-                                ..
-                            }
-                        )
-                    })
-                })
-                .collect(),
-            Node::Instruction { .. }
-            | Node::Control { .. }
-            | Node::Capture { .. }
-            | Node::Decision { .. } => Vec::new(),
-        })
-        .collect()
-}
-
-pub(super) fn play_mode_groups(program: &Program) -> usize {
-    program
-        .steps
-        .iter()
-        .map(|step| match &step.node {
-            Node::Control {
-                control: Control::Sequence { body },
-            } => play_mode_groups(body),
-            Node::Control {
-                control:
-                    Control::Mode {
-                        choice_kind: ModeChoiceKind::ChoiceKeyword,
-                        ..
-                    },
-            } => 1,
-            Node::Instruction { .. }
-            | Node::Control { .. }
-            | Node::Capture { .. }
-            | Node::Decision { .. } => 0,
-        })
-        .sum()
+                }
+                Node::Instruction { .. }
+                | Node::Control { .. }
+                | Node::Capture { .. }
+                | Node::Decision { .. } => {}
+            }
+        }
+    }
 }
 
 fn exact_play_mode(kind: ModeChoiceKind, count: &Expr<Nat>, cardinality: Cardinality) -> bool {

@@ -580,9 +580,9 @@ impl Checker {
             return self.reject();
         }
         if let Some(body) = &ability.body {
-            let count = super::modes::play_mode_groups(body);
-            if count > 1
-                || (count > 0
+            let modes = super::modes::PlayModes::collect(body);
+            if modes.groups > 1
+                || (modes.groups > 0
                     && ability.play.as_ref().is_some_and(|play| {
                         !(play.parameters.is_empty()
                             || (ability.kind == AbilityKind::Triggered
@@ -598,15 +598,15 @@ impl Checker {
                                 ability.kind,
                                 AbilityKind::Activated | AbilityKind::Triggered
                             ) && play.parameters.iter().all(public_cost_material)
-                                && (super::modes::play_modes_without_fees(body)
-                                    || (super::modes::play_modes_without_fixed_costs(body)
-                                        && material_sets::disjoint(
-                                            &play
-                                                .parameters
-                                                .iter()
-                                                .chain(super::modes::play_mode_materials(body))
-                                                .collect::<Vec<_>>(),
-                                        )))))
+                                && !modes.fixed_costs
+                                && (modes.materials.is_empty()
+                                    || material_sets::disjoint(
+                                        &play
+                                            .parameters
+                                            .iter()
+                                            .chain(modes.materials)
+                                            .collect::<Vec<_>>(),
+                                    ))))
                     }))
             {
                 return self.reject();
