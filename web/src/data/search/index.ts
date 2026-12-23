@@ -851,10 +851,10 @@ function restore(bytes: Uint8Array, edition: Region): Parts {
   const attacks = take(Float64Array)
   const defenses = take(Float64Array)
   const order = take(Uint32Array)
-  const readColumns = (value: unknown) =>
+  const readColumns = (value: JsonValue | undefined) =>
     Columns.restore(
       pool,
-      arrayValue(value as never).map((value) => {
+      arrayValue(value).map((value) => {
         const block = objectValue(value)
         return {
           start: integerValue(block["start"]),
@@ -867,21 +867,7 @@ function restore(bytes: Uint8Array, edition: Region): Parts {
         }
       }),
     )
-  const summaries = Columns.restore(
-    pool,
-    arrayValue(image["blocks"]).map((value) => {
-      const block = objectValue(value)
-      return {
-        start: integerValue(block["start"]),
-        length: integerValue(block["length"]),
-        columns: arrayValue(block["columns"]).map((name): [string, Uint8Array, Uint32Array] => [
-          stringValue(name),
-          take(Uint8Array),
-          take(Uint32Array),
-        ]),
-      }
-    }),
-  )
+  const summaries = readColumns(image["blocks"])
   const targets = readColumns(image["targets"])
   const options = image["options"] as unknown as SearchOptions
   const releases = image["releases"] as unknown as SetRelease[]

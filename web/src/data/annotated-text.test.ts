@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 
-import { annotatedOrigin } from "../test-utils/annotated-snapshot"
+import { annotatedOrigin, isolatedAnnotatedTextResolver } from "../test-utils/annotated-snapshot"
 import { sharedAnnotatedTextResolver } from "./annotated-text"
 import {
   arrayValue,
@@ -10,29 +10,6 @@ import {
   objectValue,
   stringValue,
 } from "./format-v3/json"
-
-function isolatedAnnotatedTextResolver(
-  client: Parameters<typeof sharedAnnotatedTextResolver>[0],
-  cardId?: string,
-) {
-  const snapshots = new WeakMap<object, object>()
-  return sharedAnnotatedTextResolver(
-    {
-      ...client,
-      snapshot: () => {
-        const current = client.snapshot()
-        if (!current) return null
-        let isolated = snapshots.get(current)
-        if (!isolated) {
-          isolated = { ...current }
-          snapshots.set(current, isolated)
-        }
-        return isolated as typeof current
-      },
-    },
-    cardId,
-  )
-}
 
 async function historicalCandidateOrigin() {
   const { client } = await annotatedOrigin()

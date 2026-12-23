@@ -264,23 +264,7 @@ class Channel implements SearchChannel {
         },
       })
   }
-  receive(
-    event: Extract<
-      SearchEvent,
-      {
-        kind:
-          | "result"
-          | "view-result"
-          | "suggest-result"
-          | "recent-result"
-          | "preview-result"
-          | "releases-result"
-          | "query-progress"
-          | "images-result"
-          | "query-error"
-      }
-    >,
-  ): void {
+  receive(event: Extract<SearchEvent, { channelId: number }>): void {
     const status = this.owner.status()
     if (this.disposed || event.generation !== status.generation || event.queryId !== this.queryId)
       return
@@ -444,17 +428,7 @@ export class SearchSession {
   }
   private receive(event: SearchEvent): void {
     if (this.disposed) return
-    if (
-      event.kind === "result" ||
-      event.kind === "query-error" ||
-      event.kind === "view-result" ||
-      event.kind === "suggest-result" ||
-      event.kind === "recent-result" ||
-      event.kind === "preview-result" ||
-      event.kind === "releases-result" ||
-      event.kind === "query-progress" ||
-      event.kind === "images-result"
-    ) {
+    if ("channelId" in event) {
       this.channels.get(event.channelId)?.receive(event)
       return
     }

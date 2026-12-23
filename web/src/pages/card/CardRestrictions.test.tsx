@@ -45,12 +45,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const encodeImage = () => Promise.resolve(new Uint8Array())
+const complete = await buildSnapshot({ encodeImage })
+const partial = await buildSnapshot({ encodeImage, restrictionCoverageState: "partial" })
+
 async function createClient(restrictionState?: "partial") {
-  const built = await buildSnapshot({
-    encodeImage: () => Promise.resolve(new Uint8Array()),
-    ...(restrictionState ? { restrictionCoverageState: restrictionState } : {}),
-  })
-  const files = built.files
+  const { files } = restrictionState ? partial : complete
 
   let failDetailRequests = false
   const client = createSnapshotClient("https://fixture.invalid", {

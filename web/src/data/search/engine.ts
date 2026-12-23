@@ -167,16 +167,7 @@ export class SearchEngine {
       this.queries.delete(request.channelId)
       return Promise.resolve()
     }
-    if (
-      request.kind === "search" ||
-      request.kind === "view" ||
-      request.kind === "suggest" ||
-      request.kind === "recent" ||
-      request.kind === "preview" ||
-      request.kind === "neighbours" ||
-      request.kind === "releases" ||
-      request.kind === "images"
-    ) {
+    if (request.kind !== "load") {
       if (this.active?.generation !== request.generation) return Promise.resolve()
       const previous = this.queries.get(request.channelId)
       if (previous && previous.request.queryId >= request.queryId) return Promise.resolve()
@@ -229,9 +220,7 @@ export class SearchEngine {
             querySearch(request.query.state) === ""
           if (
             !earlyFirstPage &&
-            (request.kind === "search" ||
-              request.kind === "view" ||
-              request.kind === "neighbours") &&
+            "query" in request &&
             (request.query.state.rarities.length ||
               request.query.state.sort === "set" ||
               request.query.state.secondarySort === "set" ||

@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto"
-
 import { parseQuery } from "../../../domain/query/codec"
 import { DEFAULT_QUERY, type QueryState } from "../../../domain/query/model"
 import type { Region } from "../../../domain/search"
@@ -18,21 +16,15 @@ type SearchApi = Pick<
   | "releases"
 >
 
-/** Failures report hashes so a mismatch never prints card wording. */
+/** Report the operation and position without printing card wording. */
 export function compareSearchIndexes(actual: SearchApi, expected: SearchApi, edition: Region) {
   let comparisons = 0
-  const digest = createHash("sha256")
-  const hash = (value: unknown) =>
-    createHash("sha256")
-      .update(canonicalText(JSON.parse(JSON.stringify([value])) as JsonValue))
-      .digest("hex")
+  const normalized = (value: unknown) =>
+    canonicalText(JSON.parse(JSON.stringify([value])) as JsonValue)
   const equal = (kind: string, first: unknown, second: unknown) => {
     comparisons++
-    const a = hash(first),
-      b = hash(second)
-    if (a !== b)
-      throw new Error(`Search equivalence failed: ${kind} #${String(comparisons)} (${a} != ${b})`)
-    digest.update(b)
+    if (normalized(first) !== normalized(second))
+      throw new Error(`Search equivalence failed: ${kind} #${String(comparisons)}`)
   }
   const query = (state: QueryState, offset = 0) => ({ edition, state, offset, limit: 100 })
   equal("options", actual.options, expected.options)
@@ -113,5 +105,5 @@ export function compareSearchIndexes(actual: SearchApi, expected: SearchApi, edi
     actual.recent(["synthetic-unknown-printing"]),
     expected.recent(["synthetic-unknown-printing"]),
   )
-  return { edition, printings, comparisons, digest: digest.digest("hex") }
+  return printings
 }
