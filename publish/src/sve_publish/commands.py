@@ -9,12 +9,25 @@ import typer
 from sve_carddb.export.read_api import ExportError, load_export
 
 from sve_publish.adapter import R2Store
-from sve_publish.cli_paths import required_root
 from sve_publish.publish import report, upload
 from sve_publish.sdk import Credentials, sdk_client
 
 if TYPE_CHECKING:
     from sve_carddb.export.read_api import Export
+
+
+def _export_root(value: Path | None) -> Path:
+    if value is None:
+        raise typer.BadParameter(
+            "Pass --export-dir or set SVE_EXPORT_DIR through mise or the environment",
+            param_hint="--export-dir",
+        )
+    if not value.is_absolute():
+        raise typer.BadParameter(
+            "SVE_EXPORT_DIR / --export-dir must be a non-empty absolute path",
+            param_hint="--export-dir",
+        )
+    return value
 
 
 def upload_command(
@@ -26,7 +39,7 @@ def upload_command(
     jobs: Annotated[int, typer.Option(min=1, help="Concurrent object uploads.")] = 16,
 ) -> None:
     """Dry-run validates the export without credentials or network access."""
-    export_dir = required_root(export_dir, "--export-dir", "SVE_EXPORT_DIR")
+    export_dir = _export_root(export_dir)
     try:
         export = load_export(export_dir)
         result = report(export)
