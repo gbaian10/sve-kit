@@ -17,6 +17,7 @@
 mod arch_support;
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use arch_support::{
     ASSIST_MUTATIONS, AssistMutation, FakeAssist, FakeReplay, REPLAY_MUTATIONS, ReplayMutation,
@@ -28,9 +29,13 @@ use sve_scenario_runner::arch::{
 };
 use sve_scenario_runner::{EngineError, Fixture, Step, View};
 
-fn fixtures() -> ArchFixtures {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/architecture-fixtures");
-    load_fixtures(&dir).unwrap()
+fn fixtures() -> &'static ArchFixtures {
+    static DATA: OnceLock<ArchFixtures> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/architecture-fixtures");
+        load_fixtures(&dir).unwrap()
+    })
 }
 
 /// The fake puts its node id at `node`; approved before running, as the design requires.
@@ -44,7 +49,7 @@ fn options() -> ArchOptions {
 fn replay(mutation: ReplayMutation) -> Vec<CheckReport> {
     let fx = fixtures();
     let mut factory = || -> Box<dyn ReplayEngine> { Box::new(FakeReplay::new(mutation)) };
-    check_replay(&mut factory, &fx, &options())
+    check_replay(&mut factory, fx, &options())
 }
 
 fn assist(mutation: AssistMutation) -> Vec<CheckReport> {
@@ -52,7 +57,7 @@ fn assist(mutation: AssistMutation) -> Vec<CheckReport> {
     let mut factory = || -> Box<dyn AssistEngine> { Box::new(FakeAssist::new(mutation)) };
     let mut baseline =
         || -> Box<dyn ReplayEngine> { Box::new(FakeReplay::new(ReplayMutation::None)) };
-    check_assist(&mut factory, &mut baseline, &fx, &options())
+    check_assist(&mut factory, &mut baseline, fx, &options())
 }
 
 fn outcome<'rep>(reports: &'rep [CheckReport], id: &str) -> &'rep Outcome {
@@ -112,11 +117,11 @@ fn an_unapproved_transport_field_fails_the_paired_checks_until_approved() {
     let fx = fixtures();
     let mut factory =
         || -> Box<dyn ReplayEngine> { Box::new(FakeReplay::new(ReplayMutation::TransportCounter)) };
-    let reports = check_replay(&mut factory, &fx, &options());
+    let reports = check_replay(&mut factory, fx, &options());
     assert!(matches!(outcome(&reports, "R5"), Outcome::Fail { .. }));
     let mut approved = options();
     approved.skip_paths.push("transport".to_owned());
-    let approved_reports = check_replay(&mut factory, &fx, &approved);
+    let approved_reports = check_replay(&mut factory, fx, &approved);
     assert_eq!(outcome(&approved_reports, "R5"), &Outcome::Pass);
 }
 
@@ -226,14 +231,14 @@ fn engine_errors_are_reported_apart_from_failures() {
     ] {
         let mut replay_factory = || -> Box<dyn ReplayEngine> { Box::new(Refusing(error.clone())) };
         let mut assist_factory = || -> Box<dyn AssistEngine> { Box::new(Refusing(error.clone())) };
-        let reports = check_replay(&mut replay_factory, &fx, &options());
+        let reports = check_replay(&mut replay_factory, fx, &options());
         let reports = reports
             .iter()
             .chain(
                 check_assist(
                     &mut assist_factory,
                     &mut || -> Box<dyn ReplayEngine> { Box::new(Refusing(error.clone())) },
-                    &fx,
+                    fx,
                     &options(),
                 )
                 .iter(),
