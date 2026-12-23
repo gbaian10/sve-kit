@@ -10,6 +10,7 @@ pub use feed::{EventFeed, FeedUpdate};
 pub use references::EventReferences;
 
 use super::ProjectionError;
+use crate::battle::seat;
 use crate::game::player::Viewer;
 use crate::game::player::events::{
     ActionDetails, ActionEvent, ActionKind, EventCard, EventKind, EventLocation, EventSubject,
@@ -115,13 +116,6 @@ where
 struct Ending {
     winners: usize,
     losers: usize,
-}
-
-const fn seat(viewer: Viewer) -> Seat {
-    match viewer {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
-    }
 }
 
 const fn opponent(viewer: Viewer) -> Viewer {

@@ -63,7 +63,15 @@ pub use wording::{
     WordingFaceIdentity, WordingFieldIdentity, WordingInput, WordingRevisionIdentity,
 };
 
-use sve_battle_contract::{HostError, HostErrorReason};
+use crate::game::player::Viewer;
+use sve_battle_contract::{HostError, HostErrorReason, Seat};
+
+pub(crate) const fn seat(viewer: Viewer) -> Seat {
+    match viewer {
+        Viewer::P1 => Seat::P1,
+        Viewer::P2 => Seat::P2,
+    }
+}
 
 /// A required authority fact was unavailable; no partial interaction is returned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

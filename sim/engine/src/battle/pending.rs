@@ -1,10 +1,10 @@
 //! Disclosed occurrences are observations, never answerable authority identities.
 
-use super::{BattleReferences, ProjectionError, objects::ObjectScope, sources};
+use super::{BattleReferences, ProjectionError, objects::ObjectScope, seat, sources};
 use crate::catalog::Catalog;
-use crate::game::player::{Viewer, observation as native};
+use crate::game::player::observation as native;
 use core::result;
-use sve_battle_contract::{Nat, Seat, observation as wire};
+use sve_battle_contract::{Nat, observation as wire};
 
 type Result<T> = result::Result<T, ProjectionError>;
 
@@ -42,10 +42,7 @@ pub(super) fn scoped(
             }
             Ok(wire::PendingTrigger {
                 source: sources::source(catalog, references, objects, &pending.source)?,
-                controller: match pending.controller {
-                    Viewer::P1 => Seat::P1,
-                    Viewer::P2 => Seat::P2,
-                },
+                controller: seat(pending.controller),
                 timing: pending.timing,
                 admission_remaining: pending
                     .admission_remaining

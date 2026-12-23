@@ -1,8 +1,9 @@
 use super::ProjectionError;
+use crate::battle::seat;
 use crate::game::player::observation::ObservedZone;
 use crate::game::player::{
     self, MovementCapacityQuestion, SearchAnswer, SearchQuestion, SelectionQuestion,
-    TargetRoleAssignment, Viewer,
+    TargetRoleAssignment,
 };
 use crate::ir::{self, Cardinality, Position, RoleCardinality};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -567,13 +568,6 @@ pub(super) fn bounds(value: Cardinality) -> Result<Bounds> {
             .map(|value| Nat::try_from(value.0))
             .transpose()?,
     })
-}
-
-const fn seat(viewer: Viewer) -> Seat {
-    match viewer {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
-    }
 }
 
 pub(super) const fn zone(value: ObservedZone) -> Zone {

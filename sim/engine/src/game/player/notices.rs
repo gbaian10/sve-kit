@@ -5,6 +5,7 @@ use super::{
     observation::{CardFace, EffectSource, viewer},
 };
 use crate::Result;
+use crate::battle::seat;
 use crate::battle::{BattleReferences, ProjectionError, source_ref};
 use crate::game::Game;
 use alloc::sync::Arc;
@@ -37,13 +38,6 @@ struct Queue {
 pub(in crate::game) struct Notices {
     p1: Queue,
     p2: Queue,
-}
-
-const fn seat(viewer: Viewer) -> Seat {
-    match viewer {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
-    }
 }
 
 impl Notices {

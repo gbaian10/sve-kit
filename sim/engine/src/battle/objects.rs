@@ -1,12 +1,12 @@
 //! Components share the same authorized object scope rather than infer identity.
 
-use super::{BattleReferences, ProjectionError, effects, sources};
+use super::{BattleReferences, ProjectionError, effects, seat, sources};
 use crate::catalog::Catalog;
 use crate::game::player::{self, Viewer, observation as native};
 use crate::ir::{ConsumptionPoint, EvolutionState, Posture};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::result;
-use sve_battle_contract::{Int, Nat, ObjectHandle, Seat, observation as wire};
+use sve_battle_contract::{Int, Nat, ObjectHandle, observation as wire};
 
 type Result<T> = result::Result<T, ProjectionError>;
 
@@ -153,13 +153,6 @@ fn card_state(
             })
             .transpose()?,
     })
-}
-
-const fn seat(viewer: Viewer) -> Seat {
-    match viewer {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
-    }
 }
 
 pub(super) struct ObjectScope<'observation> {

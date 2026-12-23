@@ -5,9 +5,9 @@ use crate::game::turn_state::EndingRule;
 use super::{
     BattleReferences, Game, Input, ProjectionError, QuestionId, Viewer, build_observation,
 };
-use crate::battle::InputProjection;
+use crate::battle::{InputProjection, seat};
 use sve_battle_contract::{
-    BattleInput, Seat,
+    BattleInput,
     event::ResultReason,
     question::{PublicDice, PublicWaiting},
 };
@@ -93,12 +93,5 @@ impl Game {
             }
             _ => Err(ProjectionError::Unavailable),
         }
-    }
-}
-
-const fn seat(viewer: Viewer) -> Seat {
-    match viewer {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
     }
 }

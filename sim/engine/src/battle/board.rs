@@ -3,10 +3,10 @@
 use super::{
     BattleReferences, ObjectTable, ProjectionError, costs, effects, history,
     objects::{self, ObjectScope},
-    pending, processing as context_projection, turn,
+    pending, processing as context_projection, seat, turn,
 };
 use crate::catalog::Catalog;
-use crate::game::player::{ObjectHandle as NativeHandle, Viewer, observation as native};
+use crate::game::player::{ObjectHandle as NativeHandle, observation as native};
 use alloc::collections::BTreeSet;
 use core::result;
 use sve_battle_contract::{CardRef, Int, Nat, Seat, Subject, observation as wire};
@@ -253,11 +253,4 @@ fn memory(
         .into_iter()
         .map(|(card, owner)| wire::RememberedCard { card, owner })
         .collect())
-}
-
-const fn seat(viewer: Viewer) -> Seat {
-    match viewer {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
-    }
 }

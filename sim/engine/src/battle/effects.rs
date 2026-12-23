@@ -1,13 +1,13 @@
 //! Frozen installed changes are distinct from effective card characteristics.
 
-use super::{BattleReferences, ProjectionError, objects::ObjectScope, sources};
+use super::{BattleReferences, ProjectionError, objects::ObjectScope, seat, sources};
 use crate::catalog::Catalog;
+use crate::game::player::observation as native;
 #[cfg(all(test, feature = "runner"))]
-use crate::game::player::ObjectHandle;
-use crate::game::player::{Viewer, observation as native};
+use crate::game::player::{ObjectHandle, Viewer};
 use crate::ir::{AbilityKind, CostKind, DamageKind};
 use core::result;
-use sve_battle_contract::{Int, Nat, Seat, observation as wire};
+use sve_battle_contract::{Int, Nat, observation as wire};
 
 type Result<T> = result::Result<T, ProjectionError>;
 
@@ -245,13 +245,6 @@ pub(super) const fn ability_kind(value: AbilityKind) -> wire::AbilityKind {
         AbilityKind::Activated => wire::AbilityKind::Activated,
         AbilityKind::Triggered => wire::AbilityKind::Triggered,
         AbilityKind::Static => wire::AbilityKind::Static,
-    }
-}
-
-const fn seat(value: Viewer) -> Seat {
-    match value {
-        Viewer::P1 => Seat::P1,
-        Viewer::P2 => Seat::P2,
     }
 }
 
