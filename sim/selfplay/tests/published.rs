@@ -173,15 +173,7 @@ fn json_lines(path: &Path) -> Vec<Value> {
 
 #[test]
 fn seeds_run_from_a_composed_export_and_their_records_replay() {
-    let folder = Folder::new("run");
-    written(&folder);
-    run(&[
-        "prepare",
-        &folder.text("reader"),
-        &folder.text("export"),
-        &folder.text("inputs"),
-    ])
-    .unwrap();
+    let folder = composed("run");
     let (inputs, programs) = (
         folder.text("inputs/inputs.json"),
         folder.text("inputs/programs.json"),
@@ -372,15 +364,7 @@ fn listed_decks_are_drawn_by_weight_and_their_cards_counted() {
 
 #[test]
 fn a_deck_list_that_plays_nothing_is_refused() {
-    let folder = Folder::new("unlisted");
-    written(&folder);
-    run(&[
-        "prepare",
-        &folder.text("reader"),
-        &folder.text("export"),
-        &folder.text("inputs"),
-    ])
-    .unwrap();
+    let folder = composed("unlisted");
     let inputs = [
         folder.text("inputs/inputs.json"),
         folder.text("inputs/programs.json"),
@@ -653,6 +637,7 @@ fn seated_strategies_play_a_stated_setup_and_answer_again_in_its_replay() {
 }
 
 /// A folder holding the synthetic export composed into battle inputs.
+#[track_caller]
 fn composed(name: &str) -> Folder {
     let folder = Folder::new(name);
     written(&folder);
@@ -768,23 +753,21 @@ fn a_baseline_plays_its_pinned_matches_to_the_end_and_replays_them() {
         }
     }
     assert!(peaks["restarted"].is_boolean());
+    check_repeatability(&folder, &file);
 }
 
-#[test]
-fn a_baseline_keeps_its_records_and_names_the_same_matches_again() {
-    let folder = composed("baseline-again");
-    let file = baseline(&folder);
-    run_baseline(&folder, &file, "out").unwrap();
+#[track_caller]
+fn check_repeatability(folder: &Folder, file: &Value) {
     let records = json_lines(&folder.0.join("out/records.jsonl"));
     let setups: Vec<Value> = records
         .iter()
         .map(|record| {
-            let setup = &record["setup"];
+            let setup = record.get("setup").unwrap();
             json!([
-                setup["decks"][0]["main"][0],
-                setup["decks"][1]["main"][0],
-                setup["first_chooser"],
-                setup["seed"]
+                setup.pointer("/decks/0/main/0").unwrap(),
+                setup.pointer("/decks/1/main/0").unwrap(),
+                setup.get("first_chooser").unwrap(),
+                setup.get("seed").unwrap()
             ])
         })
         .collect();
@@ -794,36 +777,48 @@ fn a_baseline_keeps_its_records_and_names_the_same_matches_again() {
             json!(["test-t-000", "test-t-020", "p1", "3"]),
             json!(["test-t-020", "test-t-000", "p2", "3"]),
             json!(["test-t-020", "test-t-020", "p1", "4"]),
-        ]
+        ],
+        "each record preserves its seats, first chooser and seed"
     );
     assert_eq!(
         json_lines(&folder.0.join("out/failures.jsonl")),
-        Vec::<Value>::new()
+        Vec::<Value>::new(),
+        "a finished baseline has no failure records"
     );
 
-    run_baseline(&folder, &file, "again").unwrap();
+    run_baseline(folder, file, "again").unwrap();
     let record_digest = |out: &str| {
         let text = read_to_string(folder.0.join(out).join("records.jsonl")).unwrap();
         fixture::hex(text.as_bytes())
     };
-    assert_eq!(record_digest("again"), record_digest("out"));
+    assert_eq!(
+        record_digest("again"),
+        record_digest("out"),
+        "rerunning the baseline reproduces the records"
+    );
     let played = |out: &str| -> Vec<Value> {
-        summary(&folder, out)["matches"]
+        summary(folder, out)
+            .get("matches")
+            .unwrap()
             .as_array()
             .unwrap()
             .iter()
             .map(|entry| {
                 json!([
-                    entry["end"],
-                    entry["winner"],
-                    entry["turns"],
-                    entry["decisions"],
-                    entry["board_sha256"]
+                    entry.get("end"),
+                    entry.get("winner"),
+                    entry.get("turns"),
+                    entry.get("decisions"),
+                    entry.get("board_sha256")
                 ])
             })
             .collect()
     };
-    assert_eq!(played("out"), played("again"));
+    assert_eq!(
+        played("out"),
+        played("again"),
+        "the same matches reach the same final boards"
+    );
 }
 
 #[test]
