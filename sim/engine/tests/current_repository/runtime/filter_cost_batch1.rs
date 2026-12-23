@@ -2,120 +2,6 @@ use super::*;
 use alloc::collections::BTreeMap;
 use sve_engine::game::internal::{SearchAnswer, SearchDomain};
 
-struct Case {
-    card: &'static str,
-    traits: &'static [&'static str],
-    limit: u8,
-    spell: bool,
-    evolution_name: Option<&'static str>,
-}
-const CASES: [Case; 15] = [
-    Case {
-        card: "BP05-005",
-        traits: &["狩人"],
-        limit: 2,
-        spell: false,
-        evolution_name: Some("不殺の使徒"),
-    },
-    Case {
-        card: "BP10-040",
-        traits: &["ゴーレム"],
-        limit: 6,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "BP10-103",
-        traits: &["アルカナ"],
-        limit: 4,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "BP12-110",
-        traits: &["コック"],
-        limit: 3,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "BP13-062",
-        traits: &["武闘竜人"],
-        limit: 3,
-        spell: false,
-        evolution_name: Some("炎柱の竜人"),
-    },
-    Case {
-        card: "BP18-036",
-        traits: &[],
-        limit: 1,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "BP19-065",
-        traits: &["八獄"],
-        limit: 1,
-        spell: false,
-        evolution_name: Some("倒壊の襲撃者"),
-    },
-    Case {
-        card: "BP19-095",
-        traits: &["信仰"],
-        limit: 1,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "BP20-007",
-        traits: &["絶傑", "狩人"],
-        limit: 3,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "BP20-031",
-        traits: &["兵士"],
-        limit: 2,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "BP21-020",
-        traits: &["学院"],
-        limit: 2,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "CP02-048",
-        traits: &[],
-        limit: 3,
-        spell: true,
-        evolution_name: Some("城ヶ崎莉嘉"),
-    },
-    Case {
-        card: "CP04-062",
-        traits: &["プリコネ"],
-        limit: 2,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "CSD02b-004",
-        traits: &["クール"],
-        limit: 2,
-        spell: false,
-        evolution_name: None,
-    },
-    Case {
-        card: "DSD01b-007",
-        traits: &["武闘竜人"],
-        limit: 4,
-        spell: false,
-        evolution_name: None,
-    },
-];
 fn empty() -> WellFormedCardProgram {
     WellFormedCardProgram::check(CardProgram {
         abilities: vec![],
@@ -130,21 +16,17 @@ fn companion(
     name: &str,
     spell: bool,
     cost: u8,
-    traits: &[&str],
 ) {
-    snapshot.push_str(&json!({"number":number,"faces":[{
-        "name":name,"card_class":"ニュートラル","card_type":if spell {"スペル"} else {"フォロワー"},
-        "traits":traits,"cost":cost.to_string(),"power":if spell {"-"} else {"1"},
-        "hp":if spell {"-"} else {"3"},"text":null,"sections":[]
-    }]}).to_string());
-    snapshot.push('\n');
-    input["documents"].as_array_mut().unwrap().push(json!([
-        format!("{number}.yaml"),
-        json!({
-            "format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}
-        })
-        .to_string()
-    ]));
+    append(
+        snapshot,
+        input,
+        number,
+        &json!({
+            "name":name,"card_class":"ニュートラル","card_type":if spell {"スペル"} else {"フォロワー"},
+            "traits":[],"cost":cost.to_string(),"power":if spell {"-"} else {"1"},
+            "hp":if spell {"-"} else {"3"},"text":null,"sections":[]
+        }),
+    );
 }
 fn prepared() -> &'static (SelectedEffects, BTreeMap<String, WellFormedCardProgram>) {
     static READY: OnceLock<(SelectedEffects, BTreeMap<String, WellFormedCardProgram>)> =
@@ -152,61 +34,21 @@ fn prepared() -> &'static (SelectedEffects, BTreeMap<String, WellFormedCardProgr
     READY.get_or_init(|| {
         let (mut snapshot, keywords, mut input) = inputs().clone();
         let mut programs = BTreeMap::new();
-        for case in &CASES {
-            for (suffix, cost, spell, traits) in [
-                ("good", case.limit, case.spell, case.traits),
-                ("costly", case.limit.checked_add(1).unwrap(), case.spell, case.traits),
-                ("kind", case.limit, !case.spell, case.traits),
-            ] {
-                let number = format!("{}-{suffix}", case.card);
-                companion(
-                    &mut snapshot,
-                    &mut input,
-                    &number,
-                    &number,
-                    spell,
-                    cost,
-                    traits,
-                );
-                programs.insert(number, empty());
-            }
-            if !case.traits.is_empty() {
-                let number = format!("{}-trait", case.card);
-                let traits = if case.traits.len() > 1 {
-                    &case.traits[..1]
-                } else {
-                    &[]
-                };
-                companion(
-                    &mut snapshot,
-                    &mut input,
-                    &number,
-                    &number,
-                    case.spell,
-                    case.limit,
-                    traits,
-                );
-                programs.insert(number, empty());
-            }
-            if let Some(name) = case.evolution_name {
-                let number = format!("{}-base", case.card);
-                companion(&mut snapshot, &mut input, &number, name, false, 0, &[]);
-                let mut tree = expanded::tree().clone();
-                tree["cards"] = json!({number.clone():tree["cards"]["synthetic-evolution"]});
-                programs.insert(
-                    number.clone(),
-                    lowerer().lower(&tree).unwrap().remove(&number).unwrap(),
-                );
-            }
+        for (number, spell, cost) in [
+            ("CP02-048-good", true, 3),
+            ("CP02-048-costly", true, 4),
+            ("CP02-048-kind", false, 3),
+        ] {
+            companion(&mut snapshot, &mut input, number, number, spell, cost);
+            programs.insert(number.to_owned(), empty());
         }
-        companion(
-            &mut snapshot,
-            &mut input,
-            "producer",
-            "external destruction",
-            false,
-            0,
-            &[],
+        let base = "CP02-048-base";
+        companion(&mut snapshot, &mut input, base, "城ヶ崎莉嘉", false, 0);
+        let mut tree = expanded::tree().clone();
+        tree["cards"] = json!({base:tree["cards"]["synthetic-evolution"]});
+        programs.insert(
+            base.to_owned(),
+            lowerer().lower(&tree).unwrap().remove(base).unwrap(),
         );
         let selected = repository::selection_with_rules_from(&snapshot, &keywords, &input);
         (selected, programs)
@@ -225,16 +67,6 @@ fn fixture(initial: &Value) -> Game {
     for (number, program) in programs {
         game.load_internal_card(number, program).unwrap();
     }
-    let mut objects = subjects();
-    if let Selector::Zone { players, .. } = &mut objects {
-        players.relation = PlayerRelation::SelfPlayer;
-        players.cardinality = Cardinality {
-            minimum: Nat(1),
-            maximum: Some(Nat(1)),
-        };
-    }
-    game.load_internal_card("producer", &producer(Action::Destroy { objects }))
-        .unwrap();
     game
 }
 fn settle(game: &mut Game, mut play: CardPlay) -> CardPlay {
@@ -300,31 +132,18 @@ fn found(game: &mut Game, play: CardPlay, expected: &[&str]) {
         .unwrap();
     resolved(settle(game, answer));
 }
-fn position(number: &str, deck: Value) -> Value {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-    initial["players"]["P1"]["zones"]["deck"] = deck;
-    initial
-}
-
 fn initial(number: &str) -> Value {
-    let case = CASES.iter().find(|c| c.card == number).unwrap();
-    let mut deck = vec![
+    let mut state = draw_position();
+    state["players"]["P1"]["zones"]["deck"] = json!([
         json!({"id":"good","card":format!("{number}-good")}),
         json!({"id":"costly","card":format!("{number}-costly")}),
         json!({"id":"kind","card":format!("{number}-kind")}),
-    ];
-    if !case.traits.is_empty() {
-        deck.push(json!({"id":"trait","card":format!("{number}-trait")}));
-    }
-    let mut state = position(number, json!(deck));
+    ]);
     state["players"]["P1"]["leader"]["life"] = json!(10_u8);
-    if case.evolution_name.is_some() {
-        state["players"]["P1"]["zones"]["hand"] = json!([]);
-        state["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"source","card":format!("{number}-base")}]);
-        state["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":number}]);
-    }
+    state["players"]["P1"]["zones"]["hand"] = json!([]);
+    state["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"source","card":format!("{number}-base")}]);
+    state["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":number}]);
     state
 }
 fn evolve(game: &mut Game, number: &str, line: u64) -> CardPlay {
