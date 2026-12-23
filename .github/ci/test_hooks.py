@@ -62,26 +62,33 @@ class WorkflowGateTests(unittest.TestCase):
         assert self.run_gate() == 0
 
     def test_component_results(self) -> None:
-        """Failure, cancellation and unexpected skipping must block every component."""
-        for component, jobs in {
+        """Only the job under test may explain a failure of the gate."""
+        components = {
             "card_data": ("card-data",),
             "author_data": ("author-data",),
-            "python": ("python",),
-            "rust": ("rust",),
+            "python": ("python", "python-tests"),
+            "rust": ("rust", "rust-tests", "rust-coverage"),
             "web": ("web",),
             "scan": ("scan",),
             "discord_bot": ("discord-bot",),
             "engine_wasm": ("engine-wasm",),
-        }.items():
+        }
+        for component, jobs in components.items():
+            self.needs = {name: {"result": "success"} for name in self.needs}
+            self.outputs = dict.fromkeys(components, "true")
+            with self.subTest(component=component, result="success"):
+                assert self.run_gate() == 0
             for job in jobs:
                 for result in ("failure", "cancelled", "skipped"):
                     with self.subTest(job=job, result=result):
-                        self.setUp()
-                        self.outputs[component] = "true"
-                        for sibling in jobs:
-                            self.needs[sibling] = {"result": "success"}
                         self.needs[job] = {"result": result}
                         assert self.run_gate() != 0
+                self.needs[job] = {"result": "success"}
+            with self.subTest(component=component, changed=False):
+                self.outputs[component] = "false"
+                for job in jobs:
+                    self.needs[job] = {"result": "skipped"}
+                assert self.run_gate() == 0
 
     def test_required_and_unknown_jobs(self) -> None:
         """Unmapped jobs never gain permission to skip."""
