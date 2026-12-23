@@ -11,71 +11,58 @@ from .test_template_explicit_rules import (
 from .test_template_parameters import matches
 
 CASES = (
-    ("cost_assignment", "それのコストを２にする。", "cost_assigned_value", 0),
+    ("cost_assignment", "それのコストを２にする。", "cost_assigned_value"),
     (
         "original_cost_bound",
         "それの元のコストが２以上なら試す。",
         "original_cost_bound",
-        0,
     ),
     (
         "original_cost_sum_bound",
         "元のコストの合計が２以下になるように試す。",
         "original_cost_sum_bound",
-        0,
     ),
-    ("pp_capacity_bound", "自分のPP最大値が２なら試す。", "pp_capacity_bound", 0),
-    ("pp_remaining_bound", "自分の残りPPが２以上なら試す。", "pp_remaining_bound", 0),
-    ("attack_assignment", "それの攻撃力を２にする。", "attack_assigned_value", 0),
-    ("health_assignment", "これの体力を２にする。", "health_assigned_value", 0),
+    ("pp_capacity_bound", "自分のPP最大値が２なら試す。", "pp_capacity_bound"),
+    ("pp_remaining_bound", "自分の残りPPが２以上なら試す。", "pp_remaining_bound"),
+    ("attack_assignment", "それの攻撃力を２にする。", "attack_assigned_value"),
+    ("health_assignment", "これの体力を２にする。", "health_assigned_value"),
     (
         "attack_health_assignment",
         "それの攻撃力と体力を２にする。",
         "attack_health_assigned_value",
-        0,
     ),
     (
         "leader_health_assignment",
         "自分のリーダーの体力を２にする。",
         "leader_health_assigned_value",
-        0,
     ),
     (
         "leader_health_bound",
         "自分のリーダーの体力が２以下なら試す。",
         "leader_health_bound",
-        0,
     ),
-    ("attack_bound", "これの攻撃力が２以上である限り試す。", "attack_bound", 0),
+    ("attack_bound", "これの攻撃力が２以上である限り試す。", "attack_bound"),
     (
         "attack_sum_bound",
         "場の試験体の攻撃力の合計が２以上なら試す。",
         "attack_sum_bound",
-        0,
     ),
 )
 
 
-@pytest.mark.parametrize(("identifier", "text", "role", "minimum"), CASES)
+@pytest.mark.parametrize(("identifier", "text", "role"), CASES)
 def test_value_match_requires_opt_in_raw_value_and_preserves_candidate(
-    identifier: str, text: str, role: str, minimum: int
+    identifier: str, text: str, role: str
 ) -> None:
-    check_match(identifier, text, role, minimum)
+    check_match(identifier, text, role)
     assert matches(text.replace("２", "０"), identifier)
 
 
-@pytest.mark.parametrize(("identifier", "text", "role", "minimum"), CASES)
-def test_value_resolution_checks_exact_role_schema_and_original_ownership(
-    identifier: str, text: str, role: str, minimum: int
-) -> None:
-    check_match(identifier, text, role, minimum)
-
-
-@pytest.mark.parametrize(("identifier", "text", "role", "minimum"), CASES)
+@pytest.mark.parametrize(("identifier", "text", "role"), CASES)
 def test_unrecognized_following_word_does_not_inherit_value_role(
-    identifier: str, text: str, role: str, minimum: int
+    identifier: str, text: str, role: str
 ) -> None:
-    del role, minimum
+    del role
     assert matches(text.replace("２", "２猫"), identifier) == ()
 
 

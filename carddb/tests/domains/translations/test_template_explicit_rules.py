@@ -13,47 +13,40 @@ CASES = (
         "named_counter_place",
         "これに雷カウンター２個を置く。",
         "counter_place_quantity",
-        0,
     ),
     (
         "named_counter_remove",
         "これの雷カウンター２個を取る。",
         "counter_remove_quantity",
-        0,
     ),
     (
         "named_counter_threshold",
         "これの雷カウンターが２個以上なら使える。",
         "counter_threshold",
-        0,
     ),
     (
         "named_counter_group_size",
         "これの雷カウンター２個につき試す。",
         "counter_group_size",
-        1,
     ),
     (
         "leader_person_quantity",
         "相手のリーダー２人を選ぶ。",
         "leader_person_quantity",
-        0,
     ),
     (
         "player_person_quantity",
         "相手プレイヤー２人は試す。",
         "player_person_quantity",
-        0,
     ),
-    ("deck_top_ordinal", "デッキの上から２番目に置く。", "deck_top_ordinal", 1),
+    ("deck_top_ordinal", "デッキの上から２番目に置く。", "deck_top_ordinal"),
 )
 
 
-@pytest.mark.parametrize(("identifier", "text", "role", "minimum"), CASES)
+@pytest.mark.parametrize(("identifier", "text", "role"), CASES)
 def test_explicit_match_requires_opt_in_exact_value_and_preserves_proposal(
-    identifier: str, text: str, role: str, minimum: int
+    identifier: str, text: str, role: str
 ) -> None:
-    del minimum
     c = candidate(text)
     original = c.model_dump()
     assert recognize(text, partition(text)[0], c, References()) == ()

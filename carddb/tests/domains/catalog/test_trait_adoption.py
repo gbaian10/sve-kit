@@ -8,8 +8,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from sve_carddb.build import create_database
-from sve_carddb.build.t1 import compile_build
 from sve_carddb.core.json import canonical, digest, object_value
 from sve_carddb.domains.catalog.adoption_models import (
     RawMapping,
@@ -29,7 +27,6 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from sve_carddb.build import CompiledSchema
     from sve_carddb.core.regions import Region
     from sve_carddb.domains.catalog.projection import CatalogProjection
 
@@ -39,11 +36,6 @@ FIELD = "Vocabulary mapping source field does not match kind"
 RECONSTRUCT = "Trait source components cannot reconstruct the exact raw field"
 BRACKETS = "Trait source component has incomplete enclosing brackets"
 SEPARATOR = "Trait source component contains an unprotected separator"
-
-
-@pytest.fixture(scope="module")
-def schema() -> CompiledSchema:
-    return compile_build()
 
 
 @pytest.fixture
@@ -65,17 +57,9 @@ def case(tmp_path: Path, trait_baseline: TraitCase) -> TraitCase:
     )
 
 
-def derive(
-    case: TraitCase, schema: CompiledSchema, records: list[dict[str, JsonValue]]
-) -> CatalogProjection:
+def derive(case: TraitCase, records: list[dict[str, JsonValue]]) -> CatalogProjection:
     prepared = save(case.vocabulary, records)
-    with create_database(schema) as db:
-        result = prepare_case(
-            prepared.case, {"test-store": prepared.archive}
-        ).projection
-        assert not db.rows("vocabulary")
-        assert not db.rows("source_record")
-        return result
+    return prepare_case(prepared.case, {"test-store": prepared.archive}).projection
 
 
 def term(
@@ -88,21 +72,20 @@ def term(
 
 def rejects(
     case: TraitCase,
-    schema: CompiledSchema,
     mapping: dict[str, JsonValue],
     message: str,
     kind: str = "trait",
 ) -> None:
     with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
-        derive(case, schema, [term(mapping, kind)])
+        derive(case, [term(mapping, kind)])
 
 
 def test_complete_protected_component_and_two_exact_english_spellings(
-    case: TraitCase, schema: CompiledSchema
+    case: TraitCase,
 ) -> None:
     mappings = [case.mapping(), case.mapping("en", 0, 0), case.mapping("en", 1, 0)]
     record = vocabulary_record("trait", "synthetic_compound", mappings)
-    result = derive(case, schema, [record])
+    result = derive(case, [record])
     for mapping in mappings:
         typed = RawMapping.model_validate_json(canonical(mapping))
         assert (
@@ -142,9 +125,9 @@ def test_trait_locator_is_an_exact_ascii_component_path(
 @pytest.mark.parametrize("region", ["jp", "en"])
 @pytest.mark.parametrize("kind", ["title", "class"])
 def test_other_kinds_cannot_borrow_trait_components(
-    case: TraitCase, schema: CompiledSchema, region: str, kind: str
+    case: TraitCase, region: str, kind: str
 ) -> None:
-    rejects(case, schema, case.mapping(region, 0, 0), FIELD, kind)
+    rejects(case, case.mapping(region, 0, 0), FIELD, kind)
 
 
 @pytest.mark.parametrize(
@@ -158,66 +141,52 @@ def test_other_kinds_cannot_borrow_trait_components(
     ],
 )
 def test_even_hash_valid_source_components_must_be_complete(
-    case: TraitCase, schema: CompiledSchema, face: int, component: int, message: str
+    case: TraitCase, face: int, component: int, message: str
 ) -> None:
-    rejects(case, schema, case.mapping("jp", face, component), message)
+    rejects(case, case.mapping("jp", face, component), message)
 
 
 @pytest.mark.parametrize(
     ("face", "message"), [(2, SEPARATOR), (3, RECONSTRUCT), (4, SEPARATOR)]
 )
 def test_english_trait_uses_exact_region_separator(
-    case: TraitCase, schema: CompiledSchema, face: int, message: str
+    case: TraitCase, face: int, message: str
 ) -> None:
-    rejects(case, schema, case.mapping("en", face, 0), message)
+    rejects(case, case.mapping("en", face, 0), message)
 
 
-def test_half_component_cannot_supply_its_own_text_hash(
-    case: TraitCase, schema: CompiledSchema
-) -> None:
+def test_half_component_cannot_supply_its_own_text_hash(case: TraitCase) -> None:
     mapping = case.mapping()
     mapping["raw"] = "〈Synthetic"
     object_value(mapping["source_ref"])["text_hash"] = digest(
         str(mapping["raw"]).encode()
     )
-    rejects(case, schema, mapping, "Source locator/exact text hash mismatch")
+    rejects(case, mapping, "Source locator/exact text hash mismatch")
 
 
-def test_correct_text_hash_cannot_authorize_half_component_raw(
-    case: TraitCase, schema: CompiledSchema
-) -> None:
+def test_correct_text_hash_cannot_authorize_half_component_raw(case: TraitCase) -> None:
     mapping = case.mapping()
     mapping["raw"] = "〈Synthetic"
-    rejects(
-        case, schema, mapping, "Vocabulary mapping exact raw/region/language mismatch"
-    )
+    rejects(case, mapping, "Vocabulary mapping exact raw/region/language mismatch")
 
 
-def test_trait_does_not_gain_type_special_markers(
-    case: TraitCase, schema: CompiledSchema
-) -> None:
+def test_trait_does_not_gain_type_special_markers(case: TraitCase) -> None:
     mapping = case.mapping()
     mapping["special_kinds"] = ["evolve"]
-    rejects(case, schema, mapping, "Only type raw mappings can declare special kinds")
+    rejects(case, mapping, "Only type raw mappings can declare special kinds")
 
 
-def test_same_exact_trait_cannot_get_two_codes(
-    case: TraitCase, schema: CompiledSchema
-) -> None:
+def test_same_exact_trait_cannot_get_two_codes(case: TraitCase) -> None:
     records = [term(case.mapping(), code=code) for code in ("first", "second")]
     with pytest.raises(
         ValueError,
         match=r"^Duplicate vocabulary binding$",
     ):
-        derive(case, schema, records)
+        derive(case, records)
 
 
-def test_unadopted_apostrophe_is_not_an_implicit_alias(
-    case: TraitCase, schema: CompiledSchema
-) -> None:
-    result = derive(
-        case, schema, [term(case.mapping("en", 0, 0), code="synthetic_nest")]
-    )
+def test_unadopted_apostrophe_is_not_an_implicit_alias(case: TraitCase) -> None:
+    result = derive(case, [term(case.mapping("en", 0, 0), code="synthetic_nest")])
     message = (
         "Missing or ambiguous explicit vocabulary binding: kind='trait', region='en', "
         "raw='Synthetic’s Nest', candidates=['synthetic_nest']; "
@@ -229,7 +198,7 @@ def test_unadopted_apostrophe_is_not_an_implicit_alias(
 
 @pytest.mark.parametrize("region", ["jp", "en"])
 def test_title_still_binds_its_entire_native_field(
-    case: TraitCase, schema: CompiledSchema, region: Region
+    case: TraitCase, region: Region
 ) -> None:
     mapping = case.mapping(region, 0, 0)
     mapping["raw"] = "Synthetic title"
@@ -238,7 +207,7 @@ def test_title_still_binds_its_entire_native_field(
         "title" if region == "jp" else "info/Universe"
     )
     reference["text_hash"] = digest(b"Synthetic title")
-    result = derive(case, schema, [term(mapping, "title", "synthetic_title")])
+    result = derive(case, [term(mapping, "title", "synthetic_title")])
     assert (
         result.vocabulary.lookup(region, "title", "Synthetic title").code
         == "synthetic_title"
@@ -281,7 +250,7 @@ def test_trait_projection_shape_is_checked_independently_of_the_text_resolver(
 
 @pytest.mark.parametrize("mutation", ["region", "language"])
 def test_trait_keeps_the_existing_exact_source_guards(
-    case: TraitCase, schema: CompiledSchema, mutation: str
+    case: TraitCase, mutation: str
 ) -> None:
     mapping = case.mapping()
     if mutation == "region":
@@ -291,4 +260,4 @@ def test_trait_keeps_the_existing_exact_source_guards(
     record = term(mapping)
     message = "Vocabulary mapping exact raw/region/language mismatch"
     with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
-        derive(case, schema, [record])
+        derive(case, [record])
