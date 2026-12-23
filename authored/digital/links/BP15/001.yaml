@@ -68,24 +68,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:002b4d726bb80139ba2e614f37a5025c7c25e5caa134ef7a0a99ca80782debdb
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d1f194ec91fa9b57e07e47e34e1e6aea8c81e9f31e209a4aea988bb80622e9a6
             parser: translation-svwb-v1
             locator: /data/card_details/90004330/common/name
             text_hash: sha256:f36b3718163308a9c5445eb53a03517a69dfec8c981860c9760bb3a28f4468dc
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:0ae68faaa296c416743647664e6e175f47e739e31131ada252c9b7db1007c6c2
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:917b1622770cb6ba854c26b77bf93c1b686aae8dd8e9d21765d97b2fce506b21
             parser: translation-svwb-v1
             locator: /data/card_details/90004330/common/name
             text_hash: sha256:4cc46d22d10cbfd650885c24a188ac43821c216d75e95464157b75ce47edea15
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:481605fafadda4cda77dffa7cf0ed18da357d24488f0125376695893d78b8132
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:cb558ecf235610c55857311603acc51a90bd9c3274217a65f2cfaf98bf9da154
             parser: translation-svwb-v1
             locator: /data/card_details/90004330/common/name
             text_hash: sha256:4fa1bda844d9aad7fa8d45d9915fd6426c61c08272affa17bae7b58c48e10fd7
@@ -1532,6 +1532,51 @@ records:
     review_level: model_reviewed
     reason: 同一改編卡片概念；單一模型判斷；另一模型以固定種子 5% 抽樣校準（0／97 錯）與 token 型態全量機械掃描接受的未抽中成員。只供瀏覽，不供名。
   - subject:
+      card_id: c:319865b07134557ab902bd215af28f3b
+      face_id:
+      game: svwb
+      official_id: "11144120"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:0a4936f528f25a1f821e7bde30c6a5a0
+          face_id: f:fa5cefe04e31570d912f01f36a6cd89c
+          name_ref:
+            batch_id: sha256:2bf20b2ff9ae9e21be688dbf5a91d4cd7803fa0e253206ecbdcb55e334cbe9c4
+            source_version_id: src:v1:eff3a7d246e7bbd1eb5d644bd2fc268aec608ae0da3056c6357a5bb8ae798234
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:5bee86640af5bb2311ea88a30d60a4fe6fbf57198b41eaca35448546cec05823
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:0182a91660648f5960ecf60342f132387680f1b0d76b587d9c91663f93c8c498
+            parser: translation-svwb-v1
+            locator: /data/card_details/11144120/common/name
+            text_hash: sha256:17bb94dabb9d9a4d6f00e7771bc1f2e6987b0e38175a4eb40bc52598e3954612
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:ce17b2be768e0076965c117b439bded54ba06de27b5824baf92cc85156407488
+            parser: translation-svwb-v1
+            locator: /data/card_details/11144120/common/name
+            text_hash: sha256:2f9ee6664d028cdf0b6901e1fa5029981ca16854454eb25cd5e7e6f7d7b361f5
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:4d5709795687a51deddabc4613bf3a16a2a37d6dce12e904f8f2ef0ee5ebcf70
+            parser: translation-svwb-v1
+            locator: /data/card_details/11144120/common/name
+            text_hash: sha256:ff01fbe9c7655e70fe719ff48db7734f7e010c42938f759cdb7d4ab53fcf3958
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
+  - subject:
       card_id: c:34d2e8261ad353639383068a45e2db0c
       face_id:
       game: sv1
@@ -1823,24 +1868,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:272da2631e4751aec6cdd4b76284ea1dfd50d428a779910950d8514dd38351aa
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:0182a91660648f5960ecf60342f132387680f1b0d76b587d9c91663f93c8c498
             parser: translation-svwb-v1
             locator: /data/card_details/90034310/common/name
             text_hash: sha256:64db7a9486eec3ac1d170d927a1551fc96cd97a792fca8c64bddb2dfc7ff5b77
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:6b0c4625ffeb53cbf776b28a46cc935c7cac1bfe0025553d77ef4a3587f270ac
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:ce17b2be768e0076965c117b439bded54ba06de27b5824baf92cc85156407488
             parser: translation-svwb-v1
             locator: /data/card_details/90034310/common/name
             text_hash: sha256:089f2ab8f639fcca39166f0a8830eb94a1d2cb1fed819dad7836cbcaa6b877dd
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:82d3b12340688f7d0d97af0496c213b9a6b52da996c0d6c1824dee2697d2a96c
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:4d5709795687a51deddabc4613bf3a16a2a37d6dce12e904f8f2ef0ee5ebcf70
             parser: translation-svwb-v1
             locator: /data/card_details/90034310/common/name
             text_hash: sha256:6154cb75abf539e1b156343c29277da774e542ca5f73dbf41164d92394265df2
@@ -2342,6 +2387,51 @@ records:
     review_level: model_reviewed
     reason: 同一改編卡片概念；單一模型判斷；另一模型以固定種子 5% 抽樣校準（0／97 錯）與 token 型態全量機械掃描接受的未抽中成員。只供瀏覽，不供名。
   - subject:
+      card_id: c:4e9c7e82152d5bfb94764f56be8fba7c
+      face_id:
+      game: svwb
+      official_id: "11144120"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:0fdc11bb6bad5fb8b891932e96df546e
+          face_id: f:e6351442d25d568a9ce15346a1a0e92b
+          name_ref:
+            batch_id: sha256:2bf20b2ff9ae9e21be688dbf5a91d4cd7803fa0e253206ecbdcb55e334cbe9c4
+            source_version_id: src:v1:41043bf097bd51570575e12722bd67045cc70c91deee7e3e7174e1bed4f1bd1a
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:5bee86640af5bb2311ea88a30d60a4fe6fbf57198b41eaca35448546cec05823
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:0182a91660648f5960ecf60342f132387680f1b0d76b587d9c91663f93c8c498
+            parser: translation-svwb-v1
+            locator: /data/card_details/11144120/common/name
+            text_hash: sha256:17bb94dabb9d9a4d6f00e7771bc1f2e6987b0e38175a4eb40bc52598e3954612
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:ce17b2be768e0076965c117b439bded54ba06de27b5824baf92cc85156407488
+            parser: translation-svwb-v1
+            locator: /data/card_details/11144120/common/name
+            text_hash: sha256:2f9ee6664d028cdf0b6901e1fa5029981ca16854454eb25cd5e7e6f7d7b361f5
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:4d5709795687a51deddabc4613bf3a16a2a37d6dce12e904f8f2ef0ee5ebcf70
+            parser: translation-svwb-v1
+            locator: /data/card_details/11144120/common/name
+            text_hash: sha256:ff01fbe9c7655e70fe719ff48db7734f7e010c42938f759cdb7d4ab53fcf3958
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
+  - subject:
       card_id: c:506166ef97e359c183800628b4efa3ba
       face_id:
       game: sv1
@@ -2543,24 +2633,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:16b05e6ac2495dd0adcc95f4b4303a264c19386861fbb05ba709445c963d9533
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:4951201ad378f5cef8017dc134dcd58f509a6566837a4e11087f846a57bbae26
             parser: translation-svwb-v1
             locator: /data/card_details/90074310/common/name
             text_hash: sha256:9f331bf84ba4e2fef38d2a9e931973006c0f313a90d07fe05d8649632e022b6b
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:0b8c3b8c6aac239ef2bcdd00b73e42d4a62b9ea06b35dd00b60b26209f7d98f7
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d920f646749a6d9f6cc53e15e11f30112969740d47710837262942d95c7d456b
             parser: translation-svwb-v1
             locator: /data/card_details/90074310/common/name
             text_hash: sha256:2904dab51d5075982d642f62015a2387e701e708fa6f31be6374fcba56c1d2ac
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:4720868cb436ef8edf9ccf0f31f99e64c5eb7da5ad7ef01e63f27f98b248cce2
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:e0dd9a6edeb4ee0dfa1f849babcfe4c45a671063df97bf5f7d262f89499e0ab4
             parser: translation-svwb-v1
             locator: /data/card_details/90074310/common/name
             text_hash: sha256:611d06fd95b43edc958c45d8abce7e212e71f27cb3e6111fdc52eea826d34f78
@@ -2701,6 +2791,51 @@ records:
             text_hash: sha256:37d16ddf70efdebae30b2bebed46ffc7f30f59a1396af28dc539259820d6e528
     review_level: model_reviewed
     reason: 同一改編卡片概念；單一模型判斷；另一模型以固定種子 5% 抽樣校準（0／97 錯）與 token 型態全量機械掃描接受的未抽中成員。只供瀏覽，不供名。
+  - subject:
+      card_id: c:5ba64c28d49654c1a4bc7f273c06cfa8
+      face_id:
+      game: svwb
+      official_id: "11114120"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:3a60b80f3de6542da7ce276bf0d4e461
+          face_id: f:b596fab735435cdc9c621cf88b165fad
+          name_ref:
+            batch_id: sha256:2bf20b2ff9ae9e21be688dbf5a91d4cd7803fa0e253206ecbdcb55e334cbe9c4
+            source_version_id: src:v1:bfc96e14320eff7227d718df6e0b9791fe6d9af91b8f356963e8caa621036c61
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:19a84886b90f83ab0afcc17019831131de4ad41cb187958de5697cbc9eeea2b2
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d1f194ec91fa9b57e07e47e34e1e6aea8c81e9f31e209a4aea988bb80622e9a6
+            parser: translation-svwb-v1
+            locator: /data/card_details/11114120/common/name
+            text_hash: sha256:2d47957eba399e2db9236be6cb39be6b91f2520b67c32b0bf07c401c701f6d1d
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:917b1622770cb6ba854c26b77bf93c1b686aae8dd8e9d21765d97b2fce506b21
+            parser: translation-svwb-v1
+            locator: /data/card_details/11114120/common/name
+            text_hash: sha256:575816b88ac0ad634db7d47aff9e3b8985fe4c67d6fd27b47f5170d7dfeb88d2
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:cb558ecf235610c55857311603acc51a90bd9c3274217a65f2cfaf98bf9da154
+            parser: translation-svwb-v1
+            locator: /data/card_details/11114120/common/name
+            text_hash: sha256:7385790b85e66b0a32693e86c12f5107b20d3c5c74bc45a9427c38357da44072
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
   - subject:
       card_id: c:6798d7035c8b5527852c460581956477
       face_id:
@@ -2948,24 +3083,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:dfecdd612ad096c3e4573aeab35a2613f267f798b46399a8570a364d31de3ece
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:0f1711c86dc6de1e60b12018f44f574f4b4c9cf6378cadc51cb97460623e3e70
             parser: translation-svwb-v1
             locator: /data/card_details/90024310/common/name
             text_hash: sha256:3cc5d0c2b81a8f13a8468ecd13c1b8555073d6b3aeff3cb56fa0a1cc44ab9fdd
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:40328017d5220bd894cab5576938bac356b467fd149904d6f440aabed181081f
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:9a26f447abfa3d1f0f244070ca7aba76c5681dc005fe68f09ad77ad558bfb33a
             parser: translation-svwb-v1
             locator: /data/card_details/90024310/common/name
             text_hash: sha256:42bfa3645720107b650d70df64156e8a58d27d080fde971fedc94a00d7737359
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:31f4ee12b96131d0a8c64ac5c2194b88b45de07a9b7c63f94ec7a2ed6b9001f7
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:cfd5f73c56c9c9b497f5480f41ace4f20fcef0e27a765d828f0a83f9868ccd7d
             parser: translation-svwb-v1
             locator: /data/card_details/90024310/common/name
             text_hash: sha256:2513cf48e30adea003f23e9ee2f314c39ba098f95c98562400d9434255efc433
@@ -3128,24 +3263,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:1c362af85915cf9bfdc507fcb0faf89df75265677be318413e22f083780791f8
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:0f1711c86dc6de1e60b12018f44f574f4b4c9cf6378cadc51cb97460623e3e70
             parser: translation-svwb-v1
             locator: /data/card_details/90021330/common/name
             text_hash: sha256:6074483be07d7d8547f6a26d3dd4289e9c3d8e1e852d7ff0c09669f825a8580c
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:7693c68a891799cd28efd60337e18bcc15a9f42b16e2069c1b635ec9a6078f9f
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:9a26f447abfa3d1f0f244070ca7aba76c5681dc005fe68f09ad77ad558bfb33a
             parser: translation-svwb-v1
             locator: /data/card_details/90021330/common/name
             text_hash: sha256:66ed37c97ada51527f35b8517ae53b5a361cc12aef17b81140374432e82c009e
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:1b79e01fae6a0f22ad04d2744d65578607269def8196f860dcfe34b5c395373a
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:cfd5f73c56c9c9b497f5480f41ace4f20fcef0e27a765d828f0a83f9868ccd7d
             parser: translation-svwb-v1
             locator: /data/card_details/90021330/common/name
             text_hash: sha256:1ed93410cd21ce07ea4948ddb4125953186b7d6bb15af006b6e806a467bb91c3
@@ -3488,24 +3623,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:7fc1db1d8478c6146d01eadee29400effdcfb5ca52bb9310ddcfc6b80d93191a
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:2707dec0e7996dfd16c8fe6aea5b4b5b294fa4046267413897646d6d4fae506b
             parser: translation-svwb-v1
             locator: /data/card_details/90054320/common/name
             text_hash: sha256:923adc9010dbc6781c2206d9b304f848110fe8d3661ba5ff8d56311e73e38df8
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:a9ae41a4bf0b9eab2b536c1e98f947e511b8d8a76ec01069d74fe70fb6bbb94e
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:531a4c2a23fed6152566d74b6661a5d7efe95b26489002d1aa8070872ea534e0
             parser: translation-svwb-v1
             locator: /data/card_details/90054320/common/name
             text_hash: sha256:e2af7876ae44c5da522f59f21e3659dce9db12e22b649cd41443c4adcf0e1eac
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:2b0f8e527c5517cb91a394a2d61227e582fb7973a4ab6a0f9731b0888e85b77b
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d2f240bb45e1fa9ec73f12b2e3126d8a41650101e607cb1d19ec26cde2b2af98
             parser: translation-svwb-v1
             locator: /data/card_details/90054320/common/name
             text_hash: sha256:53b49454c3126da608150ecd6164870512c5741301c313ac93c15b58d017ec9b
@@ -3713,24 +3848,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:2957c043d1549e700c4269dbd44ff38624fbbabb3262423c56d3baf578fea64f
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:45c24d3380217bd2f017139de6ed200c1aaabb928548c64de2f3c386711939db
             parser: translation-svwb-v1
             locator: /data/card_details/90064310/common/name
             text_hash: sha256:6250e21fa436b375cb26abd539d4413018aab6380e9e0a1871316a78df986e8b
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:0b8c3b8c6aac239ef2bcdd00b73e42d4a62b9ea06b35dd00b60b26209f7d98f7
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:47a1dc4f7638d51063bcfe33059789842adafbd8aacfca6874bee66aad0c8131
             parser: translation-svwb-v1
             locator: /data/card_details/90064310/common/name
             text_hash: sha256:0f7108492722046ef4dc4fe50b9efea7586d19fd9b6b0c9d1d63c8926cc3ddfe
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:b80c9bff22aa68f46c3a07eec293b6eb4a26d603860b5d07378d72f06775faaa
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:71ffd25ea8970c735fdbe1000753e8e0ec07f6c2afa921eeff5aad77f78baab9
             parser: translation-svwb-v1
             locator: /data/card_details/90064310/common/name
             text_hash: sha256:290bfb5892a9055fd5907a1a69df7654d9ed92bc38ca4878d6a8f2562f759941
@@ -3917,6 +4052,51 @@ records:
     review_level: model_reviewed
     reason: 同一改編卡片概念；單一模型判斷；另一模型以固定種子 5% 抽樣校準（0／97 錯）與 token 型態全量機械掃描接受的未抽中成員。只供瀏覽，不供名。
   - subject:
+      card_id: c:8d6317d8a773526ea522a5a5e2dec919
+      face_id:
+      game: svwb
+      official_id: "11114120"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:6f6b7a058ac053dca405c3db71dd4d56
+          face_id: f:3dbec42caf455cf2addfe66da151714b
+          name_ref:
+            batch_id: sha256:2bf20b2ff9ae9e21be688dbf5a91d4cd7803fa0e253206ecbdcb55e334cbe9c4
+            source_version_id: src:v1:295e07eb32d19a9bffd49f5ba68ba584b79d92645244c5045497c84901481f67
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:19a84886b90f83ab0afcc17019831131de4ad41cb187958de5697cbc9eeea2b2
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d1f194ec91fa9b57e07e47e34e1e6aea8c81e9f31e209a4aea988bb80622e9a6
+            parser: translation-svwb-v1
+            locator: /data/card_details/11114120/common/name
+            text_hash: sha256:2d47957eba399e2db9236be6cb39be6b91f2520b67c32b0bf07c401c701f6d1d
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:917b1622770cb6ba854c26b77bf93c1b686aae8dd8e9d21765d97b2fce506b21
+            parser: translation-svwb-v1
+            locator: /data/card_details/11114120/common/name
+            text_hash: sha256:575816b88ac0ad634db7d47aff9e3b8985fe4c67d6fd27b47f5170d7dfeb88d2
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:cb558ecf235610c55857311603acc51a90bd9c3274217a65f2cfaf98bf9da154
+            parser: translation-svwb-v1
+            locator: /data/card_details/11114120/common/name
+            text_hash: sha256:7385790b85e66b0a32693e86c12f5107b20d3c5c74bc45a9427c38357da44072
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
+  - subject:
       card_id: c:8ea6e468bb865016ac81a69952b273ef
       face_id:
       game: sv1
@@ -3983,24 +4163,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:1c362af85915cf9bfdc507fcb0faf89df75265677be318413e22f083780791f8
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:0f1711c86dc6de1e60b12018f44f574f4b4c9cf6378cadc51cb97460623e3e70
             parser: translation-svwb-v1
             locator: /data/card_details/90021320/common/name
             text_hash: sha256:e0d9bd55e61fada111bd57b90922a60402f786f1543eb3b25d8c2218be781f85
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:40328017d5220bd894cab5576938bac356b467fd149904d6f440aabed181081f
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:9a26f447abfa3d1f0f244070ca7aba76c5681dc005fe68f09ad77ad558bfb33a
             parser: translation-svwb-v1
             locator: /data/card_details/90021320/common/name
             text_hash: sha256:eb2bfad334e846bf9573bcaac529baf7b700e61e8d493df1f1eea36ac4f4df20
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:1b79e01fae6a0f22ad04d2744d65578607269def8196f860dcfe34b5c395373a
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:cfd5f73c56c9c9b497f5480f41ace4f20fcef0e27a765d828f0a83f9868ccd7d
             parser: translation-svwb-v1
             locator: /data/card_details/90021320/common/name
             text_hash: sha256:d5323fd7787984c783438fa92e9958d3fd8fbe84cc6ee1ac23435e6ab0731593
@@ -5468,24 +5648,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:7e2ac70ded878e0a3ef5e595ddd51d1aeffe1a054ff6f7c44c90b65e913b1159
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:aae813e493375e935516b3b070ec45b1b0d3a03889b7448fc8fd1356acf46485
             parser: translation-svwb-v1
             locator: /data/card_details/90014320/common/name
             text_hash: sha256:f809be428cef81fdd5133ffc8f960786c25281f93a69b87682130a134b854fc3
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:212a72481d306fe614c30925faf503e9c9171eafcab8564367650b3778c5c99b
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:f4c9f66a79918c8cab2e5c7ea3899249c4467ba0949caa1ede8fb284a346b024
             parser: translation-svwb-v1
             locator: /data/card_details/90014320/common/name
             text_hash: sha256:2afbc05cbe1ac61d29b8e28e6d9604d778dc100c6a79d322dc7bf56e37c5b922
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:0c7a32f7dee2b7fce4a9d0ebd89e74ef439dd7e1ca97de97625d7c516a82fdff
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:0a5fdeaeeb1f8be35458b3c412364934b5950cab741721302310b8d48ec2dbb1
             parser: translation-svwb-v1
             locator: /data/card_details/90014320/common/name
             text_hash: sha256:fb5d51cdb80c9b1360cd896eef166c1add1f6ddf7688e8f384630a1d138da6ad
@@ -5873,24 +6053,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:7fc1db1d8478c6146d01eadee29400effdcfb5ca52bb9310ddcfc6b80d93191a
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:2707dec0e7996dfd16c8fe6aea5b4b5b294fa4046267413897646d6d4fae506b
             parser: translation-svwb-v1
             locator: /data/card_details/90054310/common/name
             text_hash: sha256:54e7e7477d906ffe9461d2269b0805168497a211ed92d2260b88d020c5f6a491
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:a9ae41a4bf0b9eab2b536c1e98f947e511b8d8a76ec01069d74fe70fb6bbb94e
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:531a4c2a23fed6152566d74b6661a5d7efe95b26489002d1aa8070872ea534e0
             parser: translation-svwb-v1
             locator: /data/card_details/90054310/common/name
             text_hash: sha256:e691ab5710a338a10fc3ecc730fb662b68b23736b0d6de75a6a52c126362d6c2
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:2b0f8e527c5517cb91a394a2d61227e582fb7973a4ab6a0f9731b0888e85b77b
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d2f240bb45e1fa9ec73f12b2e3126d8a41650101e607cb1d19ec26cde2b2af98
             parser: translation-svwb-v1
             locator: /data/card_details/90054310/common/name
             text_hash: sha256:196fa277cc999f3c666648128588826eff2a87405073b571701bf741e24af5e6
@@ -6503,24 +6683,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:37998fcd2b588b5da9d49a4d1542a6123c922f7e0aa2c621eda24857d3b109e7
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:0f1711c86dc6de1e60b12018f44f574f4b4c9cf6378cadc51cb97460623e3e70
             parser: translation-svwb-v1
             locator: /data/card_details/90021310/common/name
             text_hash: sha256:5e41a8d3dc7c1ae2dd7070246a348a232635d597974aa1d87dee5bdc683b50fb
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:40328017d5220bd894cab5576938bac356b467fd149904d6f440aabed181081f
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:9a26f447abfa3d1f0f244070ca7aba76c5681dc005fe68f09ad77ad558bfb33a
             parser: translation-svwb-v1
             locator: /data/card_details/90021310/common/name
             text_hash: sha256:d370d0b3af42985efe8646119f5bf7d4800c860ca7ae38e069ec0e09610be377
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:1b79e01fae6a0f22ad04d2744d65578607269def8196f860dcfe34b5c395373a
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:cfd5f73c56c9c9b497f5480f41ace4f20fcef0e27a765d828f0a83f9868ccd7d
             parser: translation-svwb-v1
             locator: /data/card_details/90021310/common/name
             text_hash: sha256:5b2da27fec51aed73793be93d969784291afa188311f66100159cdd4410ef748
@@ -7043,24 +7223,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:26f210986cfd1e3a120ef0811c96ac20e4252fabeb87d25a97c2692867edddc8
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:2707dec0e7996dfd16c8fe6aea5b4b5b294fa4046267413897646d6d4fae506b
             parser: translation-svwb-v1
             locator: /data/card_details/90044320/common/name
             text_hash: sha256:2442a5c87afbb55f2de30cce6d77ec825a3c5276aca8cd824063288a1ad9ef26
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:283439bfb2036fab5bbbc705002e52a89165f0ca3f3700b3771ada62601ba04d
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:531a4c2a23fed6152566d74b6661a5d7efe95b26489002d1aa8070872ea534e0
             parser: translation-svwb-v1
             locator: /data/card_details/90044320/common/name
             text_hash: sha256:f3d40dc8c9a284f1eb7e78c0300e4b6744a8b51accae4b64a33a3aaa838c9a22
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:2b0f8e527c5517cb91a394a2d61227e582fb7973a4ab6a0f9731b0888e85b77b
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d2f240bb45e1fa9ec73f12b2e3126d8a41650101e607cb1d19ec26cde2b2af98
             parser: translation-svwb-v1
             locator: /data/card_details/90044320/common/name
             text_hash: sha256:f1f94c1098981ce200127f520ac12222d66876e48ae842800b9050a6fa62f608
@@ -7313,24 +7493,24 @@ records:
         - phase: normal
           lang: en
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:8d715a77a2578567328ca31b06bba6cfeb090d7b59d78779a9c5cbb4d387fd50
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:2707dec0e7996dfd16c8fe6aea5b4b5b294fa4046267413897646d6d4fae506b
             parser: translation-svwb-v1
             locator: /data/card_details/90004320/common/name
             text_hash: sha256:bcfa7cb9a81de6a64b19682dc54dc17910f0f02f24e03ebc5ff767850b0043d6
         - phase: normal
           lang: ja
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:94e7a0c9f43a04829a961af8e760815e4d444764733200787edb8b12ff54567d
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:531a4c2a23fed6152566d74b6661a5d7efe95b26489002d1aa8070872ea534e0
             parser: translation-svwb-v1
             locator: /data/card_details/90004320/common/name
             text_hash: sha256:d24eab6aa3d8f517189c4b8aba2e97a928f9b3110f9d5169b5a97b460e24e758
         - phase: normal
           lang: zh-Hant
           name_ref:
-            batch_id: sha256:11b55c334bbe4ef6211f56350bfe41cc83334bf2c4eafc07ada8ce6c2aac3676
-            source_version_id: src:v1:2b0f8e527c5517cb91a394a2d61227e582fb7973a4ab6a0f9731b0888e85b77b
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d2f240bb45e1fa9ec73f12b2e3126d8a41650101e607cb1d19ec26cde2b2af98
             parser: translation-svwb-v1
             locator: /data/card_details/90004320/common/name
             text_hash: sha256:7b3fcd498e359a232969cea146088e612d7a81b4ea6cab3c37ea2514965d6ccb

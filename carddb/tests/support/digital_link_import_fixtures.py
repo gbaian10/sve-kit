@@ -173,6 +173,7 @@ def make_fixture(  # ruff: ignore[complex-structure,too-many-statements,too-many
                 "data": {
                     "count": catalogue_count,
                     "cards": {"22345678": {}},
+                    "sort_card_id_list": [22345678],
                     "card_details": {
                         "22345678": {
                             "common": {
@@ -197,6 +198,13 @@ def make_fixture(  # ruff: ignore[complex-structure,too-many-statements,too-many
             object_value(item["common"])["card_image_hash"] = "a" * 32
             object_value(item["evo"])["card_image_hash"] = "b" * 32
             item["style_card_list"] = [{"hash": "c" * 32, "evo_hash": "d" * 32}]
+            # The site attaches related cards, some without art, outside its list.
+            related = object_value(parse(canonical(item)))
+            object_value(related["common"]).update(
+                card_id=22345679, card_image_hash="", name=name + " related"
+            )
+            related.update(evo=[], style_card_list=[])
+            details["22345679"] = related
             raw = canonical(document)
         if dual:
             document = object_value(parse(raw))
@@ -209,7 +217,7 @@ def make_fixture(  # ruff: ignore[complex-structure,too-many-statements,too-many
                 name=name if lang == "ja" else "第二個測試譯名",
             )
             details["22345679"] = other
-            data["count"] = 2
+            data.update(count=2, sort_card_id_list=[22345678, 22345679])
             raw = canonical(document)
         resource = replace(
             _resource(
@@ -519,6 +527,7 @@ def catalogue_fixture(
         else:
             data = {
                 "count": 1,
+                "sort_card_id_list": [22345678],
                 "card_details": {
                     "22345678": {
                         "common": {

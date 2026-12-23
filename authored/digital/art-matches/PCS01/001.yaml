@@ -123,22 +123,22 @@ records:
       - official_id: "10734110"
         phase: normal
         style_key: alternate-002
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/82b3487e47b740328b3874b9a119114e.png
-        image_sha256: sha256:7ad3736064e4688807c63d208444f771cc609bae53b801f6e9683eb9581cff0d
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f7159f36f3e3433c8ced79e453a0aede.png
+        image_sha256: sha256:0bfad21295439b7d44f246719a9a4fb641cb54e74d9b3f02a9d0e4fdb9c25c0e
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 225
+        inliers: 265
     complete: false
     review_level: confirmed
-    reason: 協調者複核新舊配對，裁決採納同圖。
+    reason: 官方更換圖片後重新比對並目視，維持同圖。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     manual_review:
-      source: 協調者複核新舊配對，裁決採納同圖。
-      reviewed_on: "2026-11-29"
+      source: 2026-12-24 官方換圖後複核，協調者裁決
+      reviewed_on: "2026-12-24"
       matched_candidates:
         - official_id: "10734110"
           phase: normal

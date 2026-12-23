@@ -4,7 +4,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
-from sve_carddb.core.json import array, canonical, object_value
+from sve_carddb.core.json import array, canonical, integer, object_value
 from sve_carddb.domains.digital.links.evidence import (
     Name,
     PageRef,
@@ -60,7 +60,10 @@ def complete_inventory(  # ruff: ignore[complex-structure] -- provider-specific 
                 raise ValueError("Digital candidate catalogue pagination is invalid")
             counts[lang].add(count)
             offsets[lang].add(int(offset[0]))
-            identifiers[lang].update(object_value(data["card_details"]))
+            # card_details also carries related cards outside the counted list.
+            identifiers[lang].update(
+                str(integer(card)) for card in array(data["sort_card_id_list"])
+            )
         else:
             ids = [object_value(c).get("card_id") for c in array(data.get("cards"))]
             if len({canonical(identifier) for identifier in ids}) != len(ids):

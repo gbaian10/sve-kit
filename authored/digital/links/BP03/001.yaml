@@ -2477,6 +2477,51 @@ records:
     review_level: model_reviewed
     reason: 同一改編卡片概念；兩個不同廠商模型各自逐筆看圖與卡文判斷一致，包含有證據改判與審核擴查。只供瀏覽，不供名。
   - subject:
+      card_id: c:65c2e71f1d0a50a6946902f9c54170cf
+      face_id:
+      game: svwb
+      official_id: "11104110"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:3fa9798064495992ba07439f288c7318
+          face_id: f:a6b7970c03f85101b71e461f0838bd51
+          name_ref:
+            batch_id: sha256:2bf20b2ff9ae9e21be688dbf5a91d4cd7803fa0e253206ecbdcb55e334cbe9c4
+            source_version_id: src:v1:2bcd1fbcff4b5d2bef88558458d614d634a6b79e8917f75df607fbf241f6a60f
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:372bb98002518c15308f6ae90a5a50da543cbafdc408b8d61a0c71f649e23b69
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:899d8756d394081192341a866189625e1d212941b91dc5bac6179d95a77edea0
+            parser: translation-svwb-v1
+            locator: /data/card_details/11104110/common/name
+            text_hash: sha256:fbd67cdb6c876b6aa53d25c379c24ebc5460ceaf535685f0b5ea333d4b593ba2
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:5d0a1fdce3eda615b42f6fdbee8744d4b4fe88c2138ac196a8d57f9ee89b840e
+            parser: translation-svwb-v1
+            locator: /data/card_details/11104110/common/name
+            text_hash: sha256:e95bc1bdeefefbb323c02d60c7044834a598c0288f92feb3ac10b6a268e57e9e
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:dd5d40963511777b253f48573e6692d603b88f3402bf9093588230b96c3010e6
+            parser: translation-svwb-v1
+            locator: /data/card_details/11104110/common/name
+            text_hash: sha256:1bd5dc65973723f416a6de424db57527fc944d22cc56e4019a52be61791d9c9f
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
+  - subject:
       card_id: c:66e76ef2b8285972982f703ec1b2b9cf
       face_id:
       game: sv1
@@ -6751,6 +6796,51 @@ records:
             text_hash: sha256:28d6554a456a5de02bdd786eb3dd1be3d99335409482a4ff9b7d695d6fad5e15
     review_level: model_reviewed
     reason: 同一改編卡片概念；兩個不同廠商模型各自逐筆看圖與卡文判斷一致，包含有證據改判與審核擴查。只供瀏覽，不供名。
+  - subject:
+      card_id: c:fd11d50ecaec5e25a5148e4486e17fd8
+      face_id:
+      game: svwb
+      official_id: "11104110"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:15be348f5d1e51e1b553746e4ef44167
+          face_id: f:491431e17a09505b8e93c2bcb148e740
+          name_ref:
+            batch_id: sha256:2bf20b2ff9ae9e21be688dbf5a91d4cd7803fa0e253206ecbdcb55e334cbe9c4
+            source_version_id: src:v1:5dd747b157548eea4f90ddb8d1a67e0304e46c41fc3e16568f050acee39d3928
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:372bb98002518c15308f6ae90a5a50da543cbafdc408b8d61a0c71f649e23b69
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:899d8756d394081192341a866189625e1d212941b91dc5bac6179d95a77edea0
+            parser: translation-svwb-v1
+            locator: /data/card_details/11104110/common/name
+            text_hash: sha256:fbd67cdb6c876b6aa53d25c379c24ebc5460ceaf535685f0b5ea333d4b593ba2
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:5d0a1fdce3eda615b42f6fdbee8744d4b4fe88c2138ac196a8d57f9ee89b840e
+            parser: translation-svwb-v1
+            locator: /data/card_details/11104110/common/name
+            text_hash: sha256:e95bc1bdeefefbb323c02d60c7044834a598c0288f92feb3ac10b6a268e57e9e
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:dd5d40963511777b253f48573e6692d603b88f3402bf9093588230b96c3010e6
+            parser: translation-svwb-v1
+            locator: /data/card_details/11104110/common/name
+            text_hash: sha256:1bd5dc65973723f416a6de424db57527fc944d22cc56e4019a52be61791d9c9f
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
   - subject:
       card_id: c:fd57788e0f2b564fb2b3de7879b59831
       face_id:

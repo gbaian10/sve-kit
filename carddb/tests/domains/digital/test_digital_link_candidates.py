@@ -117,7 +117,7 @@ def test_frozen_catalogue_outside_selected_targets_is_checked(
             if lang == "zh-Hant":
                 other_common["name"] = ""
             details["22345679"] = other
-            data["count"] = 2
+            data.update(count=2, sort_card_id_list=[22345678, 22345679])
         elif change in {"class", "unknown_class"}:
             common["class"] = 5 if change == "class" else 99
         elif change == "type":
@@ -294,6 +294,24 @@ def test_catalogue_pagination_requires_integer_count(
         ValueError, match=r"^Digital candidate catalogue pagination is invalid$"
     ):
         complete_inventory(sources, review_context(sources), "svwb")
+
+
+def test_catalogue_count_excludes_attached_related_cards(
+    baseline: Fixture, tmp_path: Path
+) -> None:
+
+    def transform(data: dict[str, JsonValue], _language: str) -> None:
+        details = object_value(data["card_details"])
+        related = object_value(parse(canonical(details["22345678"])))
+        object_value(related["common"])["card_id"] = 22345679
+        details["22345679"] = related
+
+    fixture = catalogue_fixture(
+        copied(baseline, tmp_path / "repo"), transform=transform
+    )
+    sources = fixture.sources()
+    names = complete_inventory(sources, review_context(sources), "svwb")
+    assert {official for _, official, _, _ in names} == {"22345678", "22345679"}
 
 
 def test_catalogue_requires_japanese(
