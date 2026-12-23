@@ -19,9 +19,6 @@ use sve_engine::game::internal::{Answer, CardPlay, InputDomain, InstructionOutco
 use sve_engine::game::{Game, View};
 use sve_engine::ir::PlayerId;
 
-#[path = "support/rule_fixtures.rs"]
-mod rule_fixtures;
-
 #[path = "token_creation/banish_observed.rs"]
 mod banish_observed;
 #[path = "token_creation/paid_x.rs"]
