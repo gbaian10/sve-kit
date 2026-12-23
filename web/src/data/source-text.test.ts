@@ -20,6 +20,34 @@ async function origin(region: "jp" | "en" = "en", input: JsonObject = fixture) {
   return value
 }
 
+it.each(["bad_hash", "missing_source_file", "shared_translation_region"])(
+  "rejects %s at manifest admission",
+  async (mutation) => {
+    const input: JsonObject = structuredClone(fixture)
+    const manifest = objectValue(input["manifest"])
+    const files = arrayValue(manifest["files"])
+    const file = files
+      .map((raw) => objectValue(raw))
+      .find((f) => f["key"] === "detail/en/family-BP02/0")
+    if (!file) throw new Error("missing synthetic descriptor")
+    const ref = objectValue(arrayValue(file["source_refs"])[0])
+    if (mutation === "bad_hash") ref["sha256"] = `sha256:${"0".repeat(64)}`
+    else if (mutation === "missing_source_file")
+      manifest["files"] = files.filter((raw) => objectValue(raw)["key"] !== ref["key"])
+    else {
+      const common = files
+        .map((raw) => objectValue(raw))
+        .find((f) => f["purpose"] === "translation")
+      if (!common) throw new Error("missing shared translation")
+      common["region"] = "en"
+    }
+    const { client } = await annotatedOrigin(input, "en")
+    await client.load()
+    expect(client.status()).toMatchObject({ state: "error", kind: "corrupt" })
+    expect(client.snapshot()).toBeNull()
+  },
+)
+
 describe.each([false, true])("one-hop source presentation (scoped %s)", (scoped) => {
   const createResolver = (
     client: Parameters<typeof sharedAnnotatedTextResolver>[0],
@@ -84,34 +112,6 @@ describe.each([false, true])("one-hop source presentation (scoped %s)", (scoped)
     expect(result?.counterpart).toEqual(result?.translated)
     expect(result?.original.annotation?.["id"]).not.toBe(result?.counterpart?.annotation?.["id"])
   })
-
-  it.each(["bad_hash", "missing_source_file", "shared_translation_region"])(
-    "rejects %s at manifest admission",
-    async (mutation) => {
-      const input: JsonObject = structuredClone(fixture)
-      const manifest = objectValue(input["manifest"])
-      const files = arrayValue(manifest["files"])
-      const file = files
-        .map((raw) => objectValue(raw))
-        .find((f) => f["key"] === "detail/en/family-BP02/0")
-      if (!file) throw new Error("missing synthetic descriptor")
-      const ref = objectValue(arrayValue(file["source_refs"])[0])
-      if (mutation === "bad_hash") ref["sha256"] = `sha256:${"0".repeat(64)}`
-      else if (mutation === "missing_source_file")
-        manifest["files"] = files.filter((raw) => objectValue(raw)["key"] !== ref["key"])
-      else {
-        const common = files
-          .map((raw) => objectValue(raw))
-          .find((f) => f["purpose"] === "translation")
-        if (!common) throw new Error("missing shared translation")
-        common["region"] = "en"
-      }
-      const { client } = await annotatedOrigin(input, "en")
-      await client.load()
-      expect(client.status()).toMatchObject({ state: "error", kind: "corrupt" })
-      expect(client.snapshot()).toBeNull()
-    },
-  )
 
   it("rejects a source whose manifest scope disagrees with its decoded owner", async () => {
     const input: JsonObject = structuredClone(fixture)

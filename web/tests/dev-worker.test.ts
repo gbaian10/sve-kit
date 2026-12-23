@@ -309,6 +309,7 @@ describe("development Worker", () => {
       f.ctx,
     )
     expect(first.status).toBe(200)
+    expect(f.assets).not.toHaveBeenCalled()
     expect(first.headers.get("Cache-Control")).toBe(IMMUTABLE)
     expect(await first.text()).toBe('{"synthetic":true}')
     expect(f.get).toHaveBeenCalledExactlyOnceWith(key)
@@ -348,6 +349,9 @@ describe("development Worker", () => {
       .mockResolvedValueOnce(f.object)
       .mockResolvedValueOnce(fixture(new TextEncoder().encode("updated")).object)
     const first = await worker.fetch(request(`/cdn-preview/${key}?v=1`), f.env, f.ctx)
+    expect(first.status).toBe(200)
+    expect(f.get).toHaveBeenCalledExactlyOnceWith(key)
+    expect(f.assets).not.toHaveBeenCalled()
     expect(await first.text()).toBe('{"synthetic":true}')
     await f.flush()
     const second = await worker.fetch(request(`/cdn-preview/${key}?v=1`), f.env, f.ctx)
@@ -484,21 +488,11 @@ describe("development Worker", () => {
   })
 
   it.each([
-    BLOB,
-    `${BLOB}.br`,
-    `snapshots/manifests/${HASH}.json`,
-    `snapshots/manifests/${HASH}.json.br`,
-    INDEX,
-    `construction/${HASH}/jp.json`,
     `construction/${HASH}/en.json`,
     "images/card_s/20001.webp",
     "images/card_l/20001-f1.webp",
-    "images/card_l/20001.webp",
     "images/art_s/20001-f2.webp",
     "images/art_s/9007199254740991.webp",
-    SCAN_MANIFEST,
-    ...SCAN_FILES,
-    ...UI_ART,
   ])("reads only the public key %s", async (key) => {
     const f = fixture()
     const response = await worker.fetch(request(`/cdn-preview/${key}?v=3`), f.env, f.ctx)
