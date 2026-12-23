@@ -1,19 +1,24 @@
+use super::condition_query_batch3::Choices;
 use super::*;
 use core::iter::once;
+const CHOICES: Choices = Choices {
+    reverse_order: true,
+    first_mode: false,
+};
 
-const CONTROLS: [(&str, &str, &[&str], u8); 4] = [
+const CONTROLS: [(&str, &str, &[&str], u8); 2] = [
     ("plain", "普通の仲間", &[], 2),
-    ("evolution-BP11-077", "異形", &[], 1),
     ("wilderness", "荒野の仲間", &["荒野"], 2),
-    ("horse", "ウマ娘の仲間", &["ウマ娘"], 2),
 ];
 fn prepared() -> &'static SelectedEffects {
     static READY: OnceLock<SelectedEffects> = OnceLock::new();
     READY.get_or_init(|| {
         let(mut snapshot,keywords,mut input)=inputs().clone();
         for(number,name,traits,cost) in CONTROLS {
-            snapshot.push_str(&json!({"number":number,"faces":[{"name":name,"card_class":"ニュートラル","card_type":"フォロワー","traits":traits,"cost":cost.to_string(),"power":"3","hp":"6","text":null,"sections":[]}]}).to_string());snapshot.push('\n');
-            input["documents"].as_array_mut().unwrap().push(json!([format!("{number}.yaml"),json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()]));
+            append(&mut snapshot, &mut input, number, &json!({
+                "name":name,"card_class":"ニュートラル","card_type":"フォロワー","traits":traits,
+                "cost":cost.to_string(),"power":"3","hp":"6","text":null,"sections":[]
+            }));
         }
         repository::selection_with_rules_from(&snapshot, &keywords, &input)
     })
@@ -41,80 +46,11 @@ fn fixture(state: &Value) -> Game {
     })
     .unwrap();
     for (number, ..) in CONTROLS {
-        // The external evolution producer receives its intrinsic program below.
-        if number != "evolution-BP11-077" {
-            game.load_internal_card(number, &empty).unwrap();
-        }
+        game.load_internal_card(number, &empty).unwrap();
     }
-    let mut tree = expanded::tree().clone();
-    tree["cards"] = json!({"evolution-BP11-077":tree["cards"]["synthetic-evolution"]});
-    let program = lowerer()
-        .lower(&tree)
-        .unwrap()
-        .remove("evolution-BP11-077")
-        .unwrap();
-    game.load_internal_card("evolution-BP11-077", &program)
-        .unwrap();
     game
 }
-fn finish(game: &mut Game, mut play: CardPlay, targets: &[&str]) -> CardPlay {
-    let mut next = targets.iter();
-    while let CardPlay::Awaiting(q) = &play {
-        let answer = match &q.domain {
-            InputDomain::DeclareName(_) => panic!("unexpected card name declaration"),
-            InputDomain::DiceReroll { .. } => panic!("unexpected fixture dice reroll"),
-            InputDomain::WardEntry { .. } => Answer::WardEntry(false),
-            InputDomain::OptionalCost => Answer::OptionalCost(true),
-            InputDomain::CostMaterials(d) => Answer::CostMaterials(
-                d.members
-                    .iter()
-                    .take(usize::try_from(d.cardinality.minimum.0).unwrap())
-                    .map(|m| m.handle)
-                    .collect(),
-            ),
-            InputDomain::Targets(d) if d.members.is_empty() && d.cardinality.minimum == Nat(0) => {
-                Answer::Targets(vec![])
-            }
-            InputDomain::Targets(d) => {
-                let Some(wanted) = next.next() else {
-                    panic!("each target has an independent printed expectation")
-                };
-                let handle = d
-                    .members
-                    .iter()
-                    .find(|m| m.card.as_deref() == Some(*wanted))
-                    .unwrap()
-                    .handle;
-                Answer::Targets(vec![handle])
-            }
-            InputDomain::Order(cards) => {
-                Answer::Order(cards.iter().rev().map(|c| c.handle).collect())
-            }
-            InputDomain::Abilities(_)
-            | InputDomain::ResourceEntryPayment { .. }
-            | InputDomain::Quick { .. }
-            | InputDomain::BeforeDraw
-            | InputDomain::Pending(_)
-            | InputDomain::TriggerQuota(_)
-            | InputDomain::Integer(_)
-            | InputDomain::DamageReplacements(_)
-            | InputDomain::DriveTrigger { .. }
-            | InputDomain::Search(_)
-            | InputDomain::SearchPartition(_)
-            | InputDomain::Distribution(_)
-            | InputDomain::SearchReplacement
-            | InputDomain::TokenCapacity { .. }
-            | InputDomain::Modes { .. } => panic!("unexpected printed question"),
-        };
-        play = game.answer_internal_card(q.actor, q.token, answer).unwrap();
-    }
-    assert!(
-        next.next().is_none(),
-        "every expected target question was asked"
-    );
-    play
-}
-
+#[track_caller]
 fn vehicle(number: &str, keyword: &str, power: u8, hp: u8) {
     for wilderness in [false, true] {
         let card = if wilderness { "wilderness" } else { "plain" };
@@ -127,7 +63,7 @@ fn vehicle(number: &str, keyword: &str, power: u8, hp: u8) {
         let p = game
             .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
             .unwrap();
-        resolved(finish(&mut game, p, &[card]));
+        resolved(CHOICES.finish(&mut game, p, &[card]));
         let v = game.projection(View::Referee).unwrap();
         assert_eq!(
             v["objects"]["ally"]["power"],
@@ -156,15 +92,19 @@ fn vehicle(number: &str, keyword: &str, power: u8, hp: u8) {
 fn bp11_p33_grants_ward_before_the_selected_wilderness_health_bonus() {
     vehicle("BP11-P33", "守護", 3, 7);
 }
-fn look_position(number: &str, pool: &[&str]) -> Value {
-    let mut initial = position(
-        number,
-        if number == "BP02-003" {
-            "field"
-        } else {
-            "hand"
-        },
-    );
+fn start_trigger(g: &mut Game, number: &str) -> CardPlay {
+    let q = g.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &q.domain else {
+        panic!("printed trigger")
+    };
+    let handle = options.iter().find(|o| o.card == number).unwrap().handle;
+    g.answer_internal_card(q.actor, q.token, Answer::Pending(handle))
+        .unwrap()
+}
+#[test]
+fn bp22_103_reads_printed_ward_on_private_deck_members() {
+    let pool = ["BP01-086", "BP01-009", "BP01-071"];
+    let mut initial = position("BP22-103", "hand");
     initial["players"]["P1"]["zones"]["deck"] = json!(
         pool.iter()
             .enumerate()
@@ -172,141 +112,15 @@ fn look_position(number: &str, pool: &[&str]) -> Value {
             .chain(once(json!({"id":"tail","card":"plain"})))
             .collect::<Vec<_>>()
     );
-    if number == "BP06-004" {
-        initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"fairy","card":"BP01-T02"}]);
-    }
-    if number == "BP03-070" {
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP03-069"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":number}]);
-    }
-    if number == "BP02-003" {
-        initial["turn"]["active"] = json!("P2");
-        initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"execution","card":"BP01-169"}]);
-    }
-    initial
-}
-fn start_look(game: &mut Game, number: &str) -> CardPlay {
-    if number == "BP02-003" {
-        let destruction = game
-            .play_internal_card("execution", PlayerId { seat: 2 })
-            .unwrap();
-        resolved(finish(game, destruction, &["BP02-003"]));
-        game.resume_internal_card().unwrap();
-    } else if number == "BP03-070" {
-        // Its already admitted real base supplies the printed evolution cost.
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
-            )
-            .unwrap()
-            .outcome,
-            "resolved",
-            "the real base produces this evolution trigger"
-        );
-    } else {
-        let entry = game
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        assert!(
-            matches!(finish(game, entry, &[]), CardPlay::Entered(_)),
-            "the real source enters before its observation fanfare"
-        );
-    }
-    start_trigger(game, number)
-}
-fn pay_look_costs(game: &mut Game, mut play: CardPlay) -> CardPlay {
-    while let CardPlay::Awaiting(choice) = &play {
-        let answer = if matches!(&choice.domain, InputDomain::OptionalCost) {
-            Answer::OptionalCost(true)
-        } else if let InputDomain::CostMaterials(materials) = &choice.domain {
-            assert_eq!(
-                materials.members.len(),
-                1,
-                "the real Fairy token is the sole payment material"
-            );
-            Answer::CostMaterials(vec![materials.members[0].handle])
-        } else {
-            break;
-        };
-        play = game
-            .answer_internal_card(choice.actor, choice.token, answer)
-            .unwrap();
-    }
-    play
-}
-fn assert_look_result(
-    view: &Value,
-    number: &str,
-    pool: &[&str],
-    chosen: Option<&str>,
-    bottom: bool,
-) {
-    let chosen_index = chosen.map(|card| {
-        pool.iter()
-            .position(|candidate| *candidate == card)
-            .unwrap()
-    });
-    assert_eq!(
-        view["P1"]["hand"],
-        json!(
-            chosen_index
-                .filter(|_| number != "BP02-003")
-                .map(|index| vec![format!("deck-{index}")])
-                .unwrap_or_default()
-        ),
-        "only a selected hand destination produces a hand card"
-    );
-    if number == "BP02-003" {
-        let id = format!("deck-{}", chosen_index.unwrap());
-        assert_eq!(
-            view["P1"]["field"],
-            json!([id]),
-            "the selected Elf follower enters the field"
-        );
-        assert_eq!(
-            view["P1"]["cemetery"],
-            json!(["source"]),
-            "the real Lastword source remains in the cemetery"
-        );
-    }
-    let mut remaining = pool
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| Some(*index) != chosen_index)
-        .map(|(index, _)| format!("deck-{index}"))
-        .collect::<Vec<_>>();
-    let expected = if bottom {
-        remaining.reverse();
-        let mut expected = vec!["tail".to_owned()];
-        expected.extend(remaining);
-        expected
-    } else {
-        remaining.push("tail".to_owned());
-        remaining
-    };
-    assert_eq!(
-        view["P1"]["deck"],
-        json!(expected),
-        "the remaining cards preserve the printed destination and chosen order"
-    );
-    if number == "BP06-004" {
-        assert_eq!(
-            view["P1"]["ex"],
-            json!([]),
-            "the Fairy token leaves EX as payment"
-        );
-        assert!(
-            view["objects"].get("fairy").is_none(),
-            "the paid Fairy token disappears"
-        );
-    }
-}
-fn look(number: &str, pool: &[&str], eligible: &[&str], chosen: Option<&str>, bottom: bool) {
-    let initial = look_position(number, pool);
     let mut game = fixture(&initial);
-    let initial_play = start_look(&mut game, number);
-    let CardPlay::Awaiting(choice) = pay_look_costs(&mut game, initial_play) else {
+    let entry = game
+        .play_internal_card("source", PlayerId { seat: 1 })
+        .unwrap();
+    assert!(
+        matches!(CHOICES.finish(&mut game, entry, &[]), CardPlay::Entered(_)),
+        "the real source enters before its observation fanfare"
+    );
+    let CardPlay::Awaiting(choice) = start_trigger(&mut game, "BP22-103") else {
         panic!("private Look choice")
     };
     let InputDomain::Targets(domain) = &choice.domain else {
@@ -332,44 +146,23 @@ fn look(number: &str, pool: &[&str], eligible: &[&str], chosen: Option<&str>, bo
             .iter()
             .map(|member| member.card.as_deref().unwrap())
             .collect::<Vec<_>>(),
-        eligible,
+        ["BP01-086"],
         "the complete offered set matches the printed filters"
     );
-    let handles = chosen
-        .map(|card| {
-            vec![
-                domain
-                    .members
-                    .iter()
-                    .find(|member| member.card.as_deref() == Some(card))
-                    .unwrap()
-                    .handle,
-            ]
-        })
-        .unwrap_or_default();
+    let handles = vec![domain.members[0].handle];
     let selected_play = game
         .answer_internal_card(choice.actor, choice.token, Answer::Targets(handles))
         .unwrap();
-    resolved(finish(&mut game, selected_play, &[]));
+    resolved(CHOICES.finish(&mut game, selected_play, &[]));
     let view = game.projection(View::Referee).unwrap();
-    assert_look_result(&view, number, pool, chosen, bottom);
-}
-fn start_trigger(g: &mut Game, number: &str) -> CardPlay {
-    let q = g.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &q.domain else {
-        panic!("printed trigger")
-    };
-    let handle = options.iter().find(|o| o.card == number).unwrap().handle;
-    g.answer_internal_card(q.actor, q.token, Answer::Pending(handle))
-        .unwrap()
-}
-#[test]
-fn bp22_103_reads_printed_ward_on_private_deck_members() {
-    look(
-        "BP22-103",
-        &["BP01-086", "BP01-009", "BP01-071"],
-        &["BP01-086"],
-        Some("BP01-086"),
-        true,
+    assert_eq!(
+        view["P1"]["hand"],
+        json!(["deck-0"]),
+        "the selected Ward follower reaches the hand"
+    );
+    assert_eq!(
+        view["P1"]["deck"],
+        json!(["tail", "deck-2", "deck-1"]),
+        "the remaining cards go to the bottom in reverse order"
     );
 }
