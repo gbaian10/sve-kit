@@ -3,7 +3,6 @@
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
-from time import perf_counter
 from typing import TYPE_CHECKING, override
 
 import pytest
@@ -203,7 +202,7 @@ def test_text_only_update_reuses_current_and_previous_without_image_io(
 ) -> None:
     export(images, roots, step=0, brotli=python_brotli())
     first = load_export(roots.preview)
-    fake = DelayedS3()
+    fake = DelayedS3(delay=0)
     ready(fake, roots)
     with memory_store(fake) as store:
         upload(store, first)
@@ -225,14 +224,11 @@ def test_text_only_update_reuses_current_and_previous_without_image_io(
             return original(path)
 
         monkeypatch.setattr(Path, "read_bytes", no_images)
-        started = perf_counter()
         third = load_export(roots.preview)
-        validated = perf_counter()
         assert previous_only & declared(third)
         expected = {m.key for m in third.members} - declared(first) - declared(second)
         fake.requests.clear()
         result = upload(store, third)
-        finished = perf_counter()
     writes = {key for method, key in fake.requests if method == "PUT"}
     reads = [key for method, key in fake.requests if method == "GET"]
     construction = {member.key for member in third.construction}
@@ -251,12 +247,6 @@ def test_text_only_update_reuses_current_and_previous_without_image_io(
     assert result["written_files"] == len(expected | construction)
     assert fake.requests[-2:] == [("PUT", INDEX), ("GET", INDEX)]
     assert not any(key.startswith("images/") for _, key in fake.requests)
-    print(  # ruff: ignore[print] -- acceptance evidence contains counts and synthetic timings only
-        f"text-only fake SDK, 20ms/request: local={validated - started:.3f}s, "
-        f"remote={finished - validated:.3f}s, total={finished - started:.3f}s; "
-        f"GET={len(reads)}, PUT={len(writes)}, new JSON/br={len(expected)}, "
-        f"image requests=0, bitmap reads=0"
-    )
 
 
 # Differing bytes and a 412 without an object are covered by the upload and parallel tests.
@@ -309,7 +299,6 @@ def test_bad_retained_manifests_stop_before_any_put(
     fake = DelayedS3(delay=0)
     ready(fake, roots)
     with memory_store(fake) as store:
-        upload(store, first)
         entry = dict(first.entry)
         raw = manifest(first)
         if damage == "schema":
@@ -335,9 +324,7 @@ def test_bad_retained_manifests_stop_before_any_put(
         if damage == "manifest-path":
             entry["manifest_path"] = "snapshots/manifests/" + "f" * 64 + ".json"
         key = string(entry["manifest_path"])
-        if damage == "missing":
-            fake.objects.pop(key, None)
-        else:
+        if damage != "missing":
             fake.objects[key] = Stored(
                 b"broken" if damage == "hash" else content, '"damaged"', JSON_HEADERS
             )
@@ -349,7 +336,6 @@ def test_bad_retained_manifests_stop_before_any_put(
             INDEX_HEADERS,
         )
         export(images, roots, step=1, brotli=python_brotli())
-        fake.requests.clear()
         with pytest.raises(
             ExportError, match=r"manifest|Manifest|length conflicts|payload path|format"
         ):

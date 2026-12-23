@@ -3,7 +3,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
-from time import perf_counter
 from typing import TYPE_CHECKING
 
 import pytest
@@ -37,15 +36,13 @@ def test_cli_jobs_bounds_concurrency_with_identical_writes_and_summary(
     loaded = load_export(roots.preview)
     summaries = []
     objects = []
-    timings = []
     for jobs in (1, 16):
-        fake = DelayedS3()
+        fake = DelayedS3(delay=0) if jobs == 1 else DelayedS3()
         ready(fake, roots)
         with monkeypatch.context() as patch:
             install_mock_sdk(patch, fake)
             patch.setenv("SVE_R2_ACCESS_KEY_ID", CREDENTIALS.access_key)
             patch.setenv("SVE_R2_SECRET_ACCESS_KEY", CREDENTIALS.secret_key)
-            start = perf_counter()
             result = CliRunner().invoke(
                 app,
                 [
@@ -62,7 +59,6 @@ def test_cli_jobs_bounds_concurrency_with_identical_writes_and_summary(
                     str(jobs),
                 ],
             )
-            timings.append(perf_counter() - start)
         assert result.exit_code == 0, result.output
         summaries.append(json.loads(result.stdout))
         assert "Upload:" in result.stderr
@@ -88,9 +84,6 @@ def test_cli_jobs_bounds_concurrency_with_identical_writes_and_summary(
             if key not in {INDEX, INVENTORY}
         )
         == local["json_bytes"] + local["construction_bytes"]
-    )
-    print(  # ruff: ignore[print] -- record acceptance timings without object contents
-        f"20 ms/request: jobs=1 {timings[0]:.3f}s; jobs=16 {timings[1]:.3f}s"
     )
 
 
