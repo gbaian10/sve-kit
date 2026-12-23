@@ -971,14 +971,11 @@ export class SearchEngine {
       const index = catalogWork(
         "SearchIndex",
         () =>
-          new SearchIndex(
-            sealedBootstrap,
-            request.edition,
-            errataCards,
+          new SearchIndex(sealedBootstrap, request.edition, errataCards, (cards) =>
             selectRestrictions(
               manifest,
               (table) => sealedBootstrap.rows(table),
-              sealedBootstrap.index(),
+              cards,
               request.edition,
             ),
           ),
@@ -987,19 +984,21 @@ export class SearchEngine {
       signal.throwIfAborted()
       const background = bootstrap
       bootstrap = undefined
-      const mediaFiles = new Map(
-        [...files].filter(([, file]) =>
-          arrayValue(file["row_counts"]).some((count) => arrayValue(count)[0] === "printing_image"),
-        ),
-      )
-      for (const file of [...mediaFiles.values()]) {
-        for (const raw of arrayValue(file["dependencies"])) {
-          const ref = objectValue(raw)
-          const key = stringValue(ref["key"])
-          const dependency = files.get(key)
-          if (!dependency || dependency["sha256"] !== ref["sha256"])
-            throw new SnapshotError("shape", "media dependency")
-          mediaFiles.set(key, dependency)
+      // Only a custom plan can replace descriptors after readManifest checked their references.
+      if (this.plan !== defaultPlan) {
+        for (const file of files.values()) {
+          if (
+            !arrayValue(file["row_counts"]).some(
+              (count) => arrayValue(count)[0] === "printing_image",
+            )
+          )
+            continue
+          for (const raw of arrayValue(file["dependencies"])) {
+            const ref = objectValue(raw)
+            const dependency = files.get(stringValue(ref["key"]))
+            if (!dependency || dependency["sha256"] !== ref["sha256"])
+              throw new SnapshotError("shape", "media dependency")
+          }
         }
       }
       const printingsGate = Promise.withResolvers<undefined>()

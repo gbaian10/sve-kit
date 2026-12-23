@@ -2205,7 +2205,7 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
   const languages = [...new Set([...builder.units.values()].map((unit) => unit.lang))].sort(
     compareCodePoints,
   )
-  const manifest: JsonObject = {
+  const manifest = {
     format_version: FORMAT,
     data_version: dataVersion,
     published_at: publishedAt,
@@ -2273,7 +2273,7 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
       ]),
     ),
     changes_ref: null,
-  }
+  } satisfies JsonObject
   const manifestBytes = canonical(manifest)
   const manifestHash = digest(manifestBytes)
   const manifestPath = `snapshots/manifests/${manifestHash.slice(7)}.json`
@@ -2289,10 +2289,10 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
     data_version: dataVersion,
     published_at: publishedAt,
     format_version: FORMAT,
-    required_capabilities: manifest["required_capabilities"],
+    required_capabilities: manifest.required_capabilities,
     manifest_path: manifestPath,
     manifest_sha256: manifestHash,
-    engine_support_target: manifest["engine_support_target"],
+    engine_support_target: manifest.engine_support_target,
   }
   files.set(
     "snapshots/versions/index.json",

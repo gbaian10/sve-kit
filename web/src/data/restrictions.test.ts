@@ -62,7 +62,7 @@ it("filters every printing of the known restriction, with identical encoded/rest
     synthetic: true,
   })
   expect([...selection.cards]).toEqual(["c:bp01-021"])
-  const index = new SearchIndex(bootstrap, "jp", new Set(), selection)
+  const index = new SearchIndex(bootstrap, "jp", new Set(), () => selection)
   const query = {
     state: { ...DEFAULT_QUERY, restrictionsOnly: true },
     edition: "jp" as const,

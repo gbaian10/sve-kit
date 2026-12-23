@@ -619,11 +619,12 @@ function build(
   bootstrap: BootstrapColumns,
   edition: Region,
   errataCards: ReadonlySet<string>,
-  restrictions?: RestrictionSelection,
+  select?: (index: CardIndex) => RestrictionSelection,
 ): Parts {
   const pool = new StringPool()
   const summaryColumns = new Columns(pool)
   const index = bootstrap.index()
+  const restrictions = select?.(index)
   const exclusive = sveExclusive(bootstrap)
   const sets = new Set(index.families.map((family) => stringValue(family["code"])))
   const familyCodes = new Map(
@@ -735,7 +736,7 @@ function build(
       printings.printed.push(intern(printedSearchKey(fullPrinting)))
       printings.set.push(intern(printing.key?.set))
       printings.number.push(intern(printing.key?.number))
-      const owner = index.printing(printing.id)?.["home_set_id"]
+      const owner = fullPrinting?.["home_set_id"]
       const ownerCode = typeof owner === "string" ? familyCodes.get(owner) : undefined
       printings.owner.push(intern(ownerCode))
       countPrinting(
@@ -751,7 +752,6 @@ function build(
       defenses.push(summary?.defense ?? Number.NaN)
       if (summary) {
         batch.push(summary)
-        const row = index.printing(printing.id)
         targetBatch.push(
           ...index.facesOf(entry.cardId).map((face) => ({
             printingId: printing.id,
@@ -760,9 +760,12 @@ function build(
               : {}),
             cardId: entry.cardId,
             faceId: stringValue(face["id"]),
-            intId: typeof row?.["int_id"] === "number" ? integerValue(row["int_id"]) : 0,
+            intId:
+              typeof fullPrinting?.["int_id"] === "number"
+                ? integerValue(fullPrinting["int_id"])
+                : 0,
             ordinal: integerValue(face["ordinal"]),
-            owner: stringValue(row?.["home_set_id"]),
+            owner: stringValue(owner),
           })),
         )
         if (targetBatch.length >= 256) {
@@ -919,12 +922,12 @@ export class SearchIndex {
     source: BootstrapColumns | Uint8Array,
     edition: Region,
     errataCards: ReadonlySet<string> = new Set(),
-    restrictions?: RestrictionSelection,
+    select?: (index: CardIndex) => RestrictionSelection,
   ) {
     this.edition = edition
     const parts = ArrayBuffer.isView(source)
       ? restore(source, edition)
-      : build(source, edition, errataCards, restrictions)
+      : build(source, edition, errataCards, select)
     this.sveOnlyReadyValue = parts.sveOnlyReady
     this.pool = parts.pool
     this.summaries = parts.summaries
@@ -1700,18 +1703,15 @@ export class SearchIndex {
     const { order: _order, ...defaults } = DEFAULT_QUERY
     const state = { ...defaults, unit: "card" as const, text, sort: "no" as const }
     const matches = this.matches({ state, edition: this.edition }, undefined, !numberQuery)
-    const page = {
-      total: matches.length,
-      items: matches.slice(0, Math.max(1, Math.min(20, limit))).map((p) => this.item(p, state)),
-    }
+    const page = matches.slice(0, Math.max(1, Math.min(20, limit)))
     const lookup = cardNoLookupKey(text, this.sets)
     const digits = /^\d+$/u.test(flat) ? String(Number(flat)) : null
     return {
-      total: page.total,
-      items: page.items.flatMap((item) => {
+      total: matches.length,
+      items: page.flatMap((printing) => {
+        const item = this.item(printing, state)
         if (!item.summary) return []
-        const card = this.cards.id.findIndex((id) => this.pool.get(id) === item.key)
-        const printing = this.printings.id.findIndex((id) => this.pool.get(id) === item.printingId)
+        const card = this.printings.card[printing] ?? 0
         const printed = printedRank(this.pool.get(this.printings.printed[printing] ?? 0), flat)
         const exact =
           (lookup !== null && this.pool.get(this.printings.lookup[printing] ?? 0) === lookup) ||
