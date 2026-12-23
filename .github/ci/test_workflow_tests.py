@@ -85,6 +85,7 @@ class DirectTestTests(unittest.TestCase):
             "Cargo.lock": {"rust", "web"},
             "rust-toolchain.toml": {"rust", "web"},
             "uv.lock": python | {"card_data", "rust"},
+            ".python-version": python | {"card_data", "rust", "scan"},
             "carddb/src/sve_carddb/export/read_api.py": python
             | {"card_data", "rust", "scan"},
             "carddb/tests/support/repository_current.py": python | {"rust"},

@@ -63,11 +63,13 @@ jobs:
               - 'carddb/src/**' # includes transitive schema and admission dependencies
               - 'carddb/pyproject.toml'
               - 'publish/pyproject.toml'
+              - '.python-version'
               - 'pyproject.toml'
               - 'uv.lock'
               - '.github/workflows/ci.yml'
               - '.github/ci/**'
             python_runtime: &python_runtime
+              - '.python-version'
               - 'pyproject.toml'
               - 'uv.lock'
               - 'carddb/**' # includes read_api, contracts and lock inputs used by publish
@@ -106,6 +108,7 @@ jobs:
               - 'carddb/tests/ingest/__init__.py'
               - 'carddb/tests/ingest/test_source_archive.py'
               - 'carddb/tests/fixtures/author_entries/golden.yaml'
+              - '.python-version'
               - 'pyproject.toml'
               - 'uv.lock'
               - 'sim/battle-contract/**'
@@ -137,6 +140,7 @@ jobs:
               - 'authored/rules/keyword-registry.yaml'
               - 'carddb/src/sve_carddb/contracts/schema/**' # the web reader validates against the published schema
             scan:
+              - '.python-version'
               - 'scan/**'
               - 'carddb/src/**' # scan reads exports through sve_carddb.export.read_api
               - 'carddb/pyproject.toml'
@@ -212,7 +216,7 @@ jobs:
       # Hooks pin language_version python3.14 (.pre-commit-config.yaml).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version-file: .python-version
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
@@ -249,7 +253,7 @@ jobs:
             ':(glob)**/.gitattributes' ':(glob)**/.gitleaks*'
             ':(glob)**/ruff.toml' ':(glob)**/.ruff.toml' ':(glob)**/pyproject.toml'
             bunfig.toml taplo.toml .taplo.toml uv.toml carddb/uv.toml
-            uv.lock
+            uv.lock .python-version
           )
           scope=(--all-files)
           # Deleted inputs never reach prek's filename filters, but can break the ER build or leave
@@ -306,7 +310,7 @@ jobs:
           [[ "$PYTEST_WORKERS" =~ ^[1-4]$ ]] || { echo 'CI_PYTEST_WORKERS must be 1–4'; exit 1; }
           status=0
           # rust-tests also checks the complete selection while generating its public inputs.
-          uv --directory carddb run --locked --python 3.14.10 pytest -n "$PYTEST_WORKERS" --no-cov \
+          uv --directory carddb run --locked pytest -n "$PYTEST_WORKERS" --no-cov \
             --junitxml="$REPORT_DIR/junit.xml" -o junit_family=xunit1 \
             tests/architecture/test_authored_defaults.py::test_authored_tree_does_not_store_quality_defaults \
             tests/core/test_yaml_reader.py::test_all_production_files_pass_strict_reader \
@@ -346,7 +350,7 @@ jobs:
       # Hooks pin language_version python3.14 (.pre-commit-config.yaml).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version-file: .python-version
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           install_args: prek
@@ -448,7 +452,7 @@ jobs:
           clean: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version-file: .python-version
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           install: false
@@ -939,7 +943,7 @@ jobs:
           clean: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version-file: .python-version
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
