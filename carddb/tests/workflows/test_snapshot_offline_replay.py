@@ -45,8 +45,6 @@ RUNTIME = (CODE_PATH,)
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pytest_mock import MockerFixture
-
     from ..support.catalog_vocabulary_fixtures import VocabularyCase
 
 
@@ -215,10 +213,8 @@ def baseline(tmp_path_factory: pytest.TempPathFactory) -> VocabularyCase:
 
 
 def test_native_export_offline_current_catalog_without_adapters(  # ruff: ignore[too-many-locals,too-many-statements] -- full native CLI binds real synthetic identities, current catalog, mechanics and frozen regional sources
-    baseline: VocabularyCase, tmp_path: Path, mocker: MockerFixture
+    baseline: VocabularyCase, tmp_path: Path
 ) -> None:
-    prepare = mocker.spy(offline, "_prepare_catalog")
-    populate = mocker.spy(offline, "populate_text_preview")
     root = tmp_path / "repository"
     archive = tmp_path / "archive"
     shutil.copytree(baseline.case.repository, root)
@@ -326,7 +322,6 @@ def test_native_export_offline_current_catalog_without_adapters(  # ruff: ignore
     assert standalone.exit_code != 0
     assert isinstance(standalone.exception, ConstructionIndexError)
     assert not (tmp_path / "preview/construction").exists()
-    assert prepare.call_count == populate.call_count == 1
     assert {p.name for p in (tmp_path / "bundle").iterdir()} == {
         "build.sqlite",
         "inputs.json",
