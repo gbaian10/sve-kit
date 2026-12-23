@@ -6,33 +6,19 @@ const fn seat_name(seat: u32) -> &'static str {
     if seat == 1 { "P1" } else { "P2" }
 }
 
-fn tree(number: &str, head: &Value) -> Value {
-    let mut tree = fanfare::expanded::tree().clone();
-    let card = &tree["cards"]["BP08-038"];
-    let meta = card["meta"].clone();
-    let mut entry = card["abilities"][0].clone();
-    entry.as_object_mut().unwrap().remove("fanfare");
-    for (key, value) in head.as_object().unwrap() {
-        entry[key] = value.clone();
-    }
-    tree["cards"] = json!({ number: {"meta":meta,"abilities":[entry]} });
-    tree
-}
-
 fn chosen_controller_may(side: &str) -> Value {
-    tree(
-        "unit-follower",
+    ability_tree(
         &json!({"fanfare":{
             "targets":[{"bind":"victim","from":{"who":side,"zone":"field","kind":"follower"},"n":1}],
             "do":[{"optional":{"who":{"master_of":"victim"},
                 "do":[{"draw":{"n":1,"who":{"master_of":"victim"}}}]}}]
         }}),
+        "unit-follower",
     )
 }
 
 fn opponent_payment(who: &Value, cost: &Value) -> Value {
-    tree(
-        "unit-amulet",
+    ability_tree(
         &json!({"auto":{
             "on":{"attacked":{"who":"opp","sel":{"kind":"follower"}}},
             "do":[
@@ -41,6 +27,7 @@ fn opponent_payment(who: &Value, cost: &Value) -> Value {
                     "then":[{"damage":{"n":2,"to":"it"}}]}}
             ]
         }}),
+        "unit-amulet",
     )
 }
 
@@ -206,9 +193,9 @@ fn unpaid(result: &str, damage: u8) -> Value {
 }
 
 fn on_attack(steps: &Value) -> Value {
-    tree(
-        "unit-amulet",
+    ability_tree(
         &json!({"auto":{"on":{"attacked":{"who":"opp","sel":{"kind":"follower"}}},"do":steps}}),
+        "unit-amulet",
     )
 }
 
@@ -244,10 +231,10 @@ fn pay(game: &mut Game, question: &DecisionView, accept: bool) -> CardPlay {
 
 #[test]
 fn play_time_declarations_keep_the_controller_as_payer_at_load() {
-    let input = tree(
-        "unit-follower",
+    let input = ability_tree(
         &json!({"fanfare":{"optional_cost":{"pp":2,"result":"paid"},
             "do":[{"if":{"cond":{"paid":{"receipt":"paid"}},"then":[{"draw":{"n":1}}]}}]}}),
+        "unit-follower",
     );
     let mut program = lowerer().lower(&input).unwrap()["unit-follower"]
         .card()
@@ -345,17 +332,14 @@ fn exclusive_branches_keep_their_payment_results_inside_the_branch() {
 fn a_chosen_object_keeps_its_selection_time_controller_after_returning_to_its_owner() {
     // Q1012: the stolen card leaves for its owner's deck, yet its former controller decides.
     let programs = lowerer()
-        .lower(&tree(
-            "unit-follower",
-            &json!({"fanfare":{
+        .lower(&ability_tree(&json!({"fanfare":{
                 "targets":[{"bind":"victim","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
                 "do":[
                     {"move":{"ref":"victim","to":"deck","position":"bottom"}},
                     {"optional":{"who":{"master_of":"victim"},
                         "do":[{"draw":{"n":1,"who":{"master_of":"victim"}}}]}}
                 ]
-            }}),
-        ))
+            }}), "unit-follower"))
         .unwrap();
     let mut initial = setup(1, json!([]));
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
@@ -396,9 +380,7 @@ fn a_chosen_object_keeps_its_selection_time_controller_after_returning_to_its_ow
 #[test]
 fn a_returned_stolen_target_is_still_paid_for_by_its_selection_time_controller() {
     let programs = lowerer()
-        .lower(&tree(
-            "unit-amulet",
-            &json!({"auto":{
+        .lower(&ability_tree(&json!({"auto":{
                 "on":{"attacked":{"who":"opp","sel":{"kind":"follower"}}},
                 "targets":[{"bind":"victim","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
                 "do":[
@@ -406,8 +388,7 @@ fn a_returned_stolen_target_is_still_paid_for_by_its_selection_time_controller()
                     {"pay":{"who":{"master_of":"victim"},"cost":{"pp":1},
                         "do":[{"life":{"who":"self","delta":1}}]}}
                 ]
-            }}),
-        ))
+            }}), "unit-amulet"))
         .unwrap();
     let mut initial = setup(1, json!([]));
     initial["turn"]["active"] = json!("P2");
