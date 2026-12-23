@@ -54,10 +54,10 @@ describe("catalog", () => {
     expect(prepared.entries).toEqual(eager.entries)
     for (const region of ["jp", "en"] as const) {
       expect(prepared.results(DEFAULT_QUERY, region)).toEqual(eager.results(DEFAULT_QUERY, region))
-      expect(prepared.suggest("BP01", region, 20)).toEqual(eager.suggest("BP01", region, 20))
-      expect(prepared.suggest("テンプラー", region, 5)).toEqual(
-        eager.suggest("テンプラー", region, 5),
-      )
+      for (const text of ["BP01", "テンプラー"]) {
+        const query = { ...DEFAULT_QUERY, text }
+        expect(prepared.results(query, region)).toEqual(eager.results(query, region))
+      }
     }
     for (const [id, summary] of summaries) expect(prepared.summary(id)).toBe(summary)
     expect(catalogOf(candidate)).toBe(prepared)
@@ -191,7 +191,9 @@ describe("pending display in the list", () => {
     expect(summary?.name.original.text).toBe("試作の見習い兵")
     expect(summary?.cost).toBe(available ? 1 : null)
     expect(summary?.name.translations["zh-Hant"]).toBe("試作見習兵")
-    expect(pending.suggest("試作の見習い兵", "jp", 5)[0]?.cardId).toBe("c:bp01-001")
+    expect(pending.results({ ...DEFAULT_QUERY, text: "試作の見習い兵" }, "jp")[0]?.key).toBe(
+      "c:bp01-001",
+    )
     const columns = new BootstrapColumns()
     columns.ingest(revised.bootstrap)
     columns.seal()

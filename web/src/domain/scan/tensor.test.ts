@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { decodeDetections, orderCorners, writeSample } from "./tensor"
+import { decodeDetections, writeSample } from "./tensor"
 
 describe("scan tensors", () => {
   it("turns card-centre peaks and corner offsets into quads in input pixels", () => {
@@ -50,22 +50,6 @@ describe("scan tensors", () => {
       [24, -6],
       [24, 30],
       [0, 30],
-    ])
-  })
-
-  it("starts a tilted card at its top left corner", () => {
-    expect(
-      orderCorners([
-        [90, 110],
-        [10, 12],
-        [8, 100],
-        [95, 5],
-      ]),
-    ).toEqual([
-      [10, 12],
-      [95, 5],
-      [90, 110],
-      [8, 100],
     ])
   })
 

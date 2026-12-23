@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { cardNoKey, cardNoLookupKey } from "./cardNo"
 import { normalizeText } from "./normalize"
 import { DEFAULT_QUERY } from "./query/model"
-import { apply, type SearchEntry, type SearchName, type SearchPrinting, suggest } from "./search"
+import { apply, type SearchEntry, type SearchName, type SearchPrinting } from "./search"
 import { matchEntry } from "./search-match"
 
 const SETS = new Set(["bp01", "sd01", "pr"])
@@ -118,21 +118,6 @@ describe("matchEntry", () => {
   it("ignores empty or unknown text", () => {
     expect(matchEntry("   ", templar, options)).toBeNull()
     expect(matchEntry("zzz", templar, options)).toBeNull()
-  })
-})
-
-describe("suggest", () => {
-  it("orders by rank then canonical order and applies the limit", () => {
-    expect(suggest("試作", ENTRIES, { ...options, limit: 10 }).map((item) => item.cardId)).toEqual([
-      "c:bp01-001",
-      "c:bp01-051",
-      "c:pr-001",
-    ])
-    expect(suggest("bp01-51", ENTRIES, { ...options, limit: 10 })).toEqual([
-      { cardId: "c:bp01-051", field: "cardNo", rank: 0, printingId: "p:bp01-051" },
-    ])
-    expect(suggest("試作", ENTRIES, { ...options, limit: 2 })).toHaveLength(2)
-    expect(suggest("", ENTRIES, { ...options, limit: 2 })).toEqual([])
   })
 })
 

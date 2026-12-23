@@ -12,8 +12,6 @@ import {
   type SearchEntry,
   type SearchName,
   type SearchPrinting,
-  suggest,
-  type Suggestion,
   type TextLang,
 } from "../domain/search"
 import { CatalogBudget } from "./catalog-cursor"
@@ -77,7 +75,6 @@ export interface Catalog {
   readonly sets: ReadonlySet<string>
   /** Active class codes in vocabulary order. */
   readonly classCodes: readonly string[]
-  readonly suggest: (text: string, edition: Region, limit: number) => Suggestion[]
   readonly results: (state: QueryState, edition: Region) => ResultItem[]
   /** The summary of a printing's front face, or undefined for an unknown printing id. */
   readonly summary: (printingId: string) => CardSummary | undefined
@@ -479,7 +476,6 @@ function* catalogCursor(snapshot: LoadedSnapshot, lazy = false): Generator<void,
     sets,
     classCodes,
     normalizerMatches,
-    suggest: (text, edition, limit) => suggest(text, searchEntries(), { edition, sets, limit }),
     results: (state, edition) =>
       apply(
         state,
@@ -655,7 +651,6 @@ export function preparePrintingOverlay(
     sets: base.sets,
     classCodes: base.classCodes,
     normalizerMatches: base.normalizerMatches,
-    suggest: base.suggest,
     results: base.results,
     classLabel: base.classLabel,
     summary: (id) => {
