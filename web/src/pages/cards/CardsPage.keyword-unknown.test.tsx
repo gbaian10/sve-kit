@@ -29,9 +29,6 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-// The first case pays for the cold snapshot load, which stretches on a busy machine.
-vi.setConfig({ testTimeout: 15_000 })
-
 describe("filter panel", () => {
   it("explains unsupported English keyword links in every UI language with the panel collapsed", async () => {
     prefsStore.set({ uiLanguage: "zh-TW", filterPanelOpen: false })

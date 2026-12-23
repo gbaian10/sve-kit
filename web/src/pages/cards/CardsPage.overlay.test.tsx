@@ -17,9 +17,6 @@ import { renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { serveFiles } from "../../test-utils/fixture-fetch"
 
-// The first case pays for the cold snapshot load, which stretches on a busy machine.
-vi.setConfig({ testTimeout: 15_000 })
-
 beforeEach(() => {
   vi.stubGlobal("Worker", TestAppWorker)
   // jsdom never decodes images; the card content waits on decode before it commits.
@@ -602,85 +599,81 @@ describe("opening a card beside the results", () => {
         currentPages: 2,
       })
     })
-  }, 15_000)
+  })
 
   it.each([
     { leave: "back closes it, and again after forward", how: "back" },
     { leave: "it turns into its page first", how: "page" },
     { leave: "the view changes beside it first", how: "view" },
-  ])(
-    "keeps pages loaded beside the card when $leave",
-    async ({ how }) => {
-      const { router } = await open("/cards?q=bp01&sort=no%3Aasc", "panel")
-      const user = userEvent.setup()
-      const [first] = await cells()
-      if (!first) throw new Error("missing cell")
-      await user.click(first)
-      await within(panel()).findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
-      if (how === "view") await user.click(screen.getByRole("radio", { name: "表格" }))
-      // What loading another page beside the card does: the card's own entry and the list's note.
-      const loadBeside = async (pages: number) => {
-        const { pathname, search } = router.state.location
-        const state = router.state.location.state as ListEntryState
-        const listId = state.overlay?.listId
-        if (listId === undefined) throw new Error("missing list id")
-        keepPagesBeside(listId, pages)
-        await act(() =>
-          router.navigate(pathname + search, { replace: true, state: { ...state, pages } }),
-        )
-      }
-      const list =
-        how === "view" ? "?q=bp01&sort=no%3Aasc%2Cset%3Aasc&view=table" : "?q=bp01&sort=no%3Aasc"
-      await loadBeside(2)
-      if (how === "page") {
-        act(() => {
-          prefsStore.set({ cardOpenMode: "page" })
-        })
-        await waitFor(() => {
-          expect(router.state.location.pathname).toContain("/cards/BP01-001")
-        })
-      }
-      await act(() => router.navigate(-1))
-      await waitFor(() => {
-        expect(router.state.location).toMatchObject({ search: list, state: { pages: 2 } })
+  ])("keeps pages loaded beside the card when $leave", async ({ how }) => {
+    const { router } = await open("/cards?q=bp01&sort=no%3Aasc", "panel")
+    const user = userEvent.setup()
+    const [first] = await cells()
+    if (!first) throw new Error("missing cell")
+    await user.click(first)
+    await within(panel()).findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
+    if (how === "view") await user.click(screen.getByRole("radio", { name: "表格" }))
+    // What loading another page beside the card does: the card's own entry and the list's note.
+    const loadBeside = async (pages: number) => {
+      const { pathname, search } = router.state.location
+      const state = router.state.location.state as ListEntryState
+      const listId = state.overlay?.listId
+      if (listId === undefined) throw new Error("missing list id")
+      keepPagesBeside(listId, pages)
+      await act(() =>
+        router.navigate(pathname + search, { replace: true, state: { ...state, pages } }),
+      )
+    }
+    const list =
+      how === "view" ? "?q=bp01&sort=no%3Aasc%2Cset%3Aasc&view=table" : "?q=bp01&sort=no%3Aasc"
+    await loadBeside(2)
+    if (how === "page") {
+      act(() => {
+        prefsStore.set({ cardOpenMode: "page" })
       })
-      if (how === "page") {
-        await waitFor(() => {
-          expect(cellLink("p:bp01-001")).toHaveFocus()
-          expect(cellLink("p:bp01-001")).toHaveClass("ring-text-1")
-        })
-      }
-      if (how === "view") {
-        await act(() => router.navigate(1))
-        await within(panel()).findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
-        act(() => {
-          prefsStore.set({ cardOpenMode: "page" })
-        })
-        await waitFor(() => {
-          expect(router.state.location.pathname).toContain("/cards/BP01-001/")
-        })
-        await act(() => router.navigate(-1))
-        await waitFor(
-          () => {
-            expect(cellLink("p:bp01-001")).toHaveFocus()
-          },
-          { timeout: 5000 },
-        )
-      }
-      if (how !== "back") return
-      // Writing the pages back replaces the list's entry; forward to the card still finds it.
+      await waitFor(() => {
+        expect(router.state.location.pathname).toContain("/cards/BP01-001")
+      })
+    }
+    await act(() => router.navigate(-1))
+    await waitFor(() => {
+      expect(router.state.location).toMatchObject({ search: list, state: { pages: 2 } })
+    })
+    if (how === "page") {
+      await waitFor(() => {
+        expect(cellLink("p:bp01-001")).toHaveFocus()
+        expect(cellLink("p:bp01-001")).toHaveClass("ring-text-1")
+      })
+    }
+    if (how === "view") {
       await act(() => router.navigate(1))
-      await waitFor(() => {
-        expect(new URLSearchParams(router.state.location.search).get("card")).toBe("BP01-001")
+      await within(panel()).findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
+      act(() => {
+        prefsStore.set({ cardOpenMode: "page" })
       })
-      await loadBeside(3)
+      await waitFor(() => {
+        expect(router.state.location.pathname).toContain("/cards/BP01-001/")
+      })
       await act(() => router.navigate(-1))
-      await waitFor(() => {
-        expect(router.state.location).toMatchObject({ search: list, state: { pages: 3 } })
-      })
-    },
-    15_000,
-  )
+      await waitFor(
+        () => {
+          expect(cellLink("p:bp01-001")).toHaveFocus()
+        },
+        { timeout: 5000 },
+      )
+    }
+    if (how !== "back") return
+    // Writing the pages back replaces the list's entry; forward to the card still finds it.
+    await act(() => router.navigate(1))
+    await waitFor(() => {
+      expect(new URLSearchParams(router.state.location.search).get("card")).toBe("BP01-001")
+    })
+    await loadBeside(3)
+    await act(() => router.navigate(-1))
+    await waitFor(() => {
+      expect(router.state.location).toMatchObject({ search: list, state: { pages: 3 } })
+    })
+  })
 })
 
 describe("opening a card over the results", () => {
@@ -778,7 +771,7 @@ describe("opening a suggested card", () => {
       expect(router.state.location.pathname).toMatch(/^\/cards\/BP01-051/u)
     })
     expect(router.state.location.state).toMatchObject({ source: "suggest" })
-  }, 15_000)
+  })
 
   it("keeps one bottom bar over a phone modal: previous, a deck slot without a control, next", async () => {
     desktop = false
@@ -795,7 +788,7 @@ describe("opening a suggested card", () => {
     expect(previous.parentElement?.querySelectorAll("button, a, [tabindex]")).toHaveLength(2)
     // Only the side rail's navigation is left; the bottom one does not show over the modal.
     expect(screen.getAllByRole("navigation", { name: "主要導覽" })).toHaveLength(1)
-  }, 15_000)
+  })
 })
 
 describe("opening a card as its page", () => {

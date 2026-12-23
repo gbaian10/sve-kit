@@ -30,7 +30,7 @@ import {
 import { filterRarity, matchesRaritySelection, PREMIUM_RARITY } from "../../domain/rarityFilter"
 import { pickRepresentative, UNKNOWN_RARITY } from "../../domain/representative"
 import type { MatchedField, Region, TextLang } from "../../domain/search"
-import { datedSets, type PackCounts, recentSets } from "../../domain/sets"
+import { datedSets, recentSets } from "../../domain/sets"
 import {
   badgeOf,
   type CardSummary,
@@ -1635,14 +1635,6 @@ export class SearchIndex {
       offset,
       items: matches.slice(offset, offset + limit).map((p) => this.item(p, query.state)),
     }
-  }
-
-  /** Each matching card once, whatever number of its printings match. */
-  count(query: SearchQuery): PackCounts {
-    const cards = new Set(
-      this.matches(query).map((printing) => this.cards.id[this.printings.card[printing] ?? 0]),
-    )
-    return { cards: cards.size }
   }
 
   neighbours(

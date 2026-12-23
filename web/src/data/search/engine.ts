@@ -175,7 +175,6 @@ export class SearchEngine {
       request.kind === "preview" ||
       request.kind === "neighbours" ||
       request.kind === "releases" ||
-      request.kind === "count" ||
       request.kind === "images"
     ) {
       if (this.active?.generation !== request.generation) return Promise.resolve()
@@ -232,8 +231,7 @@ export class SearchEngine {
             !earlyFirstPage &&
             (request.kind === "search" ||
               request.kind === "view" ||
-              request.kind === "neighbours" ||
-              request.kind === "count") &&
+              request.kind === "neighbours") &&
             (request.query.state.rarities.length ||
               request.query.state.sort === "set" ||
               request.query.state.secondarySort === "set" ||
@@ -438,12 +436,6 @@ export class SearchEngine {
             }
           } else if (request.kind === "releases" && index) {
             event = { kind: "releases-result", ...identity, releases: index.releases }
-          } else if (request.kind === "count" && index) {
-            event = {
-              kind: "count-result",
-              ...identity,
-              counts: index.count(request.query),
-            }
           } else if (request.kind === "neighbours" && index) {
             event = {
               kind: "result",

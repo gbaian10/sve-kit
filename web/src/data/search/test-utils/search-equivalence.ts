@@ -9,7 +9,6 @@ import type { SearchIndex } from "../index"
 type SearchApi = Pick<
   SearchIndex,
   | "search"
-  | "count"
   | "suggest"
   | "recent"
   | "imageTargets"
@@ -98,7 +97,6 @@ export function compareSearchIndexes(actual: SearchApi, expected: SearchApi, edi
     for (const change of changes) {
       const state = { ...DEFAULT_QUERY, unit, ...change }
       equal("filtered page", actual.search(query(state)), expected.search(query(state)))
-      equal("filtered count", actual.count(query(state)), expected.count(query(state)))
     }
     const state = { ...DEFAULT_QUERY, unit }
     const first = expected.search(query(state)).items[0]

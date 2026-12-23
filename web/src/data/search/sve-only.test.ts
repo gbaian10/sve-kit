@@ -177,7 +177,6 @@ it.each(["jp", "en"] as const)(
           expect(
             result.items.map((item) => item.summary?.printingId).sort(compareAsStrings),
           ).toEqual(printings.toSorted())
-          expect(index.count(query).cards).toBe(eligible.length)
         }
       }
     }

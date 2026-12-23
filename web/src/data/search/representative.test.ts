@@ -264,7 +264,7 @@ it.each(indexes.map((index, stage) => [stage, index] as const))(
   },
 )
 
-it("counts cards once whatever the unit and orders merged cells by their representative", () => {
+it("counts each unit separately and orders merged cells by their representative", () => {
   const index = created
   const search = (changes: Changes) =>
     index.search({ edition: "jp", limit: 1000, state: { ...DEFAULT_QUERY, ...changes } })
@@ -273,9 +273,6 @@ it("counts cards once whatever the unit and orders merged cells by their represe
   const cards = search({ unit: "card" })
   expect(cards.total).toBeLessThan(arts.total)
   expect(arts.total).toBeLessThan(printings.total)
-  expect(index.count({ edition: "jp", state: { ...DEFAULT_QUERY, unit: "art" } }).cards).toBe(
-    cards.total,
-  )
   expect(new Set(arts.items.map((item) => item.key)).size).toBe(arts.total)
   // The mage's UR sorts at its own number, after the followers printed between 021 and U01.
   const keys = search({ unit: "card", representative: "high" }).items.map((item) => item.key)

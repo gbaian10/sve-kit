@@ -247,7 +247,6 @@ describe("DeckScanPage", () => {
 
   it("drops a reading still running when the photo is cleared", async () => {
     const user = userEvent.setup({ applyAccept: false })
-    stubCanvas2d()
     const page = setup()
     for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
     const { container } = await page.render()
@@ -270,7 +269,6 @@ describe("DeckScanPage", () => {
 
   it("lets a new reading start after switching edition away and back during one", async () => {
     const user = userEvent.setup({ applyAccept: false })
-    stubCanvas2d()
     const page = setup()
     for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
     const { container } = await page.render()
@@ -294,7 +292,6 @@ describe("DeckScanPage", () => {
 
   it("reads a deck photo with the selected small model when both models are installed", async () => {
     const user = userEvent.setup({ applyAccept: false })
-    stubCanvas2d()
     finder.card = true
     const page = setup()
     page.cdn.publish(scanPublication({ small: 1 }))
@@ -315,7 +312,6 @@ describe("DeckScanPage", () => {
 
   it("reopens the candidates on coming back from a card page, and Back then closes them", async () => {
     const user = userEvent.setup({ applyAccept: false })
-    stubCanvas2d()
     finder.card = true
     const page = setup()
     for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
@@ -366,7 +362,6 @@ describe("DeckScanPage", () => {
 
   it("lists the photo's cards and lets them be sorted, dimmed, confirmed, corrected and shared", async () => {
     const user = userEvent.setup({ applyAccept: false })
-    stubCanvas2d()
     finder.card = true
     const written: string[] = []
     Object.defineProperty(navigator, "clipboard", {
@@ -449,7 +444,6 @@ describe("DeckScanPage", () => {
   }, 60_000)
 
   it("takes a dropped photo, and explains clipboard and format problems", async () => {
-    stubCanvas2d()
     const { container } = await setup().render()
     const zone = (await screen.findByRole("button", { name: "選擇照片" })).closest(
       "div.border-dashed",

@@ -119,11 +119,6 @@ export function recentSets<T extends SetFacts & { readonly releasedOn: string }>
     .slice(0, limit)
 }
 
-export interface PackCounts {
-  /** Distinct cards among the matching printings. */
-  readonly cards: number
-}
-
 export function setCardsPath(code: string, edition: Region = "jp"): string {
   return editionUrl(`/cards?set=${encodeURIComponent(code.toLowerCase())}`, edition)
 }

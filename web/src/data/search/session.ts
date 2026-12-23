@@ -1,6 +1,5 @@
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
-import type { PackCounts } from "../../domain/sets"
 import type {
   QueryFailure,
   RecentSummary,
@@ -39,7 +38,6 @@ type SearchResult =
       readonly recent?: readonly RecentSummary[]
       readonly faces?: readonly ViewFace[]
       readonly releases?: readonly SetRelease[]
-      readonly counts?: PackCounts
     }
 export interface SearchChannelStatus {
   readonly lastInput: SearchQuery | null
@@ -121,11 +119,10 @@ export interface SearchChannel {
   neighbours(query: SearchQuery, target: string, maxItems?: number): void
   preview(printingId: string, faceId: string, language: string, edition: Region): void
   search(query: SearchQuery): void
-  view(query: SearchQuery, options?: SearchViewOptions | boolean): void
+  view(query: SearchQuery, options?: SearchViewOptions): void
   suggest(text: string, edition: Region, limit?: number): void
   recent(printingIds: readonly string[], edition: Region, by?: "card-no"): void
   releases(edition: Region): void
-  count(query: SearchQuery): void
   dispose(): void
 }
 interface ChannelOwner {
@@ -164,9 +161,8 @@ class Channel implements SearchChannel {
         : status
     for (const listener of this.listeners) listener()
   }
-  view(query: SearchQuery, options?: SearchViewOptions | boolean): void {
-    const viewOptions = typeof options === "boolean" ? { remember: options } : options
-    this.submit({ kind: "view", query, ...viewOptions }, query)
+  view(query: SearchQuery, options?: SearchViewOptions): void {
+    this.submit({ kind: "view", query, ...options }, query)
   }
   suggest(text: string, edition: Region, limit = 8): void {
     this.submit({ kind: "suggest", text, limit }, { state: { ...DEFAULT_QUERY, text }, edition })
@@ -179,9 +175,6 @@ class Channel implements SearchChannel {
   }
   releases(edition: Region): void {
     this.submit({ kind: "releases" }, { state: DEFAULT_QUERY, edition })
-  }
-  count(query: SearchQuery): void {
-    this.submit({ kind: "count", query }, query)
   }
   images(printingIds: readonly string[], edition: Region): void {
     this.submit({ kind: "images", printingIds }, { state: DEFAULT_QUERY, edition })
@@ -250,7 +243,7 @@ class Channel implements SearchChannel {
     if (
       this.purpose &&
       this.status.lastInput &&
-      ["view", "recent", "suggest", "releases", "count", "images"].includes(this.purpose.kind)
+      ["view", "recent", "suggest", "releases", "images"].includes(this.purpose.kind)
     )
       this.submit(this.purpose, this.status.lastInput)
   }
@@ -282,7 +275,6 @@ class Channel implements SearchChannel {
           | "recent-result"
           | "preview-result"
           | "releases-result"
-          | "count-result"
           | "query-progress"
           | "images-result"
           | "query-error"
@@ -330,9 +322,7 @@ class Channel implements SearchChannel {
                             ? event.total
                             : event.kind === "recent-result"
                               ? event.items.length
-                              : event.kind === "count-result"
-                                ? event.counts.cards
-                                : 0,
+                              : 0,
                         offset: 0,
                         items: [],
                       },
@@ -348,9 +338,7 @@ class Channel implements SearchChannel {
                         ? { preview: event.preview }
                         : event.kind === "releases-result"
                           ? { releases: event.releases }
-                          : event.kind === "count-result"
-                            ? { counts: event.counts }
-                            : {}),
+                          : {}),
             },
     })
   }
@@ -464,7 +452,6 @@ export class SearchSession {
       event.kind === "recent-result" ||
       event.kind === "preview-result" ||
       event.kind === "releases-result" ||
-      event.kind === "count-result" ||
       event.kind === "query-progress" ||
       event.kind === "images-result"
     ) {
