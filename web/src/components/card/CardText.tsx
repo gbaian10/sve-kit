@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
-import { type AnnotatedTextState, useAnnotatedText, useAnnotatedTexts } from "../../app/snapshot"
+import { type AnnotatedTextState, useAnnotatedTexts } from "../../app/snapshot"
 import {
   type AnnotatedTextResolver,
   arrayValue,
@@ -175,19 +175,8 @@ function SectionText({
   const translated = show === "translated" ? value?.translated : undefined
   const boxed = pair === "self" ? (translated ? state : undefined) : pair
   let body: ReactNode
-  if (readiness.basic === "pending")
-    body = (
-      <p role="status" className="text-13">
-        {t("card.annotationPending")}
-      </p>
-    )
-  else if (readiness.basic === "error")
-    body = (
-      <p role="alert" className="text-13">
-        {readiness.error?.kind === "validation" ? t("card.textFailed") : t("card.textLoadFailed")}
-      </p>
-    )
-  else if (!value) body = <p className="text-13">{t("card.textUnavailable")}</p>
+  if (readiness.basic !== "ready" || !value)
+    body = <OriginalText state={state} emphasis={emphasis} client={client} edition={edition} />
   else {
     const shown = translated ?? value.original
     body = (
@@ -266,15 +255,16 @@ export function CardText({
         ? prefs.flavorDisplay
         : prefs.effectLanguage
   const mode = display ?? preference
-  const { readiness, value } = useAnnotatedText(
+  const pointer = { owner, field, ordinal }
+  const [current, printedText = current] = useAnnotatedTexts(
     client,
-    owner,
-    field,
+    printed ? [pointer, { ...pointer, owner: printed }] : [pointer],
     language,
     edition,
     sharedResolver,
-    ordinal,
   )
+  if (!current || !printedText) throw new Error("one pointer resolves to one state")
+  const { readiness, value } = current
   const sections = value?.originalSections ?? []
   const sectionStates = useAnnotatedTexts(
     client,
@@ -282,15 +272,6 @@ export function CardText({
     language,
     edition,
     sharedResolver,
-  )
-  const printedText = useAnnotatedText(
-    client,
-    printed ?? owner,
-    field,
-    language,
-    edition,
-    sharedResolver,
-    ordinal,
   )
   const printedSections = printed ? (printedText.value?.originalSections ?? []) : []
   const printedSectionStates = useAnnotatedTexts(
@@ -383,16 +364,6 @@ export function CardText({
           ]
         : []
     })
-  const effectOriginal = blankEffect ? null : (
-    <AnnotatedText
-      value={value.original}
-      context={value}
-      emphasis={prefs.termEmphasis}
-      annotationReady={annotationReady}
-      client={client}
-      edition={edition}
-    />
-  )
   const missingNote = <p className="text-13 text-text-2">{t("card.translationMissing")}</p>
   const effectMissing =
     translating && anyTranslated && !blankEffect && !value.translated && foreign(value.original)
@@ -406,19 +377,17 @@ export function CardText({
       ? missingNote
       : null
   // The original text: this printing's own wording when it differs, else the owner's.
-  let printedEffect: ReactNode
-  if (!printed) printedEffect = effectOriginal
-  else {
-    printedEffect =
-      printedText.value && stringValue(printedText.value.original.unit["text"]) === "" ? null : (
-        <OriginalText
-          state={printedText}
-          emphasis={prefs.termEmphasis}
-          client={client}
-          edition={edition}
-        />
-      )
-  }
+  const hideOriginal = printed
+    ? printedText.value && stringValue(printedText.value.original.unit["text"]) === ""
+    : blankEffect
+  const printedEffect = hideOriginal ? null : (
+    <OriginalText
+      state={printedText}
+      emphasis={prefs.termEmphasis}
+      client={client}
+      edition={edition}
+    />
+  )
   const printedBlank = printed
     ? stringValue(printedText.value?.original.unit["text"] ?? "") === ""
     : blankEffect
@@ -483,27 +452,7 @@ export function CardText({
                     edition={edition}
                   />
                 }
-                original={
-                  effectBox ? (
-                    printed ? (
-                      <OriginalText
-                        state={printedText}
-                        emphasis={prefs.termEmphasis}
-                        client={client}
-                        edition={edition}
-                      />
-                    ) : (
-                      <AnnotatedText
-                        value={value.original}
-                        context={value}
-                        emphasis={prefs.termEmphasis}
-                        annotationReady={annotationReady}
-                        client={client}
-                        edition={edition}
-                      />
-                    )
-                  ) : null
-                }
+                original={effectBox ? printedEffect : null}
               />
             ) : (
               effectBox && <OriginalBox>{printedEffect}</OriginalBox>

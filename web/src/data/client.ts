@@ -720,15 +720,6 @@ function snapshotClient(
     return startup
   }
 
-  const facesOf = (snapshot: LoadedSnapshot): Map<string, JsonObject> => {
-    const faces = new Map<string, JsonObject>()
-    for (const fragment of snapshot.bootstrap) {
-      if (fragment.table === "face")
-        for (const row of fragment.rows) faces.set(stringValue(row["id"]), row)
-    }
-    return faces
-  }
-
   const loadFile = async (
     snapshot: LoadedSnapshot,
     key: string,
@@ -759,9 +750,7 @@ function snapshotClient(
     if (result.kind !== "fragments") throw new SnapshotError("shape", "expected fragments")
     const decoded = result.fragments
     if (!active()) throw new Error("snapshot replaced")
-    const faces = decoded.some((fragment) => fragment.value["base"] !== null)
-      ? facesOf(card ? { ...snapshot, bootstrap: card.bootstrap } : snapshot)
-      : new Map<string, JsonObject>()
+    if (decoded.every((fragment) => fragment.value["base"] === null)) return decoded
     const bases: Fragment[] = [...snapshot.bootstrap, ...decoded]
     for (const fragment of decoded) {
       if (fragment.value["base"] === null) continue
@@ -773,9 +762,13 @@ function snapshotClient(
         bases.push(...(await fragments(baseKey, backgroundSignal, snapshot.manifestHash)))
     }
     if (!active()) throw new Error("snapshot replaced")
-    for (const fragment of bases)
-      if (fragment.table === "face")
-        for (const row of fragment.rows) faces.set(stringValue(row["id"]), row)
+    const faces = new Map<string, JsonObject>()
+    for (const batch of card && card.bootstrap !== snapshot.bootstrap
+      ? [card.bootstrap, bases]
+      : [bases])
+      for (const fragment of batch)
+        if (fragment.table === "face")
+          for (const row of fragment.rows) faces.set(stringValue(row["id"]), row)
     return decoded.map((fragment) => {
       if (fragment.value["base"] === null) return fragment
       const base = findBase(fragment, bases)

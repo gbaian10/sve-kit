@@ -1,5 +1,22 @@
 import { orderCorners, type Point, type Quad } from "./tensor"
 
+export function signedArea(q: readonly Point[]): number {
+  let sum = 0
+  for (let i = 0; i < q.length; i += 1) {
+    const [x0, y0] = q[i] as Point
+    const [x1, y1] = q[(i + 1) % q.length] as Point
+    sum += x0 * y1 - x1 * y0
+  }
+  return sum / 2
+}
+
+export const area = (points: readonly Point[]): number => Math.abs(signedArea(points))
+
+export const centre = (q: Quad): Point => [
+  q.reduce((sum, p) => sum + p[0], 0) / 4,
+  q.reduce((sum, p) => sum + p[1], 0) / 4,
+]
+
 export interface Pixels {
   readonly width: number
   readonly height: number

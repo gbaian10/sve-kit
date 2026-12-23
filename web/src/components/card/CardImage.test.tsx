@@ -23,6 +23,7 @@ const summary: CardSummary = {
   defense: 1,
 }
 const name = { text: "試作見習兵", lang: "zh-Hant" as const }
+const props = { summary, name, size: "large", className: "w-full" } as const
 const images = (availability: string, publication = "approved"): ImageIndex => ({
   asset: () => ({
     id: "img",
@@ -49,26 +50,10 @@ describe("CardImage", () => {
   it("shows the card_s file in a small slot and the card_l file in a large one", async () => {
     const index = images("available")
     const { rerender } = await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={index}
-        alt="redundant"
-        size="small"
-        className="w-8"
-      />,
+      <CardImage {...props} alt="redundant" images={index} size="small" className="w-8" />,
     )
     expect(document.querySelector("img")).toHaveAttribute("src", "/cdn/a-small.webp")
-    rerender(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={index}
-        alt="redundant"
-        size="large"
-        className="w-8"
-      />,
-    )
+    rerender(<CardImage {...props} alt="redundant" images={index} className="w-8" />)
     expect(document.querySelector("img")).toHaveAttribute("src", "/cdn/a.webp")
   })
 
@@ -80,12 +65,10 @@ describe("CardImage", () => {
       const index = useImageIndex(client, true)
       return (
         <CardImage
-          summary={{ ...summary, printingId: `p:${String(id)}`, faceId: `f:${String(id)}` }}
-          name={name}
-          images={index}
+          {...props}
           alt="redundant"
-          size="large"
-          className="w-full"
+          summary={{ ...summary, printingId: `p:${String(id)}`, faceId: `f:${String(id)}` }}
+          images={index}
         />
       )
     }
@@ -104,35 +87,34 @@ describe("CardImage", () => {
     expect(read).toHaveBeenCalledTimes(reads)
   })
 
-  it("shows an error only on the failed face while another face remains pending", async () => {
-    const failedIndex: ImageIndex = {
+  it("shows a failure only on the failed face when switching between printings", async () => {
+    const index: ImageIndex = {
       asset: () => undefined,
       cardImage: () => undefined,
-      known: (printingId) => printingId === "failed",
+      known: (id) => id !== "unrequested",
       failed: true,
-      failedFace: (printingId) => printingId === "failed",
+      failedFace: (id) => id === "failed",
     }
-    const props = { summary, name, size: "large" as const, className: "w-full" }
-    const { rerender } = await renderInRouter(
-      <CardImage {...props} alt="redundant" images={failedIndex} />,
+    const face = (printingId: string) => (
+      <CardImage {...props} alt="redundant" summary={{ ...summary, printingId }} images={index} />
     )
-    // The placeholder tag and the screen-reader label both carry the state text.
-    expect(screen.getAllByText("卡圖資訊載入中").length).toBeGreaterThan(0)
+    const { rerender } = await renderInRouter(face("unrequested"))
+    expect(screen.getAllByText("卡圖資訊載入中")).toHaveLength(2)
     expect(screen.queryByText("卡圖資訊載入失敗")).not.toBeInTheDocument()
-    rerender(
-      <CardImage
-        {...props}
-        summary={{ ...summary, printingId: "failed" }}
-        alt="redundant"
-        images={failedIndex}
-      />,
-    )
-    expect(screen.getAllByText("卡圖資訊載入失敗").length).toBeGreaterThan(0)
+    rerender(face("failed"))
+    expect(screen.getAllByText("卡圖資訊載入失敗")).toHaveLength(2)
+    expect(screen.getByText("卡圖資訊載入失敗", { selector: ".sr-only" })).toBeInTheDocument()
+    expect(screen.queryByText("卡圖資訊載入中")).not.toBeInTheDocument()
+    rerender(face("unrequested"))
+    expect(screen.getByText("卡圖資訊載入中", { selector: ".sr-only" })).toBeInTheDocument()
+    expect(screen.queryByText("卡圖資訊載入失敗")).not.toBeInTheDocument()
+    rerender(face("known-empty"))
+    expect(screen.queryByText("卡圖資訊載入失敗")).not.toBeInTheDocument()
     expect(screen.queryByText("卡圖資訊載入中")).not.toBeInTheDocument()
   })
+
   it("removes a loaded old-v image once unpublished and shows failure instead of falling back to it", async () => {
     const old = images("available")
-    const props = { summary, name, size: "large" as const, className: "w-full" }
     const { rerender } = await renderInRouter(<CardImage {...props} alt="redundant" images={old} />)
     const oldImage = document.querySelector("img")
     if (!oldImage) throw new Error("missing image")
@@ -164,16 +146,7 @@ describe("CardImage", () => {
     expect(screen.getByText("卡圖載入失敗", { selector: ".sr-only" })).toBeInTheDocument()
   })
   it("names the card in identify mode and stays silent in redundant mode", async () => {
-    await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={images("available")}
-        alt="identify"
-        size="large"
-        className="w-full"
-      />,
-    )
+    await renderInRouter(<CardImage {...props} images={images("available")} alt="identify" />)
     expect(screen.getByRole("img", { name: "試作見習兵（BP01-001）" })).toBeInTheDocument()
     const img = document.querySelector("img")
     if (!img) throw new Error("no image")
@@ -193,16 +166,7 @@ describe("CardImage", () => {
         height: 447,
       }),
     }
-    await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={fresh}
-        alt="redundant"
-        size="large"
-        className="w-full"
-      />,
-    )
+    await renderInRouter(<CardImage {...props} alt="redundant" images={fresh} />)
     const img = document.querySelector("img")
     if (!img) throw new Error("no image")
     expect(img).toHaveAttribute("alt", "")
@@ -217,14 +181,7 @@ describe("CardImage", () => {
 
   it("keeps a replacement image behind the placeholder until the new source loads", async () => {
     const { rerender } = await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={images("available")}
-        alt="redundant"
-        size="large"
-        className="w-full"
-      />,
+      <CardImage {...props} alt="redundant" images={images("available")} />,
     )
     const original = document.querySelector("img")
     if (!original) throw new Error("no image")
@@ -240,16 +197,7 @@ describe("CardImage", () => {
         height: 447,
       }),
     }
-    rerender(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={changed}
-        alt="redundant"
-        size="large"
-        className="w-full"
-      />,
-    )
+    rerender(<CardImage {...props} alt="redundant" images={changed} />)
     expect(document.querySelector("[aria-hidden] svg")).not.toBeNull()
     const replacement = document.querySelector("img")
     if (!replacement) throw new Error("no replacement")
@@ -257,34 +205,6 @@ describe("CardImage", () => {
       replacement.dispatchEvent(new Event("load"))
     })
     expect(document.querySelector("[aria-hidden] svg")).toBeNull()
-  })
-
-  it("shows the placeholder with a reason for missing and pending images", async () => {
-    const { unmount } = await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={images("missing")}
-        alt="redundant"
-        size="large"
-        className="w-full"
-      />,
-    )
-    expect(screen.getByText("尚無卡圖", { selector: ".sr-only" })).toBeInTheDocument()
-    unmount()
-    const pending = await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={images("unfetched", "pending")}
-        alt="redundant"
-        size="large"
-        className="w-full"
-      />,
-    )
-    expect(screen.getByText("卡圖待確認", { selector: ".sr-only" })).toBeInTheDocument()
-    expect(document.querySelector("img")).toBeNull()
-    pending.unmount()
   })
 
   it("keeps a landscape image whole instead of cropping it to the portrait slot", async () => {
@@ -296,16 +216,7 @@ describe("CardImage", () => {
         height: 459,
       }),
     }
-    await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={landscape}
-        alt="redundant"
-        size="large"
-        className="w-full"
-      />,
-    )
+    await renderInRouter(<CardImage {...props} alt="redundant" images={landscape} />)
     expect(document.querySelector("img")).toHaveClass("object-contain")
   })
 
@@ -327,15 +238,9 @@ describe("CardImage", () => {
     ]
     for (const [index, tag] of states) {
       const { unmount } = await renderInRouter(
-        <CardImage
-          summary={summary}
-          name={name}
-          images={index}
-          alt="redundant"
-          size="large"
-          className="w-full"
-        />,
+        <CardImage {...props} alt="redundant" images={index} />,
       )
+      expect(document.querySelector("img")).toBeNull()
       expect(screen.getAllByText(tag)).toHaveLength(2)
       expect(screen.getByText(tag, { selector: ".sr-only" })).not.toHaveAttribute("aria-hidden")
       expect(document.querySelector("[aria-hidden] svg")).not.toBeNull()
@@ -345,76 +250,7 @@ describe("CardImage", () => {
   })
 
   it("names the card in identify mode even without a visible image", async () => {
-    await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={images("missing")}
-        alt="identify"
-        size="large"
-        className="w-full"
-      />,
-    )
+    await renderInRouter(<CardImage {...props} images={images("missing")} alt="identify" />)
     expect(screen.getByRole("img", { name: "試作見習兵（BP01-001）" })).toBeInTheDocument()
   })
-
-  it("shows the placeholder while the image index is still loading", async () => {
-    await renderInRouter(
-      <CardImage
-        summary={summary}
-        name={name}
-        images={undefined}
-        alt="redundant"
-        size="large"
-        className="w-full"
-      />,
-    )
-    expect(screen.getByText("卡圖資訊載入中", { selector: ".sr-only" })).toBeInTheDocument()
-    expect(document.querySelector("img")).toBeNull()
-  })
-})
-
-it("labels only the failed face while untouched faces remain loading", async () => {
-  const scoped = {
-    ...images("available"),
-    asset: () => undefined,
-    cardImage: () => undefined,
-    failed: true,
-    known: (printing: string) => printing === summary.printingId,
-    failedFace: (printing: string) => printing === summary.printingId,
-  }
-  const { rerender } = await renderInRouter(
-    <CardImage
-      summary={summary}
-      name={name}
-      images={scoped}
-      alt="redundant"
-      size="large"
-      className="w-full"
-    />,
-  )
-  expect(screen.getByText("卡圖資訊載入失敗", { selector: ".sr-only" })).toBeInTheDocument()
-  rerender(
-    <CardImage
-      summary={{ ...summary, printingId: "p:unrequested" }}
-      name={name}
-      images={scoped}
-      alt="redundant"
-      size="large"
-      className="w-full"
-    />,
-  )
-  expect(screen.queryByText("卡圖資訊載入失敗")).not.toBeInTheDocument()
-  expect(screen.getByText("卡圖資訊載入中", { selector: ".sr-only" })).toBeInTheDocument()
-  rerender(
-    <CardImage
-      summary={{ ...summary, printingId: "p:known-empty" }}
-      name={name}
-      images={{ ...scoped, known: () => true }}
-      alt="redundant"
-      size="large"
-      className="w-full"
-    />,
-  )
-  expect(screen.queryByText("卡圖資訊載入失敗")).not.toBeInTheDocument()
 })

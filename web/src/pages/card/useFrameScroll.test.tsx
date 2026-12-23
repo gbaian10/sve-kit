@@ -155,14 +155,20 @@ const card = (entryKey: string, cardId: string, pending = false): Shown => ({
   pending,
 })
 
-describe("scrolling inside the card frame", () => {
-  it("opens another card at the top when its data was already loaded", () => {
-    const frame = setup(card("a", "c:a"))
-    frame.scrollTo(300)
-    frame.show(card("b", "c:b"))
-    expect(frame.scroller.scrollTop).toBe(0)
-  })
+function clickPrinting(top = 900) {
+  const frame = setup(card("a", "c:a"))
+  const resizeContent = scrollRange(frame, 1800)
+  frame.scrollTo(top)
+  const printing = { offset: top + 500 }
+  vi.spyOn(frame.link, "getBoundingClientRect").mockImplementation(() =>
+    DOMRect.fromRect({ y: printing.offset - frame.scroller.scrollTop }),
+  )
+  const linkTop = frame.link.getBoundingClientRect().top
+  fireEvent.click(frame.link)
+  return { frame, linkTop, resizeContent, printing }
+}
 
+describe("scrolling inside the card frame", () => {
   it("opens another card at the top when it had to be downloaded first", () => {
     const frame = setup(card("a", "c:a"))
     frame.scrollTo(300)
@@ -179,6 +185,7 @@ describe("scrolling inside the card frame", () => {
       const frame = setup(card("a", "c:a"))
       frame.scrollTo(300)
       frame.show(card("b", "c:b"))
+      expect(frame.scroller.scrollTop).toBe(0)
       frame.scrollTo(40)
       if (reload) frame.show({ ...card("a", "c:b"), pending: true })
       // A pending card still shows the other one: scrolling it must not overwrite the entry's own.
@@ -194,6 +201,7 @@ describe("scrolling inside the card frame", () => {
     const frame = setup(card("a", "c:a"))
     frame.scrollTo(300)
     frame.show(card("b", "c:a"))
+    expect(frame.scroller.scrollTop).toBe(300)
     frame.scrollTo(40)
     // Back to the printing it came from: the reader's place, not the one left on that entry.
     frame.show(card("a", "c:a"))
@@ -246,30 +254,15 @@ describe("scrolling inside the card frame", () => {
   })
 
   it("keeps the link in place when content below it is still loading near the bottom", () => {
-    const frame = setup(card("a", "c:a"))
-    scrollRange(frame, 1800)
-    frame.scrollTo(900)
-    let printingOffset = 1400
-    vi.spyOn(frame.link, "getBoundingClientRect").mockImplementation(() =>
-      DOMRect.fromRect({ y: printingOffset - frame.scroller.scrollTop }),
-    )
-    const linkTop = frame.link.getBoundingClientRect().top
-    fireEvent.click(frame.link)
-    printingOffset += 60
+    const { frame, linkTop, printing } = clickPrinting()
+    printing.offset += 60
     frame.show(card("b", "c:a"))
     expect(frame.link.getBoundingClientRect().top).toBe(linkTop)
   })
 
   it("keeps the link in place when a block below it shrinks after the switch", () => {
     const resized = observeResizes()
-    const frame = setup(card("a", "c:a"))
-    const resizeContent = scrollRange(frame, 1800)
-    frame.scrollTo(900)
-    vi.spyOn(frame.link, "getBoundingClientRect").mockImplementation(() =>
-      DOMRect.fromRect({ y: 1400 - frame.scroller.scrollTop }),
-    )
-    const linkTop = frame.link.getBoundingClientRect().top
-    fireEvent.click(frame.link)
+    const { frame, linkTop, resizeContent } = clickPrinting()
     frame.show(card("b", "c:a"))
     // The card's own rows already filled the view, so its held height was let go; then the next
     // printing's prices come in 400px shorter and the browser clamps the view before any resize.
@@ -281,32 +274,18 @@ describe("scrolling inside the card frame", () => {
   })
 
   it("lets an independent scroll to the bottom take over after a printing switch", () => {
-    const frame = setup(card("a", "c:a"))
-    scrollRange(frame, 1800)
-    frame.scrollTo(600)
-    vi.spyOn(frame.link, "getBoundingClientRect").mockImplementation(() =>
-      DOMRect.fromRect({ y: 1100 - frame.scroller.scrollTop }),
-    )
-    fireEvent.click(frame.link)
+    const { frame } = clickPrinting(600)
     frame.show(card("b", "c:a"))
     frame.scrollTo(900)
     expect(frame.scroller.scrollTop).toBe(900)
   })
 
   it("finishes the browser's compensation when growing content reaches the bottom first", () => {
-    const frame = setup(card("a", "c:a"))
-    const resizeContent = scrollRange(frame, 1800)
-    frame.scrollTo(900)
-    let printingOffset = 1400
-    vi.spyOn(frame.link, "getBoundingClientRect").mockImplementation(() =>
-      DOMRect.fromRect({ y: printingOffset - frame.scroller.scrollTop }),
-    )
-    const linkTop = frame.link.getBoundingClientRect().top
-    fireEvent.click(frame.link)
+    const { frame, linkTop, resizeContent, printing } = clickPrinting()
     frame.show(card("b", "c:a"))
 
     // Prices above the link grow, but rows below it shrink before the browser can compensate.
-    printingOffset += 200
+    printing.offset += 200
     resizeContent(1930)
     frame.scrollTo(1030)
     expect(frame.link.getBoundingClientRect().top).toBe(linkTop)
@@ -314,17 +293,9 @@ describe("scrolling inside the card frame", () => {
 
   it("keeps enough scroll range after the view follows content that grew above the link", () => {
     const resized = observeResizes()
-    const frame = setup(card("a", "c:a"))
-    const resizeContent = scrollRange(frame, 1800)
-    frame.scrollTo(900)
-    let printingOffset = 1400
-    vi.spyOn(frame.link, "getBoundingClientRect").mockImplementation(() =>
-      DOMRect.fromRect({ y: printingOffset - frame.scroller.scrollTop }),
-    )
-    const linkTop = frame.link.getBoundingClientRect().top
-    fireEvent.click(frame.link)
+    const { frame, linkTop, resizeContent, printing } = clickPrinting()
     frame.show(card("b", "c:a"))
-    printingOffset += 200
+    printing.offset += 200
     resizeContent(2100)
     resized()
     expect(frame.link.getBoundingClientRect().top).toBe(linkTop)
@@ -387,13 +358,6 @@ describe("scrolling inside the card frame", () => {
     frame.show(card("c", "c:c"))
     expect(frame.scroller.scrollTop).toBe(0)
     expect(frame.scroller.scrollHeight).toBe(1600)
-  })
-
-  it("keeps the position when another printing of the same card replaces the entry", () => {
-    const frame = setup(card("a", "c:a"))
-    frame.scrollTo(300)
-    frame.show(card("b", "c:a"))
-    expect(frame.scroller.scrollTop).toBe(300)
   })
 
   it("opens a referenced face and restores the position the reader left on back", () => {

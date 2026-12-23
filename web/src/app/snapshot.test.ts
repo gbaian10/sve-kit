@@ -7,6 +7,17 @@ import { useImageIndex } from "./snapshot"
 
 type Fragment = LoadedSnapshot["bootstrap"][number]
 
+function pendingBatches(client: ReturnType<typeof imageSnapshot>["client"]) {
+  const finishes: Array<(fragments: readonly Fragment[]) => void> = []
+  const read = vi.spyOn(client, "fragments").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finishes.push(resolve)
+      }),
+  )
+  return { finishes, read }
+}
+
 class Observer {
   static instances: Observer[] = []
   readonly targets = new Set<Element>()
@@ -204,13 +215,7 @@ describe("viewport image continuity", () => {
   it("shares two batch slots across remounts and delivers a started batch to the new viewer", async () => {
     const targets = nodes(36)
     const { client, media } = imageSnapshot(36)
-    const finishes: Array<(fragments: readonly Fragment[]) => void> = []
-    const read = vi.spyOn(client, "fragments").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishes.push(resolve)
-        }),
-    )
+    const { finishes, read } = pendingBatches(client)
     const first = renderHook(() => useImageIndex(client, true))
     act(() => {
       emit(targets)
@@ -243,13 +248,7 @@ describe("viewport image continuity", () => {
   it("does not start queued faces after the viewer unmounts", async () => {
     const targets = nodes(36)
     const { client, media } = imageSnapshot(36)
-    const finishes: Array<(fragments: readonly Fragment[]) => void> = []
-    const read = vi.spyOn(client, "fragments").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishes.push(resolve)
-        }),
-    )
+    const { finishes, read } = pendingBatches(client)
     const { unmount } = renderHook(() => useImageIndex(client, true))
     act(() => {
       emit(targets)
@@ -274,13 +273,7 @@ describe("viewport image continuity", () => {
         bottom: top + 100,
       } as DOMRect)
     })
-    const finishes: Array<(fragments: readonly Fragment[]) => void> = []
-    const read = vi.spyOn(client, "fragments").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishes.push(resolve)
-        }),
-    )
+    const { finishes, read } = pendingBatches(client)
     const { result } = renderHook(() => useImageIndex(client, true))
     act(() => {
       emit(targets)
@@ -404,13 +397,7 @@ describe("viewport image continuity", () => {
   it("times out stalled batches, releases slots, and ignores their late results", async () => {
     const targets = nodes(60)
     const { client, media } = imageSnapshot(60)
-    const finishes: Array<(fragments: readonly Fragment[]) => void> = []
-    const read = vi.spyOn(client, "fragments").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishes.push(resolve)
-        }),
-    )
+    const { finishes, read } = pendingBatches(client)
     const { result } = renderHook(() => useImageIndex(client, true))
     act(() => {
       emit(targets)
@@ -454,13 +441,7 @@ describe("viewport image continuity", () => {
   it("keeps a fresh retry in flight when its expired predecessor finishes late", async () => {
     const targets = nodes(1)
     const { client, media } = imageSnapshot(1)
-    const finishes: Array<(fragments: readonly Fragment[]) => void> = []
-    const read = vi.spyOn(client, "fragments").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishes.push(resolve)
-        }),
-    )
+    const { finishes, read } = pendingBatches(client)
     const { result } = renderHook(() => useImageIndex(client, true))
     const near = Observer.instances.find((o) => o.options?.rootMargin)
     act(() => {

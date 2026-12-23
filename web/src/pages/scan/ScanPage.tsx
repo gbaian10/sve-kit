@@ -17,11 +17,10 @@ import { Link } from "react-router"
 
 import { routeState } from "../../app/listEntryState"
 import { useRouteEdition } from "../../app/snapshot"
-import { CardImage } from "../../components/card/CardImage"
 import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import type { ImageIndex } from "../../data"
-import { appScanModels, SCAN_PARTS, ScanModelError, type ScanModelStore } from "../../data/scan"
+import { appScanModels, ScanModelError, type ScanModelStore } from "../../data/scan"
 import { printingPath } from "../../domain/cardRoute"
 import { clampAimScale, MIN_AIM_SCALE, saveAimScale, savedAimScale } from "../../settings"
 import { type CameraFrame, CameraScanner } from "./camera"
@@ -40,7 +39,7 @@ import {
   useScanReadiness,
   useScanResults,
 } from "./scan-hooks"
-import { ClassColumn, ScanModeTabs } from "./scan-shared"
+import { ClassColumn, ModelProgress, ScanModeTabs, Thumb } from "./scan-shared"
 import { ScanWebGpuGate } from "./ScanWebGpuGate"
 
 // Card proportions (63 × 88 mm) for the aiming frame.
@@ -543,37 +542,7 @@ function StartPanel({
           </Link>
         </div>
       )}
-      {readiness.downloading && (
-        <div className="flex w-full max-w-64 flex-col gap-1.5">
-          {SCAN_PARTS.filter((part) => readiness.progress[part] !== undefined).map((part) => {
-            const [got, total] = readiness.progress[part] ?? [0, 0]
-            const pct = total ? Math.min(100, Math.round((got / total) * 100)) : 0
-            return (
-              <div key={part} className="flex flex-col gap-0.5">
-                <div className="flex justify-between text-12 text-camera-text-2">
-                  <span>{t(`scan.models.${part}.name`)}</span>
-                  <span className="tabular-nums">
-                    {t("scan.single.progress", { got: megabytes(got), total: megabytes(total) })}
-                  </span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label={t(`scan.models.${part}.name`)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={pct}
-                  className="h-1.5 overflow-hidden rounded-pill bg-camera-track"
-                >
-                  <div
-                    className="h-full bg-camera-text transition-[width]"
-                    style={{ width: `${String(pct)}%` }}
-                  />
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
+      {readiness.downloading && <ModelProgress progress={readiness.progress} camera />}
       {readiness.ready && (
         <>
           <Button variant="primary" size="lg" onClick={onStart} disabled={phase === "starting"}>
@@ -602,42 +571,6 @@ function cardLink(result: ScanResult) {
 
 function ResultName({ result }: { readonly result: ScanResult }) {
   return <>{result.name?.primary.text ?? result.card.name}</>
-}
-
-function Thumb({
-  result,
-  images,
-  className,
-}: {
-  readonly result: ScanResult
-  readonly images: ImageIndex | undefined
-  readonly className: string
-}) {
-  if (result.faceImage)
-    return (
-      <img
-        src={result.faceImage}
-        alt=""
-        className={cn("aspect-[63/88] rounded-sm bg-surface-3 object-cover", className)}
-      />
-    )
-  if (!result.summary || !result.name)
-    return (
-      <span
-        aria-hidden="true"
-        className={cn("aspect-[63/88] rounded-sm bg-surface-3", className)}
-      />
-    )
-  return (
-    <CardImage
-      summary={result.summary}
-      name={result.name.primary}
-      images={images}
-      alt="redundant"
-      size="small"
-      className={className}
-    />
-  )
 }
 
 /** The best card, then one row with the other guesses and cards seen a moment ago. */

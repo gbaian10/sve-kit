@@ -84,24 +84,3 @@ export function rowType(table: string, partition: string, version = "4.0.0"): st
 export function primaryKey(table: string): string[] {
   return strings(definition(table)["x-primary-key"] ?? null)
 }
-
-function references(kind: JsonObject, into: Set<string>, version: string): void {
-  const ref = kind["ref"]
-  if (typeof ref === "string") {
-    into.add(ref)
-    for (const name of requiredTypes(ref, version)) into.add(name)
-    return
-  }
-  for (const key of ["array", "nullable"]) {
-    const inner = kind[key]
-    if (inner !== undefined) references(objectValue(inner), into, version)
-  }
-}
-
-/** Every nested descriptor a row type needs, from the fixed acyclic schema. */
-function requiredTypes(name: string, version = "4.0.0"): Set<string> {
-  const result = new Set<string>()
-  for (const item of arrayValue(definition(name, version)["x-types"] ?? null))
-    references(objectValue(item), result, version)
-  return result
-}

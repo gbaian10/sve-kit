@@ -131,14 +131,13 @@ export class BootstrapColumns {
     const tables = new Map<string, Row[]>()
     for (const fragment of fragments) {
       if (fragment.table === "card_locator") {
-        for (const row of fragment.rows) {
-          let table = this.tables.get("printing")
-          if (!table) {
-            table = new Columns(this.pool)
-            this.tables.set("printing", table)
-          }
-          table.append([project("printing", row)])
+        if (!fragment.rows.length) continue
+        let table = this.tables.get("printing")
+        if (!table) {
+          table = new Columns(this.pool)
+          this.tables.set("printing", table)
         }
+        table.append(fragment.rows.map((row) => project("printing", row)))
         continue
       }
       if (!TABLES.has(fragment.table)) continue

@@ -68,7 +68,8 @@ describe("printing catalog overlays", () => {
     const { snapshot, parts } = await fixture()
     const base = catalogOf(snapshot)
     const { snapshot: next, catalog } = overlay(snapshot, parts)
-    const rebuilt = catalogOf(next)
+    const rebuilt = catalogOf({ ...next, bootstrap: [...next.bootstrap] })
+    expect(rebuilt).not.toBe(catalog)
     for (let pass = 0; pass < 2; pass++) {
       for (const card of rebuilt.index.cards) {
         const cardId = stringValue(card["id"])
@@ -230,7 +231,9 @@ describe("printing catalog overlays", () => {
     const first = overlay(snapshot, firstParts)
     const second = overlay(first.snapshot, secondParts)
     const third = overlay(second.snapshot, [])
-    const rebuilt = catalogOf(second.snapshot)
+    const rebuilt = catalogOf({ ...second.snapshot, bootstrap: [...second.snapshot.bootstrap] })
+    expect(rebuilt).not.toBe(second.catalog)
+    expect(rebuilt).not.toBe(third.catalog)
     for (const card of rebuilt.index.cards)
       for (const row of rebuilt.index.printingsOf(stringValue(card["id"]))) {
         const id = stringValue(row["id"])

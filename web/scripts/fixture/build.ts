@@ -600,7 +600,6 @@ interface FaceRevisions {
 
 function addFaces(ctx: CardContext): FaceRevisions {
   const { builder, card, owner } = ctx
-  const currentByFace = new Map<string, JsonObject[]>()
   const revisions = new Map<string, JsonObject>()
   const currentIds = new Set<string>()
   card.faces.forEach((face, ordinal) => {
@@ -788,13 +787,12 @@ function addFaces(ctx: CardContext): FaceRevisions {
           basis: plan.effectiveFrom === null ? "latest_adopted_wording" : "dated_effective",
         })
     }
-    currentByFace.set(face.id, sortRows(current, ["region"]))
     builder.push("face", owner, "bootstrap", {
       id: face.id,
       card_id: card.id,
       ordinal,
       side: face.side,
-      current: currentByFace.get(face.id) ?? [],
+      current: sortRows(current, ["region"]),
       wording: [],
     })
     for (const plan of plans) {
@@ -2207,7 +2205,7 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
   const languages = [...new Set([...builder.units.values()].map((unit) => unit.lang))].sort(
     compareCodePoints,
   )
-  const manifest: JsonObject = {
+  const manifest = {
     format_version: FORMAT,
     data_version: dataVersion,
     published_at: publishedAt,
@@ -2275,7 +2273,7 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
       ]),
     ),
     changes_ref: null,
-  }
+  } satisfies JsonObject
   const manifestBytes = canonical(manifest)
   const manifestHash = digest(manifestBytes)
   const manifestPath = `snapshots/manifests/${manifestHash.slice(7)}.json`
@@ -2291,23 +2289,10 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
     data_version: dataVersion,
     published_at: publishedAt,
     format_version: FORMAT,
-    required_capabilities: [
-      "column-partition-v1",
-      "digital-same-name-links-v1",
-      "fragment-container-v1",
-      "image-entity-buckets-v1",
-      "image-id-url-v1",
-      "jp-source-translation-v1",
-      "public-annotation-v1",
-      "rules-name-on-demand-v1",
-    ],
+    required_capabilities: manifest.required_capabilities,
     manifest_path: manifestPath,
     manifest_sha256: manifestHash,
-    engine_support_target: {
-      engine_version: null,
-      engine_build_hash: null,
-      validation_policy_id: null,
-    },
+    engine_support_target: manifest.engine_support_target,
   }
   files.set(
     "snapshots/versions/index.json",

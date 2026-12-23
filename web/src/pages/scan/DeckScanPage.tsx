@@ -20,14 +20,13 @@ import { deckImportPath, deckShareLink } from "../../app/deck-routes"
 import { dialogInHistory, useDialogHistory } from "../../app/dialog-history"
 import { routeState } from "../../app/listEntryState"
 import { useRouteEdition } from "../../app/snapshot"
-import { CardImage } from "../../components/card/CardImage"
 import { ClassQuickBar } from "../../components/search/ClassQuickBar"
 import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { Dialog } from "../../components/ui/Dialog"
 import { Segmented } from "../../components/ui/Segmented"
 import type { ImageIndex } from "../../data"
-import { appScanModels, SCAN_PARTS, ScanModelError, type ScanModelStore } from "../../data/scan"
+import { appScanModels, ScanModelError, type ScanModelStore } from "../../data/scan"
 import { printingPath } from "../../domain/cardRoute"
 import {
   DECK_GUESS_GAP,
@@ -57,7 +56,7 @@ import {
   useScanReadiness,
   useScanResults,
 } from "./scan-hooks"
-import { ScanModeTabs } from "./scan-shared"
+import { ModelProgress, ScanModeTabs, Thumb } from "./scan-shared"
 import { ScanWebGpuGate } from "./ScanWebGpuGate"
 
 const STATUSES: readonly DeckCardStatus[] = ["ok", "guess", "unsure"]
@@ -584,35 +583,7 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
           )}
         </div>
       ) : readiness.downloading ? (
-        <div className="flex flex-col gap-1.5">
-          {SCAN_PARTS.filter((part) => readiness.progress[part] !== undefined).map((part) => {
-            const [got, total] = readiness.progress[part] ?? [0, 0]
-            const pct = total ? Math.min(100, Math.round((got / total) * 100)) : 0
-            return (
-              <div key={part} className="flex flex-col gap-0.5">
-                <div className="flex justify-between text-12 text-text-2">
-                  <span>{t(`scan.models.${part}.name`)}</span>
-                  <span className="tabular-nums">
-                    {t("scan.single.progress", { got: megabytes(got), total: megabytes(total) })}
-                  </span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label={t(`scan.models.${part}.name`)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={pct}
-                  className="h-1.5 overflow-hidden rounded-pill bg-surface-3"
-                >
-                  <div
-                    className="h-full bg-accent transition-[width]"
-                    style={{ width: `${String(pct)}%` }}
-                  />
-                </div>
-              </div>
-            )
-          })}
-        </div>
+        <ModelProgress progress={readiness.progress} />
       ) : (
         <Button
           variant="primary"
@@ -792,42 +763,6 @@ function Badge({ at, status }: { readonly at: number; readonly status: DeckCardS
     >
       #{at + 1}
     </span>
-  )
-}
-
-function Thumb({
-  result,
-  images,
-  className,
-}: {
-  readonly result: ScanResult | undefined
-  readonly images: ImageIndex | undefined
-  readonly className: string
-}) {
-  if (result?.faceImage)
-    return (
-      <img
-        src={result.faceImage}
-        alt=""
-        className={cn("aspect-[63/88] rounded-sm bg-surface-3 object-cover", className)}
-      />
-    )
-  if (!result?.summary || !result.name)
-    return (
-      <span
-        aria-hidden="true"
-        className={cn("aspect-[63/88] rounded-sm bg-surface-3", className)}
-      />
-    )
-  return (
-    <CardImage
-      summary={result.summary}
-      name={result.name.primary}
-      images={images}
-      alt="redundant"
-      size="small"
-      className={className}
-    />
   )
 }
 

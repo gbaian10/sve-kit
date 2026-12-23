@@ -1,3 +1,4 @@
+import { area, centre, signedArea } from "./geometry"
 import type { Point, Quad } from "./tensor"
 
 // A deck photo holds many cards at unknown sizes, so the card finder runs on overlapping square
@@ -42,16 +43,6 @@ export function deckTiles(width: number, height: number): Tile[] {
   return out
 }
 
-function area(q: readonly Point[]): number {
-  let sum = 0
-  for (let i = 0; i < q.length; i += 1) {
-    const [x0, y0] = q[i] as Point
-    const [x1, y1] = q[(i + 1) % q.length] as Point
-    sum += x0 * y1 - x1 * y0
-  }
-  return Math.abs(sum) / 2
-}
-
 function edges(q: Quad): number[] {
   return q.map((p, i) => {
     const n = q[(i + 1) % 4] as Point
@@ -80,7 +71,7 @@ function plausible(q: Quad): boolean {
 /** Sutherland–Hodgman: the part of convex `subject` inside convex `clipper`. */
 function clip(subject: readonly Point[], clipper: readonly Point[]): Point[] {
   let out: Point[] = [...subject]
-  const turn = Math.sign(area(clipper) === 0 ? 1 : signedArea(clipper))
+  const turn = Math.sign(signedArea(clipper)) || 1
   for (let i = 0; i < clipper.length && out.length > 0; i += 1) {
     const a = clipper[i] as Point
     const b = clipper[(i + 1) % clipper.length] as Point
@@ -103,25 +94,10 @@ function clip(subject: readonly Point[], clipper: readonly Point[]): Point[] {
   return out
 }
 
-function signedArea(q: readonly Point[]): number {
-  let sum = 0
-  for (let i = 0; i < q.length; i += 1) {
-    const [x0, y0] = q[i] as Point
-    const [x1, y1] = q[(i + 1) % q.length] as Point
-    sum += x0 * y1 - x1 * y0
-  }
-  return sum / 2
-}
-
 function overlap(a: Quad, b: Quad): number {
   const inside = clip(a, b)
   return inside.length > 2 ? area(inside) : 0
 }
-
-const centre = (q: Quad): Point => [
-  q.reduce((sum, p) => sum + p[0], 0) / 4,
-  q.reduce((sum, p) => sum + p[1], 0) / 4,
-]
 
 /**
  * The whole photo as one square tile, the photo centred in it: the tiles stop at the short side,

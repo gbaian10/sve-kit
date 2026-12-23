@@ -1,7 +1,6 @@
 import type { CardNoKey } from "./cardNo"
 import { NEUTRAL_CLASS, type QueryState } from "./query/model"
-import { type Match, matchEntry } from "./search-match"
-import { representativePrinting } from "./search-match"
+import { matchEntry, representativePrinting } from "./search-match"
 
 // Search over the bootstrap only (architecture §4.7): the data layer flattens each card into one
 // entry, and everything here is a pure function of those entries, so ranking is testable without a
@@ -49,28 +48,10 @@ export interface SearchOptions {
   readonly sets: ReadonlySet<string>
 }
 
-export interface Suggestion extends Match {
-  readonly cardId: string
-}
-
 export interface ResultItem {
   /** Depends on the unit (card / art / printing id); W3 only produces card ids. */
   readonly key: string
   readonly printingId: string
-}
-
-export function suggest(
-  text: string,
-  entries: readonly SearchEntry[],
-  options: SearchOptions & { readonly limit: number },
-): Suggestion[] {
-  const matches: (Suggestion & { readonly order: number })[] = []
-  for (const entry of entries) {
-    const match = matchEntry(text, entry, options)
-    if (match) matches.push({ ...match, cardId: entry.cardId, order: entry.order })
-  }
-  matches.sort((a, b) => a.rank - b.rank || a.order - b.order)
-  return matches.slice(0, options.limit).map(({ order: _order, ...rest }) => rest)
 }
 
 function classMatches(entry: SearchEntry, classes: readonly string[]): boolean {
