@@ -129,6 +129,9 @@ def prepared(
     )
 
     class AdoptedInputs:
+        def load(self) -> tuple[()]:
+            return ()
+
         def translation_inputs(self) -> None:
             return None
 
@@ -162,7 +165,6 @@ def prepared(
             names=(),
         ),
     )
-    monkeypatch.setattr(offline, "_collab_names", lambda _repo: {})
     adoption_uses = (
         SourceUse(
             source=next(iter(case.provider.cards.values())).source,

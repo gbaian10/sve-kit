@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import ValidationError
 
+from sve_carddb.build.rows import insert_exact
 from sve_carddb.core.authored import check_path, read, require_directory
 from sve_carddb.core.json import canonical, digest, object_value, parse
 from sve_carddb.domains.catalog.records import (
@@ -19,6 +20,7 @@ from sve_carddb.domains.catalog.records import (
 )
 
 if TYPE_CHECKING:
+    from sve_carddb.build import Database
     from sve_carddb.core.models import RecordData
 
 CURRENT_FORMAT = 2
@@ -46,12 +48,33 @@ class LoadedShard:
     path: str
     exact: bytes
     content_hash: str
-    content: bytes
+    _records: tuple[Record, ...]
 
-    def envelope(self) -> Shard | DisplayShard:
-        """Detach typed values from the loaded bytes."""
-        model = Shard if self.path.startswith("catalog/adoptions/") else DisplayShard
-        return model.model_validate_json(self.content)
+    def records(self) -> tuple[Record, ...]:
+        """Detach typed values from the checked shard."""
+        return tuple(record.model_copy(deep=True) for record in self._records)
+
+    def write_source(self, db: Database, revision: str) -> str:
+        """Record the exact authored bytes for both entries."""
+        sha256 = digest(self.exact)
+        identifier = (
+            "authored:catalog-current:"
+            + digest(canonical([revision, self.path, sha256]))[7:]
+        )
+        insert_exact(
+            db,
+            "source_record",
+            {
+                "id": identifier,
+                "kind": "authored",
+                "sha256": sha256,
+                "authored_path": "authored/" + self.path,
+                "authored_revision": revision,
+                "parser_version": "catalog-current-v3",
+            },
+            ("id",),
+        )
+        return identifier
 
 
 @dataclass(frozen=True)
@@ -63,7 +86,7 @@ class AdoptionSnapshot:
         """Sort current selections without revision or decision layers."""
         return tuple(
             sorted(
-                (r for s in self.shards for r in s.envelope().records),
+                (r for s in self.shards for r in s.records()),
                 key=lambda r: r.record_key,
             )
         )
@@ -98,7 +121,7 @@ def load_adoptions(root: Path, *, entry: Entry) -> AdoptionSnapshot:
         for record in shard.records:
             if record.kind != _AREAS[Path(name).relative_to(entry).parts[0]]:
                 raise ValueError("Current catalog area mismatch")
-        loaded.append(LoadedShard(name, exact, digest(encoded), encoded))
+        loaded.append(LoadedShard(name, exact, digest(encoded), shard.records))
     snapshot = AdoptionSnapshot(entry, tuple(loaded))
     records = snapshot.current_records()
     keys = [record.record_key for record in records]
