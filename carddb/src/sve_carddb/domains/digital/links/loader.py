@@ -10,7 +10,7 @@ from pydantic import JsonValue, ValidationError
 from sve_carddb.core.json import canonical, digest
 from sve_carddb.core.models import RecordData
 from sve_carddb.domains.digital.links.models import Index, Record, Shard
-from sve_carddb.domains.registry.storage import read_yaml
+from sve_carddb.domains.registry.storage import read_yaml_content
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,17 +39,15 @@ def decision_id(record: Record) -> str:
 @dataclass(frozen=True)
 class Snapshot:
     index: bytes
-    shards: tuple[tuple[str, bytes, bytes], ...]
-
-    def envelopes(self) -> tuple[Shard, ...]:
-        """Return detached envelopes so callers cannot mutate the checked snapshot."""
-        return tuple(
-            Shard.model_validate_json(content) for _, _, content in self.shards
-        )
+    shards: tuple[tuple[str, bytes, str, Shard], ...]
 
     def records(self) -> tuple[Record, ...]:
         """One current relation per subject; Git keeps earlier versions."""
-        return tuple(record for shard in self.envelopes() for record in shard.records)
+        return tuple(
+            record.model_copy(deep=True)
+            for _, _, _, shard in self.shards
+            for record in shard.records
+        )
 
     def pins(self) -> dict[str, JsonValue]:
         """Pin original bytes separately from canonical shard content."""
@@ -59,9 +57,9 @@ class Snapshot:
                 {
                     "path": path,
                     "exact_hash": digest(exact),
-                    "canonical_hash": digest(content),
+                    "canonical_hash": content_hash,
                 }
-                for path, exact, content in self.shards
+                for path, exact, content_hash, _ in self.shards
             ],
         }
 
@@ -88,7 +86,8 @@ def load_links(  # ruff: ignore[complex-structure] -- whole-entry validation pre
     directory = root.absolute() / "digital/links"
     index_path = directory / "index.yaml"
     _safe(index_path)
-    index = _model(Index, canonical(read_yaml(index_path)))
+    _, encoded, exact_index = read_yaml_content(index_path)
+    index = _model(Index, encoded)
     sequences: dict[str, list[int]] = defaultdict(list)
     for name in index.includes:
         if name.startswith("digital/links/coverage/"):
@@ -111,18 +110,19 @@ def load_links(  # ruff: ignore[complex-structure] -- whole-entry validation pre
     ):
         raise ValueError("Digital-link shard sequence gap")
     shards = []
+    subjects = []
     for name in sorted(index.includes):
         file = root / name
         _safe(file)
-        content = canonical(read_yaml(file))
-        for record in _model(Shard, content).records:
+        _, content, exact = read_yaml_content(file)
+        shard = _model(Shard, content)
+        for record in shard.records:
             _evidence(record)
-        shards.append((name, file.read_bytes(), content))
-    snapshot = Snapshot(index_path.read_bytes(), tuple(shards))
-    subjects = [link_id(record) for record in snapshot.records()]
+            subjects.append(link_id(record))
+        shards.append((name, exact, digest(content), shard))
     if len(subjects) != len(set(subjects)):
         raise ValueError("Duplicate digital-link record")
-    return snapshot
+    return Snapshot(exact_index, tuple(shards))
 
 
 def _evidence(record: Record) -> None:
