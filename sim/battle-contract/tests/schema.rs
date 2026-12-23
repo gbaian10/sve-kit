@@ -14,7 +14,7 @@ use sve_battle_contract::{Int, MAX_SAFE_INTEGER, schema};
 
 /// A validator for one named definition of the contract.
 fn validator(definition: &str) -> Validator {
-    let document = serde_json::to_value(schema()).unwrap();
+    let document = support::document();
     let rooted = json!({
         "$schema": document.get("$schema").unwrap(),
         "$ref": format!("#/$defs/{definition}"),

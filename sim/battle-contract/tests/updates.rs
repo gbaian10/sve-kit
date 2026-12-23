@@ -12,36 +12,16 @@ mod support;
 
 use alloc::collections::BTreeSet;
 use serde_json::Value;
+use support::variants;
 use sve_battle_contract::event::{EventBatch, EventDelivery};
 use sve_battle_contract::presentation::PresentationOp;
-use sve_battle_contract::{HostError, HostMessage, decode, schema};
+use sve_battle_contract::{HostError, HostMessage, decode};
 
 fn updates() -> Vec<Value> {
     support::fixtures("host")
         .into_iter()
         .map(|(_, text)| serde_json::from_str::<Value>(&text).unwrap())
         .filter(|message| message.get("kind").unwrap() == "update")
-        .collect()
-}
-
-/// Every variant of one definition in the generated schema, by its tag.
-fn tags(definition: &str, tag: &str) -> BTreeSet<String> {
-    let document = serde_json::to_value(schema()).unwrap();
-    let pointer = format!("/properties/{tag}/const");
-    document
-        .pointer(&format!("/$defs/{definition}/oneOf"))
-        .unwrap()
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|variant| {
-            variant
-                .pointer(&pointer)
-                .unwrap()
-                .as_str()
-                .unwrap()
-                .to_owned()
-        })
         .collect()
 }
 
@@ -64,7 +44,7 @@ fn found(documents: &[Value], lists: &[&str], pointer: &str) -> BTreeSet<String>
 #[test]
 fn every_event_kind_has_a_committed_fixture() {
     let committed = found(&updates(), &["/events/batches", "/events"], "/body/kind");
-    assert_eq!(committed, tags("EventBody", "kind"));
+    assert_eq!(committed, variants("EventBody", "/properties/kind/const"));
 }
 
 #[test]
@@ -72,23 +52,23 @@ fn every_input_delivery_and_presentation_state_has_a_fixture() {
     let updates = updates();
     assert_eq!(
         found(&updates, &[], "/input/kind"),
-        tags("BattleInput", "kind")
+        variants("BattleInput", "/properties/kind/const")
     );
     assert_eq!(
         found(&updates, &[], "/board/kind"),
-        tags("BoardDelivery", "kind")
+        variants("BoardDelivery", "/properties/kind/const")
     );
     assert_eq!(
         found(&updates, &["/board/changes/replace"], "/section"),
-        tags("Section", "section")
+        variants("Section", "/properties/section/const")
     );
     assert_eq!(
         found(&updates, &[], "/events/status"),
-        tags("EventDelivery", "status")
+        variants("EventDelivery", "/properties/status/const")
     );
     assert_eq!(
         found(&updates, &["/presentation"], "/kind"),
-        tags("PresentationOp", "kind")
+        variants("PresentationOp", "/properties/kind/const")
     );
 }
 
