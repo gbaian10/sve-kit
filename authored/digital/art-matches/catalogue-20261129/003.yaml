@@ -2251,6 +2251,39 @@ records:
           - 495
           - 475
         inliers: 114
+      - official_id: "11124110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/5faa986314d042f99a6a9ecfe8ebeea1.png
+        image_sha256: sha256:557f700fb0e2b52c914e1fec881c8b07b967ba511498d90ff675d36b33e53b70
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 110
+      - official_id: "11154110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/299f959ccfd24c9483b66c5e3eb58919.png
+        image_sha256: sha256:3ea85a63765132b96974f3f9d60a58ea2305c944025c8a92c715dafafbc61f4b
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 143
+      - official_id: "90001120"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3a1cfd03ea6246c499edb5ae703ee032.png
+        image_sha256: sha256:e7273564049bef93fd70c8e0fb71dc4559f0b30912ea944206823d9e52fbf4cb
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 122
       - official_id: "90071220"
         phase: normal
         style_key: base
@@ -2266,7 +2299,7 @@ records:
     review_level: sampled
     reason: 高分候選目視為異圖。保留可核對的原始比較，等待其餘候選覆蓋。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
   - art_id: a:d0d557bee1e053dea591689cb4dbf809
     card_id: c:d4749cb641b45ff6bd44cc8c81774710
     face_id: f:6ac84a34af0d5255a69219ce57432d7a
