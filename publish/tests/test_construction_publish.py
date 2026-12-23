@@ -81,12 +81,10 @@ def test_rerun_completes_a_missing_index_but_never_replaces_one(
     assert all(method == "GET" for method, _key, _headers in state.requests)
 
 
-@pytest.mark.parametrize("missing", ["none", "current", "previous", "both"])
 def test_gc_keeps_current_and_previous_indexes_only(
     images: PublicImages,
     roots: Roots,
     remote: tuple[R2Store, ServerState, Loopback],
-    missing: str,
 ) -> None:
     store, state, _ = remote
     keys = []
@@ -98,18 +96,16 @@ def test_gc_keeps_current_and_previous_indexes_only(
         upload(store, loaded)
         keys.append(loaded.construction[0].key)
     # Missing retained indexes also represent snapshots published before indexes existed.
-    absent = set()
-    if missing in {"previous", "both"}:
-        absent.add(keys[1])
-    if missing in {"current", "both"}:
-        absent.add(keys[2])
-    for key in absent:
-        del state.objects[key]
-    result = gc.collect(store, SNAPSHOT_PREFIXES, execute=True)
-    deleted = result["deleted"]
-    assert isinstance(deleted, list)
-    assert keys[0] in deleted
-    assert not set(keys[1:]) & set(deleted)
-    for key in keys[1:]:
-        assert (key in state.objects) == (key not in absent)
-    assert keys[0] not in state.objects
+    published = state.objects.copy()
+    for absent in (set(), {keys[1]}, {keys[2]}, set(keys[1:])):
+        state.objects = {
+            key: item for key, item in published.items() if key not in absent
+        }
+        result = gc.collect(store, SNAPSHOT_PREFIXES, execute=True)
+        deleted = result["deleted"]
+        assert isinstance(deleted, list)
+        assert keys[0] in deleted
+        assert not set(keys[1:]) & set(deleted)
+        for key in keys[1:]:
+            assert (key in state.objects) == (key not in absent)
+        assert keys[0] not in state.objects

@@ -146,17 +146,20 @@ def test_failure_stops_waiting_writes_drains_and_rerun_only_fills_missing(
         assert result["index"] == "updated"
 
 
-@pytest.mark.parametrize("jobs", [0, -1])
 def test_invalid_jobs_are_rejected_before_export_or_credentials(
-    images: PublicImages, roots: Roots, jobs: int
+    images: PublicImages, roots: Roots
 ) -> None:
-    result = CliRunner().invoke(app, ["snapshot", "upload", "--jobs", str(jobs)])
-    assert result.exit_code != 0
-    assert "--jobs" in result.output
-    assert "greater than or equal to 1" in result.output
     export(images, roots, step=0)
+    loaded = load_export(roots.preview)
     fake = DelayedS3()
     with memory_store(fake) as store:
-        with pytest.raises(ExportError, match="jobs must be at least 1"):
-            upload(store, load_export(roots.preview), jobs=jobs)
+        for jobs in (0, -1):
+            result = CliRunner().invoke(
+                app, ["snapshot", "upload", "--jobs", str(jobs)]
+            )
+            assert result.exit_code != 0
+            assert "--jobs" in result.output
+            assert "greater than or equal to 1" in result.output
+            with pytest.raises(ExportError, match="jobs must be at least 1"):
+                upload(store, loaded, jobs=jobs)
     assert fake.requests == []
