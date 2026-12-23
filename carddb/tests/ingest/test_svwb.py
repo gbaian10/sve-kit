@@ -264,6 +264,19 @@ def test_image_hash_validation_is_precise(value: object, message: str) -> None:
         svwb.image_hashes(orjson.dumps({"data": {"card_details": {"1": card}}}))
 
 
+def test_only_unlisted_related_cards_may_lack_an_image() -> None:
+    related = FakeWb.details(10, "Synthetic related card")
+    related["common"] = {"card_image_hash": ""}
+    details = {"1": FakeWb.details(1, "Synthetic digital card"), "10": related}
+    assert svwb.image_hashes(
+        page_body(sort_card_id_list=[1], card_details=details)
+    ) == [image_hash(1, "c"), image_hash(10, "e"), image_hash(10, "s")]
+    with pytest.raises(ValidationError, match=r"^unexpected image hash ''$"):
+        svwb.image_hashes(page_body(sort_card_id_list=[1, 10], card_details=details))
+    with pytest.raises(ValidationError, match=r"^API sort_card_id_list is not a list$"):
+        svwb.image_hashes(page_body(sort_card_id_list={}, card_details=details))
+
+
 def test_image_style_list_is_required_even_when_empty() -> None:
     card = FakeWb.details(1, "Synthetic digital card")
     card["style_card_list"] = {}
