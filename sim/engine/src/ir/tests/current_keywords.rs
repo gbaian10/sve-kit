@@ -33,6 +33,16 @@ fn snapshot() -> String {
 }
 
 #[test]
+fn direct_admission_rejects_non_shared_scope_before_missing_faces() {
+    let mut input = author("BP01-138")["input"].clone();
+    input["tree"]["scope"] = json!("private");
+    input["source_payload"]["faces"] = json!([]);
+    let failure = lowerer().lower_current(&input).err().unwrap();
+    assert_eq!(failure.code, "invalid_expanded");
+    assert_eq!(failure.path, "/scope");
+}
+
+#[test]
 fn runtime_rejects_changed_permission_headers_expansions_and_source_chains() {
     let input = author("BP01-138")["input"].clone();
     let lowerer = lowerer();
