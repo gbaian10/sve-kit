@@ -1,35 +1,19 @@
+use super::look_cost::{Control, prepare, select_observed, with_controls};
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
-const CONTROLS: [(&str, &str, &str, u8, bool); 4] = [
-    ("chess-same", "チェック", "スペル", 1, true),
-    ("chess-good", "別のチェスカード", "スペル", 9, true),
-    ("other", "別の仲間", "フォロワー", 1, false),
-    ("enemy", "相手の仲間", "フォロワー", 1, false),
+const CONTROLS: [Control; 4] = [
+    ("chess-same", "チェック", "スペル", 1, &["チェス"]),
+    ("chess-good", "別のチェスカード", "スペル", 9, &["チェス"]),
+    ("other", "別の仲間", "フォロワー", 1, &[]),
+    ("enemy", "相手の仲間", "フォロワー", 1, &[]),
 ];
 
 fn prepared() -> &'static SelectedEffects {
     static READY: OnceLock<SelectedEffects> = OnceLock::new();
-    READY.get_or_init(|| {
-        let (mut snapshot, keywords, mut input) = inputs().clone();
-        for (number, name, kind, cost, chess) in CONTROLS {
-            let follower = kind == "フォロワー";
-            snapshot.push_str(&json!({"number":number,"faces":[{
-                "name":name,"card_class":"ニュートラル","card_type":kind,
-                "traits":if chess {vec!["チェス"]} else {vec![]},
-                "cost":cost.to_string(),"power":if follower {"1"} else {"-"},
-                "hp":if follower {"7"} else {"-"},"text":null,"sections":[]
-            }]}).to_string());
-            snapshot.push('\n');
-            input["documents"].as_array_mut().unwrap().push(json!([
-                format!("{number}.yaml"),
-                json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()
-            ]));
-        }
-        repository::selection_with_rules_from(&snapshot, &keywords, &input)
-    })
+    READY.get_or_init(|| prepare(&CONTROLS, "7"))
 }
 
+#[track_caller]
 fn fixture() -> Game {
     let mut state = draw_position();
     state["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP03-044"}]);
@@ -38,79 +22,7 @@ fn fixture() -> Game {
         {"id":"other","card":"other"},{"id":"tail","card":"chess-good"}
     ]);
     state["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"enemy"}]);
-    let mut game = Game::from_selected_effects(
-        prepared().clone(),
-        &state,
-        &Value::Null,
-        &Value::Null,
-        "look-bp03",
-    )
-    .unwrap();
-    let empty = WellFormedCardProgram::check(CardProgram {
-        abilities: vec![],
-        card_play_costs: vec![],
-    })
-    .unwrap();
-    for (control, ..) in CONTROLS {
-        game.load_internal_card(control, &empty).unwrap();
-    }
-    game
-}
-
-fn finish_look(game: &mut Game, q: &DecisionView) {
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("private Chess choice")
-    };
-    assert_eq!(
-        domain.members.len(),
-        1_usize,
-        "same-name, other traits and the eligible but unobserved tail are excluded"
-    );
-    assert_eq!(
-        domain.members[0].card.as_deref(),
-        Some("chess-good"),
-        "the differently named Chess spell is eligible regardless of its high cost"
-    );
-    assert_eq!(
-        domain.cardinality.minimum,
-        Nat(0),
-        "the printed choice may be declined"
-    );
-    assert_eq!(
-        domain.cardinality.maximum,
-        Some(Nat(1)),
-        "at most one observed card is chosen"
-    );
-    assert!(
-        game.internal_decision(View::P2).is_none(),
-        "only the controller sees the Look question"
-    );
-    let CardPlay::Awaiting(order) = game
-        .answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap()
-    else {
-        panic!("remainder ordering")
-    };
-    let InputDomain::Order(cards) = &order.domain else {
-        panic!("private bottom order")
-    };
-    assert_eq!(
-        cards.len(),
-        2_usize,
-        "only the two unchosen observed cards require ordering"
-    );
-    resolved(
-        game.answer_internal_card(
-            order.actor,
-            order.token,
-            Answer::Order(cards.iter().rev().map(|card| card.handle).collect()),
-        )
-        .unwrap(),
-    );
+    with_controls(prepared(), &CONTROLS, &state, "look-bp03")
 }
 
 #[test]
@@ -149,7 +61,8 @@ fn bp03_044_targets_and_damages_before_looking_for_a_differently_named_chess_car
         3_u8,
         "the printed four damage happens before the private Look choice"
     );
-    finish_look(&mut game, &q);
+    let remainder = select_observed(&mut game, &q, Some("chess-good"));
+    order(&mut game, &remainder, 2);
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(
         view["P1"]["hand"],

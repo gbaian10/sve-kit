@@ -1,199 +1,168 @@
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
-const CONTROLS: [(&str, &str, &str, u8, bool); 9] = [
-    ("f-one", "一費の仲間", "フォロワー", 1, false),
-    ("f-two", "二費の仲間", "フォロワー", 2, false),
-    ("s-one", "一費の魔法", "スペル", 1, false),
-    ("s-two", "二費の魔法", "スペル", 2, false),
-    ("a-two", "二費の護符", "アミュレット", 2, false),
-    (
-        "levion-same",
-        "レヴィオンヴァンガード・ジェノ",
-        "フォロワー",
-        1,
-        true,
-    ),
-    ("levion-good", "別のレヴィオン", "フォロワー", 3, true),
-    ("levion-spell", "レヴィオンの魔法", "スペル", 1, true),
-    ("other-f", "別の仲間", "フォロワー", 3, false),
-];
+pub(super) type Control = (
+    &'static str,
+    &'static str,
+    &'static str,
+    u8,
+    &'static [&'static str],
+);
 
-fn prepared() -> &'static SelectedEffects {
-    static READY: OnceLock<SelectedEffects> = OnceLock::new();
-    READY.get_or_init(|| {
-        let (mut snapshot, keywords, mut input) = inputs().clone();
-        for (number, name, kind, cost, levion) in CONTROLS {
-            let follower = kind == "フォロワー";
-            snapshot.push_str(&json!({"number":number,"faces":[{
+#[track_caller]
+pub(super) fn prepare(controls: &[Control], hp: &str) -> SelectedEffects {
+    let (mut snapshot, keywords, mut input) = inputs().clone();
+    for &(number, name, kind, cost, traits) in controls {
+        let follower = kind == "フォロワー";
+        append(
+            &mut snapshot,
+            &mut input,
+            number,
+            &json!({
                 "name":name,"card_class":"ニュートラル","card_type":kind,
-                "traits":if levion {vec!["レヴィオン"]} else {vec![]},
+                "traits":traits,
                 "cost":cost.to_string(),"power":if follower {"1"} else {"-"},
-                "hp":if follower {"3"} else {"-"},"text":null,"sections":[]
-            }]}).to_string());
-            snapshot.push('\n');
-            input["documents"].as_array_mut().unwrap().push(json!([
-                format!("{number}.yaml"),
-                json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()
-            ]));
-        }
-        repository::selection_with_rules_from(&snapshot, &keywords, &input)
-    })
+                "hp":if follower {hp} else {"-"},"text":null,"sections":[]
+            }),
+        );
+    }
+    repository::selection_with_rules_from(&snapshot, &keywords, &input)
 }
 
-fn fixture(number: &str, deck: &[(&str, &str, u8)]) -> Game {
-    let mut state = draw_position();
-    if number == "BP01-039" {
-        state["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-    } else {
-        let base = if number == "BP02-026" {
-            "BP02-025"
-        } else {
-            "BP03-014"
-        };
-        state["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":base}]);
-        state["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":number}]);
-    }
-    state["players"]["P1"]["zones"]["deck"] = json!(
-        deck.iter()
-            .map(|(id, card, cost)| json!({"id":id,"card":card,"state":{"cost":cost}}))
-            .collect::<Vec<_>>()
-    );
-    state["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"f-one"}]);
-    let mut game = Game::from_selected_effects(
-        prepared().clone(),
-        &state,
-        &Value::Null,
-        &Value::Null,
-        "look-cost",
-    )
-    .unwrap();
+#[track_caller]
+pub(super) fn with_controls(
+    selected: &SelectedEffects,
+    controls: &[Control],
+    initial: &Value,
+    seed: &str,
+) -> Game {
+    let mut game =
+        Game::from_selected_effects(selected.clone(), initial, &Value::Null, &Value::Null, seed)
+            .unwrap();
     let empty = WellFormedCardProgram::check(CardProgram {
         abilities: vec![],
         card_play_costs: vec![],
     })
     .unwrap();
-    for (control, ..) in CONTROLS {
+    for (control, ..) in controls {
         game.load_internal_card(control, &empty).unwrap();
     }
     game
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed private choice")
-    };
-    q
-}
-
-fn start(game: &mut Game, number: &str) -> DecisionView {
-    if number == "BP01-039" {
-        assert!(
-            matches!(
-                game.play_internal_card("source", PlayerId { seat: 1 })
-                    .unwrap(),
-                CardPlay::Entered(_)
-            ),
-            "the real source enters the field"
-        );
-    } else {
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
-            )
-            .unwrap()
-            .outcome,
-            "resolved",
-            "the real current base evolves into the real card under test"
-        );
-    }
+#[track_caller]
+pub(super) fn fanfare(game: &mut Game, number: &str) -> DecisionView {
+    assert!(
+        matches!(
+            game.play_internal_card("source", PlayerId { seat: 1 })
+                .unwrap(),
+            CardPlay::Entered(_)
+        ),
+        "{number} enters the field"
+    );
     let pending = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &pending.domain else {
         panic!("printed trigger")
     };
     let handle = options.iter().find(|o| o.card == number).unwrap().handle;
-    awaiting(
+    expect_decision(
+        "expected a printed choice",
         game.answer_internal_card(pending.actor, pending.token, Answer::Pending(handle))
             .unwrap(),
     )
 }
 
-fn take(game: &mut Game, q: &DecisionView, expected_card: &str) -> DecisionView {
+#[track_caller]
+pub(super) fn select_observed(
+    game: &mut Game,
+    q: &DecisionView,
+    expected: Option<&str>,
+) -> DecisionView {
     let InputDomain::Targets(domain) = &q.domain else {
         panic!("private observed choice")
     };
     assert_eq!(
         domain.cardinality.minimum,
         Nat(0),
-        "the printed choice may be declined"
+        "taking a card is optional"
     );
     assert_eq!(
         domain.cardinality.maximum,
         Some(Nat(1)),
-        "at most one observed card is chosen"
+        "at most one observed card may enter play"
     );
     assert_eq!(
         domain.members.len(),
-        1_usize,
-        "filters and the Look receipt leave only one eligible observed object, excluding an eligible unobserved tail"
+        usize::from(expected.is_some()),
+        "the filter must exclude the unobserved tail and every ineligible card"
     );
     assert_eq!(
-        domain.members[0].card.as_deref(),
-        Some(expected_card),
-        "the printed filter uses effective costs, kinds and source names as applicable"
+        domain
+            .members
+            .first()
+            .and_then(|member| member.card.as_deref()),
+        expected,
+        "only the expected observed card qualifies"
     );
+    let handles = domain.members.iter().map(|member| member.handle).collect();
     assert!(
         game.internal_decision(View::P2).is_none(),
-        "only the observing controller receives this question"
+        "only the observer receives the private question"
     );
-    awaiting(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
+    expect_decision(
+        "expected a remainder order",
+        game.answer_internal_card(q.actor, q.token, Answer::Targets(handles))
+            .unwrap(),
     )
 }
 
-fn order_rest(game: &mut Game, order: &DecisionView, deck: &[&str]) {
-    let InputDomain::Order(cards) = &order.domain else {
-        panic!("private remainder order")
-    };
-    assert_eq!(
-        cards.len(),
-        deck.len().checked_sub(1).unwrap(),
-        "only the looked remainder is ordered, leaving the untouched tail at the top"
-    );
-    resolved(
-        game.answer_internal_card(
-            order.actor,
-            order.token,
-            Answer::Order(cards.iter().rev().map(|c| c.handle).collect()),
-        )
-        .unwrap(),
-    );
+#[track_caller]
+pub(super) fn order_rest(game: &mut Game, question: &DecisionView, deck: &[&str]) {
+    order(game, question, deck.len().checked_sub(1).unwrap());
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["deck"],
         json!(deck),
-        "the observed remainder moves to the bottom in the chosen order without disturbing the tail"
+        "the reversed remainder stays below the untouched tail"
     );
+}
+
+const CONTROLS: [Control; 5] = [
+    ("f-one", "一費の仲間", "フォロワー", 1, &[]),
+    ("f-two", "二費の仲間", "フォロワー", 2, &[]),
+    ("s-one", "一費の魔法", "スペル", 1, &[]),
+    ("a-two", "二費の護符", "アミュレット", 2, &[]),
+    ("other-f", "別の仲間", "フォロワー", 3, &[]),
+];
+
+fn prepared() -> &'static SelectedEffects {
+    static READY: OnceLock<SelectedEffects> = OnceLock::new();
+    READY.get_or_init(|| prepare(&CONTROLS, "3"))
+}
+
+#[track_caller]
+fn fixture(deck: &[(&str, &str, u8)]) -> Game {
+    let mut state = draw_position();
+    state["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP01-039"}]);
+    state["players"]["P1"]["zones"]["deck"] = json!(
+        deck.iter()
+            .map(|(id, card, cost)| json!({"id":id,"card":card,"state":{"cost":cost}}))
+            .collect::<Vec<_>>()
+    );
+    state["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"f-one"}]);
+    with_controls(prepared(), &CONTROLS, &state, "look-cost")
 }
 
 #[test]
 fn bp01_039_uses_effective_cost_to_field_and_preserves_private_receipt_authority() {
-    let mut game = fixture(
-        "BP01-039",
-        &[
-            ("wrong", "f-one", 2),
-            ("selected", "f-two", 1),
-            ("spell", "s-one", 1),
-            ("amulet", "a-two", 2),
-            ("other", "other-f", 3),
-            ("tail", "f-two", 1),
-        ],
-    );
-    let q = start(&mut game, "BP01-039");
+    let mut game = fixture(&[
+        ("wrong", "f-one", 2),
+        ("selected", "f-two", 1),
+        ("spell", "s-one", 1),
+        ("amulet", "a-two", 2),
+        ("other", "other-f", 3),
+        ("tail", "f-two", 1),
+    ]);
+    let q = fanfare(&mut game, "BP01-039");
     let before = game.projection(View::Referee).unwrap();
     assert!(
         game.answer_internal_card(PlayerId { seat: 2 }, q.token, Answer::Targets(vec![0]))
@@ -210,7 +179,7 @@ fn bp01_039_uses_effective_cost_to_field_and_preserves_private_receipt_authority
         before,
         "rejected choices preserve the position"
     );
-    let order = take(&mut game, &q, "f-two");
+    let order = select_observed(&mut game, &q, Some("f-two"));
     let waiting = game.projection(View::Referee).unwrap();
     assert!(
         game.answer_internal_card(q.actor, q.token, Answer::Targets(vec![0]))

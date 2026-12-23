@@ -1,44 +1,24 @@
+use super::look_cost::{Control, fanfare, order_rest, prepare, select_observed, with_controls};
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
-const CONTROLS: [(&str, &str, &str, u8); 5] = [
-    ("one", "一費の仲間", "フォロワー", 1),
-    ("three", "三費の仲間", "フォロワー", 3),
-    ("four", "四費の仲間", "フォロワー", 4),
-    ("spell", "一費の魔法", "スペル", 1),
-    ("amulet", "一費の護符", "アミュレット", 1),
+const CONTROLS: [Control; 5] = [
+    ("one", "一費の仲間", "フォロワー", 1, &[]),
+    ("three", "三費の仲間", "フォロワー", 3, &[]),
+    ("four", "四費の仲間", "フォロワー", 4, &[]),
+    ("spell", "一費の魔法", "スペル", 1, &[]),
+    ("amulet", "一費の護符", "アミュレット", 1, &[]),
 ];
 
 fn prepared() -> &'static SelectedEffects {
     static READY: OnceLock<SelectedEffects> = OnceLock::new();
-    READY.get_or_init(|| {
-        let (mut snapshot, keywords, mut input) = inputs().clone();
-        for (number, name, kind, cost) in CONTROLS {
-            let follower = kind == "フォロワー";
-            snapshot.push_str(&json!({"number":number,"faces":[{
-                "name":name,"card_class":"ニュートラル","card_type":kind,
-                "traits":[],
-                "cost":cost.to_string(),"power":if follower {"1"} else {"-"},
-                "hp":if follower {"3"} else {"-"},"text":null,"sections":[]
-            }]}).to_string());
-            snapshot.push('\n');
-            input["documents"].as_array_mut().unwrap().push(json!([
-                format!("{number}.yaml"),
-                json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()
-            ]));
-        }
-        repository::selection_with_rules_from(&snapshot, &keywords, &input)
-    })
+    READY.get_or_init(|| prepare(&CONTROLS, "3"))
 }
 
-fn fixture(number: &str, deck: &[(&str, &str, u8)], legal_enemy: bool) -> Game {
+#[track_caller]
+fn fixture(deck: &[(&str, &str, u8)], legal_enemy: bool) -> Game {
     let mut state = draw_position();
-    if number == "BP05-066" {
-        state["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP05-065"}]);
-        state["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":number}]);
-    } else {
-        state["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-    }
+    state["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP05-109"}]);
     state["players"]["P1"]["zones"]["deck"] = json!(
         deck.iter()
             .map(|(id, card, cost)| json!({"id":id,"card":card,"state":{"cost":cost}}))
@@ -52,132 +32,11 @@ fn fixture(number: &str, deck: &[(&str, &str, u8)], legal_enemy: bool) -> Game {
         state["players"]["P2"]["zones"]["field"] =
             json!([{ "id":"enemy-wrong", "card":"four", "state":{"cost":1_u8}}]);
     }
-    let mut game = Game::from_selected_effects(
-        prepared().clone(),
-        &state,
-        &Value::Null,
-        &Value::Null,
-        "look-bp05",
-    )
-    .unwrap();
-    let empty = WellFormedCardProgram::check(CardProgram {
-        abilities: vec![],
-        card_play_costs: vec![],
-    })
-    .unwrap();
-    for (control, ..) in CONTROLS {
-        game.load_internal_card(control, &empty).unwrap();
-    }
-    game
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("the printed card asks a question")
-    };
-    question
-}
-
-fn trigger(game: &mut Game, number: &str) -> DecisionView {
-    if number == "BP05-066" {
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
-            )
-            .unwrap()
-            .outcome,
-            "resolved",
-            "the real base evolves at its printed cost"
-        );
-    } else {
-        assert!(
-            matches!(
-                game.play_internal_card("source", PlayerId { seat: 1 })
-                    .unwrap(),
-                CardPlay::Entered(_)
-            ),
-            "the real Fina enters play"
-        );
-    }
-    let pending = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("the real authored trigger is pending")
-    };
-    let handle = options
-        .iter()
-        .find(|option| option.card == number)
-        .unwrap()
-        .handle;
-    awaiting(
-        game.answer_internal_card(pending.actor, pending.token, Answer::Pending(handle))
-            .unwrap(),
-    )
-}
-
-fn select_observed(game: &mut Game, question: &DecisionView, card: &str) -> DecisionView {
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("private observed card choice")
-    };
-    assert_eq!(
-        domain.cardinality.minimum,
-        Nat(0),
-        "taking a card is optional"
-    );
-    assert_eq!(
-        domain.cardinality.maximum,
-        Some(Nat(1)),
-        "one observed card may be taken"
-    );
-    assert_eq!(
-        domain.members.len(),
-        1_usize,
-        "original cost and follower kind exclude all other observed cards and the unobserved tail"
-    );
-    assert_eq!(
-        domain.members[0].card.as_deref(),
-        Some(card),
-        "eligibility uses original rather than changed cost"
-    );
-    assert!(
-        game.internal_decision(View::P2).is_none(),
-        "only the observer sees the private question"
-    );
-    awaiting(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    )
-}
-
-fn bottom(game: &mut Game, question: &DecisionView) {
-    let InputDomain::Order(cards) = &question.domain else {
-        panic!("the observed remainder is privately ordered")
-    };
-    assert_eq!(
-        cards.len(),
-        4_usize,
-        "only the unchosen four observed cards are ordered"
-    );
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Order(cards.iter().rev().map(|card| card.handle).collect()),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["deck"],
-        json!(["tail", "extra", "amulet", "spell", "wrong"]),
-        "unobserved tail stays above the reversed observed remainder"
-    );
+    with_controls(prepared(), &CONTROLS, &state, "look-bp05")
 }
 
 fn modes(game: &mut Game) -> DecisionView {
-    let question = trigger(game, "BP05-109");
+    let question = fanfare(game, "BP05-109");
     let InputDomain::Modes { modes: choices, .. } = &question.domain else {
         panic!("Fina offers its printed modes")
     };
@@ -192,7 +51,6 @@ fn modes(game: &mut Game) -> DecisionView {
 #[test]
 fn bp05_109_chooses_private_original_cost_look_or_a_formal_destruction_target() {
     let mut game = fixture(
-        "BP05-109",
         &[
             ("selected", "one", 8),
             ("wrong", "four", 1),
@@ -208,8 +66,12 @@ fn bp05_109_chooses_private_original_cost_look_or_a_formal_destruction_target() 
         game.answer_internal_card(choice.actor, choice.token, Answer::Modes(vec![ModeId(1)]))
             .unwrap(),
     );
-    let order = select_observed(&mut game, &question, "one");
-    bottom(&mut game, &order);
+    let order = select_observed(&mut game, &question, Some("one"));
+    order_rest(
+        &mut game,
+        &order,
+        &["tail", "extra", "amulet", "spell", "wrong"],
+    );
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(
         view["P1"]["hand"],
@@ -240,7 +102,7 @@ fn bp05_109_chooses_private_original_cost_look_or_a_formal_destruction_target() 
 }
 
 fn check_destroy_mode() {
-    let mut game = fixture("BP05-109", &[("tail", "one", 1)], true);
+    let mut game = fixture(&[("tail", "one", 1)], true);
     let choice = modes(&mut game);
     let question = awaiting(
         game.answer_internal_card(choice.actor, choice.token, Answer::Modes(vec![ModeId(2)]))
@@ -286,8 +148,8 @@ fn check_destroy_mode() {
 }
 
 fn check_unavailable_destroy_mode() {
-    let mut game = fixture("BP05-109", &[("tail", "one", 1)], false);
-    let question = trigger(&mut game, "BP05-109");
+    let mut game = fixture(&[("tail", "one", 1)], false);
+    let question = fanfare(&mut game, "BP05-109");
     let InputDomain::Modes { modes: choices, .. } = &question.domain else {
         panic!("choice legality is checked before selection")
     };

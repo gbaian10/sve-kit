@@ -1,34 +1,19 @@
+use super::look_cost::{Control, fanfare, prepare, with_controls};
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
-const CONTROLS: [(&str, &str, &str, u8); 3] = [
-    ("eight-spell", "八費の魔法", "スペル", 8),
-    ("seven-follower", "七費の仲間", "フォロワー", 7),
-    ("enemy", "相手の仲間", "フォロワー", 1),
+const CONTROLS: [Control; 3] = [
+    ("eight-spell", "八費の魔法", "スペル", 8, &[]),
+    ("seven-follower", "七費の仲間", "フォロワー", 7, &[]),
+    ("enemy", "相手の仲間", "フォロワー", 1, &[]),
 ];
 
 fn prepared() -> &'static SelectedEffects {
     static READY: OnceLock<SelectedEffects> = OnceLock::new();
-    READY.get_or_init(|| {
-        let (mut snapshot, keywords, mut input) = inputs().clone();
-        for (number, name, kind, cost) in CONTROLS {
-            let follower = kind == "フォロワー";
-            snapshot.push_str(&json!({"number":number,"faces":[{
-                "name":name,"card_class":"ニュートラル","card_type":kind,
-                "traits":[],
-                "cost":cost.to_string(),"power":if follower {"1"} else {"-"},
-                "hp":if follower {"7"} else {"-"},"text":null,"sections":[]
-            }]}).to_string());
-            snapshot.push('\n');
-            input["documents"].as_array_mut().unwrap().push(json!([
-                format!("{number}.yaml"),
-                json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()
-            ]));
-        }
-        repository::selection_with_rules_from(&snapshot, &keywords, &input)
-    })
+    READY.get_or_init(|| prepare(&CONTROLS, "7"))
 }
 
+#[track_caller]
 fn fixture(candidate: &str, cost: u8) -> Game {
     let mut state = draw_position();
     state["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"CP01-073"}]);
@@ -37,54 +22,11 @@ fn fixture(candidate: &str, cost: u8) -> Game {
         {"id":"tail","card":"eight-spell","state":{"cost":7_u8}}
     ]);
     state["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"enemy"}]);
-    let mut game = Game::from_selected_effects(
-        prepared().clone(),
-        &state,
-        &Value::Null,
-        &Value::Null,
-        "look-cp01",
-    )
-    .unwrap();
-    let empty = WellFormedCardProgram::check(CardProgram {
-        abilities: vec![],
-        card_play_costs: vec![],
-    })
-    .unwrap();
-    for (control, ..) in CONTROLS {
-        game.load_internal_card(control, &empty).unwrap();
-    }
-    game
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed choice")
-    };
-    question
+    with_controls(prepared(), &CONTROLS, &state, "look-cp01")
 }
 
 fn play_and_destroy(game: &mut Game) {
-    assert!(
-        matches!(
-            game.play_internal_card("source", PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Entered(_)
-        ),
-        "the real four-cost amulet enters play"
-    );
-    let pending = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("real fanfare is pending")
-    };
-    let handle = options
-        .iter()
-        .find(|option| option.card == "CP01-073")
-        .unwrap()
-        .handle;
-    let question = awaiting(
-        game.answer_internal_card(pending.actor, pending.token, Answer::Pending(handle))
-            .unwrap(),
-    );
+    let question = fanfare(game, "CP01-073");
     let InputDomain::Targets(domain) = &question.domain else {
         panic!("fanfare declares an opposing follower")
     };
