@@ -34,6 +34,27 @@ mod victory;
 mod current_fixture;
 use current_fixture::author;
 
+#[track_caller]
+fn spell_inputs(steps: &Value) -> (String, String, Value) {
+    let (creator, source) = author(
+        "creator",
+        "11111111111111111111111111111111",
+        "スペル",
+        vec![json!({"spell":{"do":steps}})],
+    );
+    let (member, template) = author(
+        "member",
+        "22222222222222222222222222222222",
+        "フォロワー",
+        vec![],
+    );
+    (
+        format!("{creator}\n{member}\n"),
+        json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string(),
+        json!({"documents":[],"authors":[source,template]}),
+    )
+}
+
 fn selection(count: u64) -> (String, String, Value) {
     let (creator, source) = author(
         "creator",

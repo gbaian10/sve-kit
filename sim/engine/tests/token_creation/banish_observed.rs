@@ -1,25 +1,5 @@
 use super::*;
 
-fn inputs(steps: &Value) -> (String, String, Value) {
-    let (creator, source) = author(
-        "creator",
-        "11111111111111111111111111111111",
-        "スペル",
-        vec![json!({"spell":{"do":steps}})],
-    );
-    let (member, template) = author(
-        "member",
-        "22222222222222222222222222222222",
-        "フォロワー",
-        vec![],
-    );
-    (
-        format!("{creator}\n{member}\n"),
-        json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string(),
-        json!({"documents":[],"authors":[source,template]}),
-    )
-}
-
 fn steps() -> Value {
     json!([
         {"look":{"bind":"seen","top":{"who":"self","n":5_u8}}},
@@ -67,7 +47,7 @@ fn observed_banish_does_not_authorize_unobserved_decks_or_result_following() {
     direct_moved[3]["banish"]["ref"] = json!({"in":{"objects_of":"taken","view":"before"}});
     variants.push(direct_moved);
     for (index, body) in variants.into_iter().enumerate() {
-        let (snapshot, keywords, input) = inputs(&body);
+        let (snapshot, keywords, input) = spell_inputs(&body);
         assert!(
             Catalog::from_current_selection(&snapshot, &keywords, &input).is_err(),
             "variant {index} grants no extra private read or generation following"
