@@ -854,11 +854,8 @@ def validate_placement(view: View, manifest: Row, fragments: list[Fragment]) -> 
         string(object_value(f)["key"]): object_value(f)
         for f in array(manifest["files"])
     }
-    entities = (
-        {string(r["id"]): r for r in view["face"]},
-        {string(r["id"]): r for r in view["face_revision"]},
-        {string(r["id"]): string(r["region"]) for r in view["printing"]},
-    )
+    faces = {string(r["id"]): r for r in view["face"]}
+    printing_regions = {string(r["id"]): string(r["region"]) for r in view["printing"]}
     index = {
         (
             f.file,
@@ -878,7 +875,7 @@ def validate_placement(view: View, manifest: Row, fragments: list[Fragment]) -> 
         rows = _placed_rows(fragment, index)
         for row in rows:
             _placement_purpose(fragment, row, file, facts)
-            _placement_region(fragment, row, file, entities[2])
+            _placement_region(fragment, row, file, printing_regions)
             if fragment.table == "field_annotation":
                 source = sources.get(
                     (canonical(row["owner"]), string(fragment.value["partition"]))
@@ -887,7 +884,7 @@ def validate_placement(view: View, manifest: Row, fragments: list[Fragment]) -> 
                     raise ValueError("Original annotation segment differs from source")
                 continue
             expected_key, segment, expected_fragment = _expected_placement(
-                fragment, row, file, files, entities, selected
+                fragment, row, file, files, faces, selected
             )
             if fragment.file != expected_key or file["segment"] != segment:
                 raise ValueError("File key does not match fixed band recipe")
@@ -900,7 +897,7 @@ def _expected_placement(
     row: Row,
     file: Row,
     files: dict[str, Row],
-    entities: tuple[dict[str, Row], dict[str, Row], dict[str, str]],
+    faces: dict[str, Row],
     selected: Profile,
 ) -> tuple[str, str, str]:
     purpose = string(file["purpose"])
@@ -939,9 +936,7 @@ def _expected_placement(
     band = (
         0
         if source_purpose == "catalog"
-        else bucket(
-            _entity_key(fragment.table, row, entities[0], entities[1]), selected.buckets
-        )
+        else bucket(_entity_key(fragment.table, row, faces), selected.buckets)
         // selected.width(
             source_purpose,
             family,
@@ -1125,11 +1120,7 @@ def _placement_region(
         raise ValueError("Printing product region differs from parent")
 
 
-def _entity_key(
-    table: str, row: Row, faces: dict[str, Row], revisions: dict[str, Row]
-) -> list[JsonValue]:
-    if table == "field_annotation":
-        return _annotation_entity(row, faces, revisions)
+def _entity_key(table: str, row: Row, faces: dict[str, Row]) -> list[JsonValue]:
     if table in _CARD_TABLES:
         entity = (
             row["id"]
@@ -1148,14 +1139,3 @@ def _entity_key(
     if table in {"image_asset", "image_variant"}:
         return [row["id" if table == "image_asset" else "image_id"]]
     return [row[string(field)] for field in array(definition(table)["x-primary-key"])]
-
-
-def _annotation_entity(
-    row: Row, faces: dict[str, Row], revisions: dict[str, Row]
-) -> list[JsonValue]:
-    owner = object_value(row["owner"])
-    if owner["kind"] == "face_revision":
-        return [faces[string(revisions[string(owner["id"])]["face_id"])]["card_id"]]
-    if owner["kind"] == "printing_face":
-        return [owner["id"]]
-    return [row["owner"], row["field"], row["ordinal"]]

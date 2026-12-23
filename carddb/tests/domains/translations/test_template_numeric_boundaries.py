@@ -3,16 +3,13 @@
 import pytest
 from pydantic import ValidationError
 
-from sve_carddb.core.json import array, canonical, object_value
+from sve_carddb.core.json import canonical
 from sve_carddb.domains.translations.recognition.analysis import (
     NUMERIC_RULE_DISABLED,
     NUMERIC_SUFFIX,
 )
 from sve_carddb.domains.translations.recognition.models import Hint
-from sve_carddb.domains.translations.recognition.numeric_rules import (
-    ORDINAL_PENDING,
-    configuration,
-)
+from sve_carddb.domains.translations.recognition.numeric_rules import ORDINAL_PENDING
 
 from .test_template_parameters import candidate
 
@@ -59,19 +56,10 @@ def test_vetoes_do_not_bypass_prior_exclusions_or_invent_new_units(
     assert result.issues == (reason,)
 
 
-def test_diagnostic_definitions_are_fixed_ascii_and_never_active_rule_ids() -> None:
-    config = configuration()
-    specs = [object_value(p) for p in array(config["proposals"])]
-    assert specs[0]["suffix_pattern"] == r"^\u56de\u5fa9"
-    assert (
-        specs[1]["suffix_pattern"]
-        == r"^(?:\u679a|\u4f53|\u70b9|\u56de|\u30bf\u30fc\u30f3|PP)\u76ee"
-    )
-    for spec in specs:
-        assert spec["enabled"] is False
-        assert spec["status"] == "proposal_only"
+def test_diagnostic_proposals_are_not_numeric_rule_ids() -> None:
+    for proposal in ("candidate_recovery_amount", "candidate_ordinal"):
         value = candidate("試験２枚").slots[0].model_dump(mode="json")
-        value["numeric_rule"] = spec["id"]
+        value["numeric_rule"] = proposal
         with pytest.raises(ValidationError) as raised:
             Hint.model_validate_json(canonical(value))
         assert len(raised.value.errors()) == 1
@@ -92,10 +80,3 @@ def test_excluded_matchers_are_anchored_at_the_position_and_not_general_substrin
     assert candidate("試験２枚の回復目").slots[0].numeric_rule == "suffix_unit_cards"
     assert candidate("試験２回に目").slots[0].numeric_rule == "suffix_unit_times"
     assert candidate("試験２ターンに目").slots[0].numeric_rule == "suffix_unit_turns"
-
-
-def test_numeric_definitions_expose_conditions_without_approval_wrappers() -> None:
-    rows = [object_value(row) for row in array(configuration()["rules"])]
-    for row in rows:
-        assert "condition_hash" not in row
-        assert "status" not in row

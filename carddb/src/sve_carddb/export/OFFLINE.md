@@ -13,7 +13,7 @@ The recipe is JSON matching `sve_carddb.workflows.offline.Inputs`: `repo`, `arch
 `normalizer_version`. Vocabulary and UI languages come from the current working
 files in `authored/catalog/adoptions`. The catalog is prepared once and the same
 checked plan supplies vocabulary, languages and DB rows. Offline catalogs use
-format 2 shards; adopted EN and JA languages are required. The current format 2
+format 2 shards; adopted EN and JA languages are required. The current format 3
 translation entry is loaded once for glossary, templates and name overrides.
 Readers scan only the dedicated data directories, validate types, size limits,
 unique keys and references, then sort records. Shard numbers need not be contiguous
