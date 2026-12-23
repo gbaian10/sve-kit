@@ -10,62 +10,82 @@ fn position(number: &str, zone: &str) -> Value {
 fn fixture(state: &Value) -> Game {
     seeded(state, "condition-batch3")
 }
-fn finish(game: &mut Game, mut play: CardPlay, targets: &[&str]) -> CardPlay {
-    let mut next = targets.iter();
-    while let CardPlay::Awaiting(q) = &play {
-        let answer = match &q.domain {
-            InputDomain::DeclareName(_) => panic!("unexpected card name declaration"),
-            InputDomain::DiceReroll { .. } => panic!("unexpected fixture dice reroll"),
-            InputDomain::WardEntry { .. } => Answer::WardEntry(false),
-            InputDomain::OptionalCost => Answer::OptionalCost(true),
-            InputDomain::CostMaterials(d) => Answer::CostMaterials(
-                d.members
-                    .iter()
-                    .take(usize::try_from(d.cardinality.minimum.0).unwrap())
-                    .map(|m| m.handle)
-                    .collect(),
-            ),
-            InputDomain::Targets(d) if d.members.is_empty() && d.cardinality.minimum == Nat(0) => {
-                Answer::Targets(vec![])
-            }
-            InputDomain::Targets(d) => {
-                let Some(wanted) = next.next() else {
-                    panic!("each target has an independent printed expectation")
-                };
-                let handle = d
-                    .members
-                    .iter()
-                    .find(|m| m.card.as_deref() == Some(*wanted))
-                    .unwrap()
-                    .handle;
-                Answer::Targets(vec![handle])
-            }
-            InputDomain::Order(cards) => {
-                Answer::Order(cards.iter().rev().map(|c| c.handle).collect())
-            }
-            InputDomain::Modes { modes, .. } => Answer::Modes(vec![modes[0]]),
-            InputDomain::Abilities(_)
-            | InputDomain::ResourceEntryPayment { .. }
-            | InputDomain::Quick { .. }
-            | InputDomain::BeforeDraw
-            | InputDomain::Pending(_)
-            | InputDomain::TriggerQuota(_)
-            | InputDomain::Integer(_)
-            | InputDomain::DamageReplacements(_)
-            | InputDomain::DriveTrigger { .. }
-            | InputDomain::Search(_)
-            | InputDomain::SearchPartition(_)
-            | InputDomain::Distribution(_)
-            | InputDomain::SearchReplacement
-            | InputDomain::TokenCapacity { .. } => panic!("unexpected printed question"),
-        };
-        play = game.answer_internal_card(q.actor, q.token, answer).unwrap();
+
+pub(super) struct Choices {
+    pub(super) reverse_order: bool,
+    pub(super) first_mode: bool,
+}
+
+const CHOICES: Choices = Choices {
+    reverse_order: true,
+    first_mode: true,
+};
+
+impl Choices {
+    #[track_caller]
+    pub(super) fn finish(&self, game: &mut Game, mut play: CardPlay, targets: &[&str]) -> CardPlay {
+        let mut next = targets.iter();
+        while let CardPlay::Awaiting(q) = &play {
+            let answer = match &q.domain {
+                InputDomain::DeclareName(_) => panic!("unexpected card name declaration"),
+                InputDomain::DiceReroll { .. } => panic!("unexpected fixture dice reroll"),
+                InputDomain::WardEntry { .. } => Answer::WardEntry(false),
+                InputDomain::OptionalCost => Answer::OptionalCost(true),
+                InputDomain::CostMaterials(d) => Answer::CostMaterials(
+                    d.members
+                        .iter()
+                        .take(usize::try_from(d.cardinality.minimum.0).unwrap())
+                        .map(|m| m.handle)
+                        .collect(),
+                ),
+                InputDomain::Targets(d)
+                    if d.members.is_empty() && d.cardinality.minimum == Nat(0) =>
+                {
+                    Answer::Targets(vec![])
+                }
+                InputDomain::Targets(d) => {
+                    let Some(wanted) = next.next() else {
+                        panic!("each target has an independent printed expectation")
+                    };
+                    let handle = d
+                        .members
+                        .iter()
+                        .find(|m| m.card.as_deref() == Some(*wanted))
+                        .unwrap()
+                        .handle;
+                    Answer::Targets(vec![handle])
+                }
+                InputDomain::Order(cards) if self.reverse_order => {
+                    Answer::Order(cards.iter().rev().map(|c| c.handle).collect())
+                }
+                InputDomain::Modes { modes, .. } if self.first_mode => {
+                    Answer::Modes(vec![modes[0]])
+                }
+                InputDomain::Order(_)
+                | InputDomain::Modes { .. }
+                | InputDomain::Abilities(_)
+                | InputDomain::ResourceEntryPayment { .. }
+                | InputDomain::Quick { .. }
+                | InputDomain::BeforeDraw
+                | InputDomain::Pending(_)
+                | InputDomain::TriggerQuota(_)
+                | InputDomain::Integer(_)
+                | InputDomain::DamageReplacements(_)
+                | InputDomain::DriveTrigger { .. }
+                | InputDomain::Search(_)
+                | InputDomain::SearchPartition(_)
+                | InputDomain::Distribution(_)
+                | InputDomain::SearchReplacement
+                | InputDomain::TokenCapacity { .. } => panic!("unexpected printed question"),
+            };
+            play = game.answer_internal_card(q.actor, q.token, answer).unwrap();
+        }
+        assert!(
+            next.next().is_none(),
+            "every expected target question was asked"
+        );
+        play
     }
-    assert!(
-        next.next().is_none(),
-        "every expected target question was asked"
-    );
-    play
 }
 
 #[test]
@@ -82,7 +102,7 @@ fn bp15_p31_replaces_rush_with_storm_at_ten_opponent_cemetery_cards() {
         let p = g
             .play_internal_card("source", PlayerId { seat: 1 })
             .unwrap();
-        resolved(finish(&mut g, p, &["BP11-019"]));
+        resolved(CHOICES.finish(&mut g, p, &["BP11-019"]));
         let v = g.projection(View::Referee).unwrap();
         let ks = v["objects"]["ally"]["keywords"].as_array().unwrap();
         assert!(ks.contains(&json!(if count == 10 { "疾走" } else { "突進" })));
@@ -99,7 +119,7 @@ fn bp20_086_observes_nightmare_omen_cards_and_then_sacrifices_for_rush() {
         .play_internal_card("source", PlayerId { seat: 1 })
         .unwrap();
     assert!(matches!(
-        finish(&mut g, entry_play, &[]),
+        CHOICES.finish(&mut g, entry_play, &[]),
         CardPlay::Entered(_)
     ));
     let pending_choice = g.internal_pending_choice().unwrap().unwrap();
@@ -143,7 +163,7 @@ fn bp20_086_observes_nightmare_omen_cards_and_then_sacrifices_for_rush() {
             Answer::Targets(vec![look_targets.members[0].handle]),
         )
         .unwrap();
-    resolved(finish(&mut g, observation_play, &[]));
+    resolved(CHOICES.finish(&mut g, observation_play, &[]));
     let look_view = g.projection(View::Referee).unwrap();
     assert_eq!(look_view["P1"]["hand"], json!(["omen"]));
     assert_eq!(
@@ -154,7 +174,7 @@ fn bp20_086_observes_nightmare_omen_cards_and_then_sacrifices_for_rush() {
     let p = g
         .activate_internal_card("source", AbilityId(4), PlayerId { seat: 1 })
         .unwrap();
-    resolved(finish(&mut g, p, &["BP01-037"]));
+    resolved(CHOICES.finish(&mut g, p, &["BP01-037"]));
     let activation_view = g.projection(View::Referee).unwrap();
     assert_eq!(activation_view["P1"]["pp"]["current"], 8_u8);
     assert_eq!(activation_view["P1"]["cemetery"], json!(["source"]));
