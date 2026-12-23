@@ -33,7 +33,7 @@ impl BodyContext<'_> {
             return None;
         };
         // The viewer retains authority over its own Look remainder across player stages.
-        self.look_viewers.get(name).cloned()
+        self.local.look_viewers.get(name).cloned()
     }
 
     #[expect(
@@ -82,7 +82,7 @@ impl BodyContext<'_> {
                     if value
                         .reference
                         .as_ref()
-                        .is_some_and(|reference| self.hand_targets.contains(reference)) =>
+                        .is_some_and(|reference| self.local.hand_targets.contains(reference)) =>
                 {
                     None
                 }
@@ -103,7 +103,7 @@ impl BodyContext<'_> {
             && matches!(value.to, ast::Destination::Field)
             && let Some(name) = &value.result
         {
-            self.field_outputs.insert(
+            self.local.field_outputs.insert(
                 name.clone(),
                 super::FieldOutput {
                     receipt: MovementReceipt::Move {
@@ -114,12 +114,13 @@ impl BodyContext<'_> {
                             FieldOutputKind::ReturnedSource
                         }
                         Some(ast::MoveObjects::Field(ast::Objects::Bound(target)))
-                            if self.evolution_targets.get(target) == Some(&ZoneKind::Cemetery) =>
+                            if self.local.evolution_targets.get(target)
+                                == Some(&ZoneKind::Cemetery) =>
                         {
                             FieldOutputKind::SingleFollower
                         }
                         Some(ast::MoveObjects::Field(ast::Objects::Bound(target)))
-                            if self.observed_targets.contains(target) =>
+                            if self.local.observed_targets.contains(target) =>
                         {
                             FieldOutputKind::ObservedSelection
                         }
@@ -132,7 +133,7 @@ impl BodyContext<'_> {
             && matches!(value.to, ast::Destination::Ex)
             && let Some(name) = &value.result
         {
-            self.ex_outputs.insert(
+            self.local.ex_outputs.insert(
                 name.clone(),
                 Selector::MoveAfter {
                     receipt: MovementReceipt::Move {
@@ -146,7 +147,7 @@ impl BodyContext<'_> {
             && value.result.is_some()
             && (value.top.is_some()
                 || matches!(&value.r#ref, Some(ast::MoveObjects::Field(ast::Objects::Bound(name)))
-                    if self.observed_targets.contains(name)))
+                    if self.local.observed_targets.contains(name)))
         {
             self.receipt_reads.deck_moves.insert(receipt);
             if matches!(value.to, ast::Destination::Cemetery)
@@ -254,7 +255,8 @@ impl BodyContext<'_> {
             }),
             ast::Step::Search(value) => {
                 if value.result.as_ref().is_some_and(|name| {
-                    self.observations.contains_key(name) || self.targets.contains_key(name)
+                    self.local.observations.contains_key(name)
+                        || self.local.targets.contains_key(name)
                 }) {
                     return Err(unsupported(path));
                 }
@@ -274,10 +276,11 @@ impl BodyContext<'_> {
             _ => None,
         };
         if let Some((name, saved_receipt)) = saved
-            && (self.targets.contains_key(name)
+            && (self.local.targets.contains_key(name)
                 || self.receipt_reads.evolutions.contains_key(name)
-                || self.searches.contains(name)
+                || self.local.searches.contains(name)
                 || self
+                    .local
                     .observations
                     .insert(name.clone(), saved_receipt)
                     .is_some())
@@ -288,11 +291,13 @@ impl BodyContext<'_> {
     }
 
     pub(super) fn followed(&self, follow: &str, path: &str) -> Result<Selector, LoweringError> {
-        self.ex_outputs
+        self.local
+            .ex_outputs
             .get(follow)
             .cloned()
             .or_else(|| {
-                self.field_outputs
+                self.local
+                    .field_outputs
                     .get(follow)
                     .map(|receipt| Selector::MoveAfter {
                         receipt: receipt.receipt.clone(),
@@ -316,6 +321,7 @@ impl BodyContext<'_> {
             } => (objects_of, true),
         };
         let receipt = self
+            .local
             .observations
             .get(name)
             .ok_or_else(|| unsupported(path))?;
@@ -522,7 +528,7 @@ impl BodyContext<'_> {
         else {
             return Err(unsupported(path));
         };
-        if !self.targets.contains_key(name)
+        if !self.local.targets.contains_key(name)
             || (self.field_entry.multi.contains(name)
                 && self.field_entry.adjacent.as_deref() != Some(name.as_str()))
             || value.top.is_some()
@@ -544,7 +550,8 @@ impl BodyContext<'_> {
                 ..
             },
         ) = (
-            self.targets
+            self.local
+                .targets
                 .get(name)
                 .and_then(|binding| self.field_entry.holders.get(&binding.key())),
             &mut action,
@@ -571,7 +578,7 @@ impl BodyContext<'_> {
                 ast::BanishAction::Objects(objects)
                     if let ast::ObjectAction::Short(ast::Objects::Follow { follow }) =
                         objects.as_ref()
-                        && self.field_outputs.get(follow).is_some_and(|output| {
+                        && self.local.field_outputs.get(follow).is_some_and(|output| {
                             output.kind == FieldOutputKind::ReturnedSource
                         }) =>
                 {
@@ -582,8 +589,8 @@ impl BodyContext<'_> {
                         r#ref: ast::Objects::Bound(name),
                         result: Some(_),
                     } = objects.as_ref()
-                        && (self.observed_targets.contains(name)
-                            || self.cemetery_banish_targets.contains(name)) =>
+                        && (self.local.observed_targets.contains(name)
+                            || self.local.cemetery_banish_targets.contains(name)) =>
                 {
                     self.objects(&ast::Objects::Bound(name.clone()), path)?
                 }
@@ -694,7 +701,7 @@ impl BodyContext<'_> {
         public_query: Option<&ast::PublicQuery>,
         path: &str,
     ) -> Result<Action, LoweringError> {
-        if matches!(source_objects, Some(ast::Objects::Bound(name)) if self.hand_targets.contains(name))
+        if matches!(source_objects, Some(ast::Objects::Bound(name)) if self.local.hand_targets.contains(name))
             && matches!(
                 value.to,
                 ast::Destination::Hand | ast::Destination::Cemetery
@@ -737,7 +744,7 @@ impl BodyContext<'_> {
         }
         let objects = self.ordinary_move_source(source_objects, public_query, zone, path)?;
         if zone == OwnerZone::Ex
-            && matches!(&value.r#ref, Some(ast::MoveObjects::Field(ast::Objects::Bound(name))) if self.opponent_cemetery_targets.contains(name))
+            && matches!(&value.r#ref, Some(ast::MoveObjects::Field(ast::Objects::Bound(name))) if self.local.opponent_cemetery_targets.contains(name))
         {
             return Ok(shared_put(objects, ZoneKind::Ex));
         }
@@ -897,7 +904,8 @@ impl BodyContext<'_> {
         objects: &ast::Objects,
         path: &str,
     ) -> Result<Action, LoweringError> {
-        if matches!(objects, ast::Objects::Bound(name) if self.observed_targets.contains(name)) {
+        if matches!(objects, ast::Objects::Bound(name) if self.local.observed_targets.contains(name))
+        {
             // The Order receipt lets a later remainder subtract the reordered cards.
             if value.order.is_none() {
                 return Err(unsupported(path));
@@ -915,7 +923,7 @@ impl BodyContext<'_> {
                 }],
             }
         } else if let ast::Objects::Follow { follow } = objects {
-            match self.observations.get(follow) {
+            match self.local.observations.get(follow) {
                 Some(ObjectReceipt::Movement {
                     receipt: receipt @ MovementReceipt::Discard { .. },
                 }) => Selector::MoveAfter {
@@ -935,7 +943,7 @@ impl BodyContext<'_> {
     fn selected_hand_move(&self, value: &ast::Move) -> bool {
         value.order.is_none()
             && matches!(&value.r#ref, Some(ast::MoveObjects::Field(ast::Objects::Bound(name)))
-                if self.hand_targets.contains(name))
+                if self.local.hand_targets.contains(name))
     }
 
     fn ordinary_move_source(
@@ -1052,7 +1060,7 @@ impl BodyContext<'_> {
         match value.r#ref.as_ref().ok_or_else(|| unsupported(path))? {
             ast::RevealRef::Bound(name) => Ok(Action::Reveal {
                 objects: Selector::Bound {
-                    reference: *self.targets.get(name).ok_or_else(|| unsupported(path))?,
+                    reference: self.local.target(name, path)?,
                 },
             }),
             ast::RevealRef::WholeHand(hand) => {
@@ -1194,7 +1202,7 @@ impl BodyContext<'_> {
     fn single_follower_burial(&self, value: &ast::Move) -> bool {
         matches!(value.to, ast::Destination::Cemetery)
             && matches!(&value.r#ref, Some(ast::MoveObjects::Field(ast::Objects::Bound(name)))
-                if self.targets.get(name).is_some_and(|binding|
+                if self.local.targets.get(name).is_some_and(|binding|
                     self.receipt_reads.field_follower_choices.contains(&binding.key())))
     }
 
@@ -1213,7 +1221,7 @@ impl BodyContext<'_> {
             || (matches!(value.to, ast::Destination::Cemetery) && own_field)
             || self.single_follower_burial(value)
             || matches!(objects, Some(ast::Objects::Bound(name))
-                if self.observed_targets.contains(name)
+                if self.local.observed_targets.contains(name)
                     && matches!(value.to, ast::Destination::Hand | ast::Destination::Cemetery))
     }
 }

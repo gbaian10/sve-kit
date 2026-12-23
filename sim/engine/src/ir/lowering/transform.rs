@@ -10,7 +10,7 @@ impl BodyContext<'_> {
         let ast::Objects::Bound(name) = &value.reference else {
             return Err(unsupported(path));
         };
-        if !self.ex_targets.contains(name) {
+        if !self.local.ex_targets.contains(name) {
             return Err(unsupported(path));
         }
         let into = match &value.into {

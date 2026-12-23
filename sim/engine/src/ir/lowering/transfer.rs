@@ -30,10 +30,7 @@ impl BodyContext<'_> {
         if !self.transfer_targets.contains(&value.r#ref) {
             return Err(unsupported(path));
         }
-        let selection = *self
-            .targets
-            .get(&value.r#ref)
-            .ok_or_else(|| unsupported(path))?;
+        let selection = self.local.target(&value.r#ref, path)?;
         Ok(Action::Transfer {
             objects: Selector::Objects {
                 objects: vec![ObjectOperand::Selected { selection }],
@@ -51,10 +48,7 @@ impl BodyContext<'_> {
             }
         } else {
             Selector::Bound {
-                reference: *self
-                    .targets
-                    .get(&value.r#ref)
-                    .ok_or_else(|| unsupported(path))?,
+                reference: self.local.target(&value.r#ref, path)?,
             }
         };
         let one = Cardinality {

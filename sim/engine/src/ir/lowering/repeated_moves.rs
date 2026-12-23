@@ -42,14 +42,12 @@ impl BodyContext<'_> {
             .map(|_| self.allocator.id(path).map(|id| Binding::new(id, parent)))
             .transpose()?;
         let saved = self.local_bindings();
-        let dice = self.dice_results.clone();
         let reads = self.receipt_reads.clone();
         self.scope = self.card_allocator.scope(path)?;
         let body = self.steps(&value.steps, &format!("{path}/repeat/do"), source, origin);
         let predicate = before.map_or_else(|| self.condition(predicate, path), Ok);
         self.scope = parent;
         self.restore_bindings(saved);
-        self.dice_results = dice;
         self.receipt_reads = reads;
         let body = body?;
         let Some(step) = body.steps.last() else {
@@ -103,6 +101,7 @@ impl BodyContext<'_> {
         }
         if let (Some(name), Some(receipts)) = (&value.collect, collect)
             && self
+                .local
                 .ex_outputs
                 .insert(
                     name.receipts.clone(),

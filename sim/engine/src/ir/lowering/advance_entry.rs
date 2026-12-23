@@ -43,10 +43,10 @@ impl BodyContext<'_> {
             || choice.reveal.is_some()
             || choice.order.is_some()
             || choice.by.is_some()
-            || self.targets.contains_key(&choice.bind)
+            || self.local.targets.contains_key(&choice.bind)
             || self.definitions.contains_key(&choice.bind)
-            || self.observations.contains_key(&choice.bind)
-            || self.searches.contains(&choice.bind)
+            || self.local.observations.contains_key(&choice.bind)
+            || self.local.searches.contains(&choice.bind)
         {
             return Err(unsupported(path));
         }

@@ -31,7 +31,7 @@ impl BodyContext<'_> {
                         receipt @ ObjectReceipt::Movement {
                             receipt: MovementReceipt::Move { receipt: reference },
                         },
-                    ) = self.observations.get(&query.r#in)
+                    ) = self.local.observations.get(&query.r#in)
                     && matches!(reference.location(), ReceiptLocation::Local { id }
                         if self.receipt_reads.buried_followers.contains(id))
                 {
@@ -67,12 +67,14 @@ impl BodyContext<'_> {
             ast::AggregateOf::Followed(query) => {
                 let objects = match aggregate.attr {
                     ast::AggregateAttribute::OrigCost => self
+                        .local
                         .ex_outputs
                         .get(&query.r#in.follow)
                         .cloned()
                         .ok_or_else(|| unsupported(path))?,
                     ast::AggregateAttribute::Hp => {
                         let output = self
+                            .local
                             .field_outputs
                             .get(&query.r#in.follow)
                             .ok_or_else(|| unsupported(path))?;

@@ -245,13 +245,13 @@ pub(super) fn record_result(
         || context.receipt_reads.paid_materials.contains_key(name)
         || context.receipt_reads.paid_material_acts.contains_key(name)
         || context.receipt_reads.paid_names.contains_key(name)
-        || context.observations.contains_key(name)
-        || context.targets.contains_key(name)
-        || context.recipient_targets.contains_key(name)
+        || context.local.observations.contains_key(name)
+        || context.local.targets.contains_key(name)
+        || context.local.recipient_targets.contains_key(name)
         || context.definitions.contains_key(name)
-        || context.searches.contains(name)
-        || context.ex_outputs.contains_key(name)
-        || context.local_payments.contains_key(name)
+        || context.local.searches.contains(name)
+        || context.local.ex_outputs.contains_key(name)
+        || context.local.payments.contains_key(name)
     {
         return Err(unsupported(path));
     }

@@ -50,14 +50,14 @@ pub(super) fn remember(
         (&value.matched, RevealUntilMembers::Matched),
     ] {
         if name.is_empty()
-            || context.targets.contains_key(name)
-            || context.observations.contains_key(name)
-            || context.searches.contains(name)
+            || context.local.targets.contains_key(name)
+            || context.local.observations.contains_key(name)
+            || context.local.searches.contains(name)
             || context.receipt_reads.evolutions.contains_key(name)
         {
             return Err(unsupported(path));
         }
-        context.observations.insert(
+        context.local.observations.insert(
             name.clone(),
             ObjectReceipt::RevealUntil {
                 receipt: ReceiptReference::new(receipt),

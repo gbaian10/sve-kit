@@ -15,7 +15,7 @@ pub(super) struct ResolvedTarget {
 
 pub(super) fn record(context: &mut BodyContext<'_>, body: &ast::Body, source: &SourceSpan) {
     for target in &body.targets {
-        if let Some(selection) = context.targets.get(&target.bind)
+        if let Some(selection) = context.local.targets.get(&target.bind)
             && let Some(decision) = context.parameters.iter().find(|parameter| {
                 matches!(&parameter.domain, ChoiceDomain::Objects { binding, .. } if binding == selection)
             })

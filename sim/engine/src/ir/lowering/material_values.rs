@@ -68,12 +68,12 @@ impl BodyContext<'_> {
             || self.receipt_reads.paid_material_acts.contains_key(name)
             || self.receipt_reads.paid_counters.contains_key(name)
             || self.receipt_reads.paid_materials.contains_key(name)
-            || self.observations.contains_key(name)
-            || self.targets.contains_key(name)
-            || self.recipient_targets.contains_key(name)
+            || self.local.observations.contains_key(name)
+            || self.local.targets.contains_key(name)
+            || self.local.recipient_targets.contains_key(name)
             || self.definitions.contains_key(name)
-            || self.searches.contains(name)
-            || self.ex_outputs.contains_key(name)
+            || self.local.searches.contains(name)
+            || self.local.ex_outputs.contains_key(name)
         {
             return Err(unsupported(path));
         }
@@ -102,12 +102,12 @@ impl BodyContext<'_> {
             || self.receipt_reads.paid_material_acts.contains_key(name)
             || self.receipt_reads.paid_counters.contains_key(name)
             || self.receipt_reads.paid_materials.contains_key(name)
-            || self.observations.contains_key(name)
-            || self.targets.contains_key(name)
-            || self.recipient_targets.contains_key(name)
+            || self.local.observations.contains_key(name)
+            || self.local.targets.contains_key(name)
+            || self.local.recipient_targets.contains_key(name)
             || self.definitions.contains_key(name)
-            || self.searches.contains(name)
-            || self.ex_outputs.contains_key(name)
+            || self.local.searches.contains(name)
+            || self.local.ex_outputs.contains_key(name)
         {
             return Err(unsupported(path));
         }

@@ -18,7 +18,7 @@ impl BodyContext<'_> {
         if !self.follower_targets.contains(name) {
             return Err(unsupported(path));
         }
-        let attacker = *self.targets.get(name).ok_or_else(|| unsupported(path))?;
+        let attacker = self.local.target(name, path)?;
         let target = Binding::new(self.allocator.id(path)?, self.scope);
         let bounds = Cardinality {
             minimum: Nat(0),

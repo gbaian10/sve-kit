@@ -29,7 +29,7 @@ impl BodyContext<'_> {
         name: &str,
         path: &str,
     ) -> Result<(usize, Binding<Selector>), LoweringError> {
-        let selection = *self.targets.get(name).ok_or_else(|| unsupported(path))?;
+        let selection = self.local.target(name, path)?;
         let index = self.parameters.iter().position(|decision| {
             matches!(&decision.domain, ChoiceDomain::Objects { binding, constraint, .. }
                 if *binding == selection && constraint.cardinality == Cardinality { minimum: Nat(1), maximum: Some(Nat(1)) })
@@ -221,7 +221,7 @@ impl BodyContext<'_> {
         if reference != name {
             return Err(unsupported(path));
         }
-        let selection = *self.targets.get(name).ok_or_else(|| unsupported(path))?;
+        let selection = self.local.target(name, path)?;
         let (index, optional) = self
             .parameters
             .iter()
@@ -306,12 +306,12 @@ impl BodyContext<'_> {
         path: &str,
     ) -> Result<Expr<Int>, LoweringError> {
         if reference != name
-            || self.observed_targets.contains(name)
-            || self.hand_targets.contains(name)
+            || self.local.observed_targets.contains(name)
+            || self.local.hand_targets.contains(name)
         {
             return Err(unsupported(path));
         }
-        let selection = *self.targets.get(name).ok_or_else(|| unsupported(path))?;
+        let selection = self.local.target(name, path)?;
         let decision = self.parameters.iter_mut().find(|decision| {
             matches!(&decision.domain, ChoiceDomain::Objects { binding, .. } if *binding == selection)
         }).ok_or_else(|| unsupported(path))?;

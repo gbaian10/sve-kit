@@ -199,7 +199,7 @@ impl BodyContext<'_> {
                     && let Some(name) = &value.reference =>
             {
                 let chosen = Selector::Bound {
-                    reference: *self.targets.get(name).ok_or_else(|| unsupported(path))?,
+                    reference: self.local.target(name, path)?,
                 };
                 let hand = self.whole_hand(&player, path)?;
                 DiscardMode::All {

@@ -3,7 +3,7 @@
 use super::{CurrentCardProgram, CurrentIdentity, CurrentKeywordEvidence};
 use crate::ir::lowering::{
     CardCoordinates, ExpandedLowerer, LoweringError, ability_entries, ast, decode, error,
-    pointer_key,
+    lower_entries, pointer_key, shared_document,
 };
 use crate::ir::{Nat, SourceSpan, SpanFields};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -362,20 +362,19 @@ pub(in crate::ir::lowering) fn lower(
     if covered != expected {
         return Err(error("current_line_closure_mismatch", &card_path));
     }
-    let mut programs =
-        compiler.lower_coordinates(&input.tree, &BTreeMap::new(), Some(&identity))?;
+    // Keep document decoding after source coverage so competing errors retain their priority.
+    shared_document(&input.tree)?;
+    let program = lower_entries(&coordinates, &entries, None, &card_path)?;
     Ok(CurrentCardProgram {
         deck_rule,
         card_id: input.card_id,
-        card_no: input.card_no.clone(),
+        card_no: input.card_no,
         source_payload: value["source_payload"].clone(),
         expanded: input.tree,
         face_ordinals: ordinals,
         token_printings: tokens.into_iter().map(|token| token.card_no).collect(),
         sources,
         declarations,
-        program: programs
-            .remove(&input.card_no)
-            .ok_or_else(|| invalid("/cards"))?,
+        program,
     })
 }

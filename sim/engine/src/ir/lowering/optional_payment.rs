@@ -150,7 +150,8 @@ impl BodyContext<'_> {
         path: &str,
     ) -> Result<(), LoweringError> {
         if self
-            .local_payments
+            .local
+            .payments
             .insert(name.to_owned(), receipt)
             .is_some()
         {

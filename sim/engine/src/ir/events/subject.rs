@@ -7,8 +7,8 @@ use crate::ir::{
     EventPayload, EventSnapshotPolicy, EvolveEvent, Expr, Info, Int, IntOperation, KindFrozen,
     KindRead, LeaveFieldEvent, NamesFrozen, NamesRead, NumberRead, ObjectFrozen, ObjectOperand,
     ObjectRef, ObjectView, PlayEvent, PlayerFrozen, PlayerId, PlayerRead, PlayerRef, PostureEvent,
-    Predicate, RaceEvent, Role, SnapshotFields, TraitId, TraitsFrozen, TraitsRead,
-    UbActivatedEvent, ValueEquality, ZoneFrozen, ZoneKind, ZoneOperation,
+    Predicate, RaceEvent, Role, RuntimeObjectView, SnapshotFields, TraitId, TraitsFrozen,
+    TraitsRead, UbActivatedEvent, ValueEquality, ZoneFrozen, ZoneKind, ZoneOperation,
 };
 
 #[derive(Clone, Copy)]
@@ -73,6 +73,12 @@ fn race_view(event: Binding<RaceEvent>) -> ObjectView {
         event: EventContext::Race { event },
         policy: EventSnapshotPolicy::AfterEntry,
     }
+}
+
+enum CharacteristicSource {
+    Live(ObjectView),
+    Snapshot(Expr<RuntimeObjectView>),
+    Characters(Expr<Characteristics>),
 }
 
 impl SubjectFields {
@@ -297,258 +303,97 @@ impl SubjectFields {
             })),
         }
     }
+    fn characteristic_source(self) -> CharacteristicSource {
+        match self {
+            Self::Race(event) => CharacteristicSource::Live(race_view(event)),
+            Self::Ub(event) => CharacteristicSource::Live(ub_view(event)),
+            Self::Posture(_) => CharacteristicSource::Live(ObjectView::Current {
+                object: Box::new(ObjectOperand::FromExpression {
+                    value: Box::new(self.object()),
+                }),
+            }),
+            Self::Attack(event) => CharacteristicSource::Live(attack_view(event)),
+            Self::Played { event, card } => CharacteristicSource::Live(played_view(event, card)),
+            Self::DamageSource(event) => CharacteristicSource::Snapshot(Expr::Frozen(Box::new(
+                SnapshotFields::DamageSource { event },
+            ))),
+            Self::Cemetery(event) | Self::Hand(event) | Self::Leave(event) => {
+                CharacteristicSource::Snapshot(Expr::Frozen(Box::new(
+                    SnapshotFields::LeaveFieldLki { event },
+                )))
+            }
+            Self::Entry(event) => CharacteristicSource::Characters(Expr::Frozen(Box::new(
+                CharacteristicsFields::EnterFieldCharacters { event },
+            ))),
+            Self::Destroy(event) => CharacteristicSource::Characters(Expr::Frozen(Box::new(
+                CharacteristicsFields::DestroyCharacters { event },
+            ))),
+            Self::Evolve(event) => CharacteristicSource::Characters(Expr::Frozen(Box::new(
+                CharacteristicsFields::EvolveAfter { event },
+            ))),
+            Self::Ex(event) => CharacteristicSource::Characters(Expr::Frozen(Box::new(
+                CharacteristicsFields::EnterExCharacters { event },
+            ))),
+        }
+    }
+
     fn kind(self) -> Expr<CardKind> {
-        Expr::Frozen(Box::new(match self {
-            Self::Race(event) => {
-                return Expr::Live(Box::new(KindRead::Kind {
-                    object: race_view(event),
-                    view: CharacteristicView::Effective,
-                }));
+        match self.characteristic_source() {
+            CharacteristicSource::Live(object) => Expr::Live(Box::new(KindRead::Kind {
+                object,
+                view: CharacteristicView::Effective,
+            })),
+            CharacteristicSource::Snapshot(object) => {
+                Expr::Frozen(Box::new(KindFrozen::Snapshot { object }))
             }
-            Self::Ub(event) => {
-                return Expr::Live(Box::new(KindRead::Kind {
-                    object: ub_view(event),
-                    view: CharacteristicView::Effective,
-                }));
+            CharacteristicSource::Characters(characters) => {
+                Expr::Frozen(Box::new(KindFrozen::Characters { characters }))
             }
-            Self::Posture(_) => {
-                return Expr::Live(Box::new(KindRead::Kind {
-                    object: ObjectView::Current {
-                        object: Box::new(ObjectOperand::FromExpression {
-                            value: Box::new(self.object()),
-                        }),
-                    },
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::Attack(event) => {
-                return Expr::Live(Box::new(KindRead::Kind {
-                    object: attack_view(event),
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::DamageSource(event) => KindFrozen::Snapshot {
-                object: Expr::Frozen(Box::new(SnapshotFields::DamageSource { event })),
-            },
-            Self::Played { event, card } => {
-                return Expr::Live(Box::new(KindRead::Kind {
-                    object: played_view(event, card),
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::Entry(event) => KindFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EnterFieldCharacters {
-                    event,
-                })),
-            },
-            Self::Destroy(event) => KindFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::DestroyCharacters {
-                    event,
-                })),
-            },
-            Self::Evolve(event) => KindFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EvolveAfter { event })),
-            },
-            Self::Cemetery(event) | Self::Hand(event) | Self::Leave(event) => {
-                KindFrozen::Snapshot {
-                    object: Expr::Frozen(Box::new(SnapshotFields::LeaveFieldLki { event })),
-                }
-            }
-            Self::Ex(event) => KindFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EnterExCharacters {
-                    event,
-                })),
-            },
-        }))
+        }
     }
+
     fn traits(self) -> Expr<Vec<TraitId>> {
-        Expr::Frozen(Box::new(match self {
-            Self::Race(event) => {
-                return Expr::Live(Box::new(TraitsRead::Traits {
-                    object: race_view(event),
-                    view: CharacteristicView::Effective,
-                }));
+        match self.characteristic_source() {
+            CharacteristicSource::Live(object) => Expr::Live(Box::new(TraitsRead::Traits {
+                object,
+                view: CharacteristicView::Effective,
+            })),
+            CharacteristicSource::Snapshot(object) => {
+                Expr::Frozen(Box::new(TraitsFrozen::Snapshot { object }))
             }
-            Self::Ub(event) => {
-                return Expr::Live(Box::new(TraitsRead::Traits {
-                    object: ub_view(event),
-                    view: CharacteristicView::Effective,
-                }));
+            CharacteristicSource::Characters(characters) => {
+                Expr::Frozen(Box::new(TraitsFrozen::Characters { characters }))
             }
-            Self::Posture(_) => {
-                return Expr::Live(Box::new(TraitsRead::Traits {
-                    object: ObjectView::Current {
-                        object: Box::new(ObjectOperand::FromExpression {
-                            value: Box::new(self.object()),
-                        }),
-                    },
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::Attack(event) => {
-                return Expr::Live(Box::new(TraitsRead::Traits {
-                    object: attack_view(event),
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::DamageSource(event) => TraitsFrozen::Snapshot {
-                object: Expr::Frozen(Box::new(SnapshotFields::DamageSource { event })),
-            },
-            Self::Played { event, card } => {
-                return Expr::Live(Box::new(TraitsRead::Traits {
-                    object: played_view(event, card),
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::Entry(event) => TraitsFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EnterFieldCharacters {
-                    event,
-                })),
-            },
-            Self::Destroy(event) => TraitsFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::DestroyCharacters {
-                    event,
-                })),
-            },
-            Self::Evolve(event) => TraitsFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EvolveAfter { event })),
-            },
-            Self::Cemetery(event) | Self::Hand(event) | Self::Leave(event) => {
-                TraitsFrozen::Snapshot {
-                    object: Expr::Frozen(Box::new(SnapshotFields::LeaveFieldLki { event })),
-                }
-            }
-            Self::Ex(event) => TraitsFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EnterExCharacters {
-                    event,
-                })),
-            },
-        }))
+        }
     }
+
     fn names(self) -> Expr<Vec<CardName>> {
-        Expr::Frozen(Box::new(match self {
-            Self::Race(event) => {
-                return Expr::Live(Box::new(NamesRead::Names {
-                    object: race_view(event),
-                }));
+        match self.characteristic_source() {
+            CharacteristicSource::Live(object) => Expr::Live(Box::new(NamesRead::Names { object })),
+            CharacteristicSource::Snapshot(object) => {
+                Expr::Frozen(Box::new(NamesFrozen::Snapshot { object }))
             }
-            Self::Ub(event) => {
-                return Expr::Live(Box::new(NamesRead::Names {
-                    object: ub_view(event),
-                }));
+            CharacteristicSource::Characters(characters) => {
+                Expr::Frozen(Box::new(NamesFrozen::Characters { characters }))
             }
-            Self::Posture(_) => {
-                return Expr::Live(Box::new(NamesRead::Names {
-                    object: ObjectView::Current {
-                        object: Box::new(ObjectOperand::FromExpression {
-                            value: Box::new(self.object()),
-                        }),
-                    },
-                }));
-            }
-            Self::Attack(event) => {
-                return Expr::Live(Box::new(NamesRead::Names {
-                    object: attack_view(event),
-                }));
-            }
-            Self::DamageSource(event) => NamesFrozen::Snapshot {
-                object: Expr::Frozen(Box::new(SnapshotFields::DamageSource { event })),
-            },
-            Self::Played { event, card } => {
-                return Expr::Live(Box::new(NamesRead::Names {
-                    object: played_view(event, card),
-                }));
-            }
-            Self::Entry(event) => NamesFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EnterFieldCharacters {
-                    event,
-                })),
-            },
-            Self::Destroy(event) => NamesFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::DestroyCharacters {
-                    event,
-                })),
-            },
-            Self::Evolve(event) => NamesFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EvolveAfter { event })),
-            },
-            Self::Cemetery(event) | Self::Hand(event) | Self::Leave(event) => {
-                NamesFrozen::Snapshot {
-                    object: Expr::Frozen(Box::new(SnapshotFields::LeaveFieldLki { event })),
-                }
-            }
-            Self::Ex(event) => NamesFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EnterExCharacters {
-                    event,
-                })),
-            },
-        }))
+        }
     }
+
     fn class(self) -> Expr<Info<ClassId>> {
-        let field = match self {
-            Self::Race(event) => {
-                return Expr::Live(Box::new(ClassRead::Class {
-                    object: race_view(event),
-                    view: CharacteristicView::Effective,
-                }));
+        match self.characteristic_source() {
+            CharacteristicSource::Live(object) => Expr::Live(Box::new(ClassRead::Class {
+                object,
+                view: CharacteristicView::Effective,
+            })),
+            CharacteristicSource::Snapshot(object) => {
+                Expr::Frozen(Box::new(ClassFrozen::Snapshot { object }))
             }
-            Self::Ub(event) => {
-                return Expr::Live(Box::new(ClassRead::Class {
-                    object: ub_view(event),
-                    view: CharacteristicView::Effective,
-                }));
+            CharacteristicSource::Characters(characters) => {
+                Expr::Frozen(Box::new(ClassFrozen::Characters { characters }))
             }
-            Self::Posture(_) => {
-                return Expr::Live(Box::new(ClassRead::Class {
-                    object: ObjectView::Current {
-                        object: Box::new(ObjectOperand::FromExpression {
-                            value: Box::new(self.object()),
-                        }),
-                    },
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::Attack(event) => {
-                return Expr::Live(Box::new(ClassRead::Class {
-                    object: attack_view(event),
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::DamageSource(event) => ClassFrozen::Snapshot {
-                object: Expr::Frozen(Box::new(SnapshotFields::DamageSource { event })),
-            },
-            Self::Played { event, card } => {
-                return Expr::Live(Box::new(ClassRead::Class {
-                    object: played_view(event, card),
-                    view: CharacteristicView::Effective,
-                }));
-            }
-            Self::Cemetery(event) | Self::Hand(event) | Self::Leave(event) => {
-                ClassFrozen::Snapshot {
-                    object: Expr::Frozen(Box::new(SnapshotFields::LeaveFieldLki { event })),
-                }
-            }
-            Self::Entry(event) => ClassFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EnterFieldCharacters {
-                    event,
-                })),
-            },
-            Self::Destroy(event) => ClassFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::DestroyCharacters {
-                    event,
-                })),
-            },
-            Self::Ex(event) => ClassFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EnterExCharacters {
-                    event,
-                })),
-            },
-            Self::Evolve(event) => ClassFrozen::Characters {
-                characters: Expr::Frozen(Box::new(CharacteristicsFields::EvolveAfter { event })),
-            },
-        };
-        Expr::Frozen(Box::new(field))
+        }
     }
+
     fn token(self) -> Option<Expr<Bool>> {
         let object = match self {
             Self::Ub(event) => ub_view(event),

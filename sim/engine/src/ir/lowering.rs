@@ -188,7 +188,31 @@ impl ExpandedLowerer {
         tree: &Value,
         printed_costs: &BTreeMap<String, Nat>,
     ) -> Result<BTreeMap<String, WellFormedCardProgram>, LoweringError> {
-        self.lower_coordinates(tree, printed_costs, None)
+        self.validator
+            .validate(tree)
+            .map_err(|failure| error("invalid_expanded", &failure.instance_path().to_string()))?;
+        let document = shared_document(tree)?;
+        let mut cards = BTreeMap::new();
+        for (key, card) in document.cards {
+            let path = format!("/cards/{}", pointer_key(&key));
+            let card: ast::Card = decode(card, &path)?;
+            if !card.faces.is_empty() || card.deck_rule.is_some() {
+                return Err(unsupported(&path));
+            }
+            let coordinates = CardCoordinates {
+                key: &key,
+                identity: None,
+            };
+            let entries = ability_entries(card, &path)?;
+            let checked = lower_entries(
+                &coordinates,
+                &entries,
+                printed_costs.get(&key).copied(),
+                &path,
+            )?;
+            cards.insert(key, checked);
+        }
+        Ok(cards)
     }
 
     /// Consume only `CardAccepted.lowering_input()` from the current Python reader.
@@ -202,42 +226,14 @@ impl ExpandedLowerer {
     pub fn lower_current(&self, input: &Value) -> Result<CurrentCardProgram, LoweringError> {
         current::direct::lower(self, input)
     }
+}
 
-    fn lower_coordinates(
-        &self,
-        tree: &Value,
-        printed_costs: &BTreeMap<String, Nat>,
-        identity: Option<&current::CurrentIdentity>,
-    ) -> Result<BTreeMap<String, WellFormedCardProgram>, LoweringError> {
-        self.validator
-            .validate(tree)
-            .map_err(|failure| error("invalid_expanded", &failure.instance_path().to_string()))?;
-        let document: ast::Document = decode(tree.clone(), "")?;
-        if document.scope != "shared" {
-            return Err(unsupported("/scope"));
-        }
-        let mut cards = BTreeMap::new();
-        for (key, card) in document.cards {
-            let path = format!("/cards/{}", pointer_key(&key));
-            let card: ast::Card = decode(card, &path)?;
-            if identity.is_none() && (!card.faces.is_empty() || card.deck_rule.is_some()) {
-                return Err(unsupported(&path));
-            }
-            let coordinates = CardCoordinates {
-                key: &key,
-                identity,
-            };
-            let entries = ability_entries(card, &path)?;
-            let checked = lower_entries(
-                &coordinates,
-                &entries,
-                printed_costs.get(&key).copied(),
-                &path,
-            )?;
-            cards.insert(key, checked);
-        }
-        Ok(cards)
+fn shared_document(tree: &Value) -> Result<ast::Document, LoweringError> {
+    let document: ast::Document = decode(tree.clone(), "")?;
+    if document.scope != "shared" {
+        return Err(unsupported("/scope"));
     }
+    Ok(document)
 }
 
 fn lower_entries(
@@ -1450,6 +1446,7 @@ struct FieldEntryGuard {
 
 /// Names a nested body (an optional or a player procedure) may bind; the enclosing body sees
 /// none of them once the nested body ends.
+#[derive(Clone, Default)]
 struct LocalBindings {
     dice_results: BTreeMap<String, Binding<Nat>>,
     declared_names: BTreeMap<String, Binding<super::CardName>>,
@@ -1457,9 +1454,9 @@ struct LocalBindings {
     targets: BTreeMap<String, Binding<Selector>>,
     recipient_targets: BTreeMap<String, Binding<Vec<super::DamageRecipient>>>,
     observations: BTreeMap<String, super::ObjectReceipt>,
+    /// Who privately looked at each named Look, the only player who may choose from it.
     look_viewers: BTreeMap<String, PlayerRef>,
     observed_targets: BTreeSet<String>,
-    field_entry_multi: BTreeSet<String>,
     searches: BTreeSet<String>,
     ex_outputs: BTreeMap<String, Selector>,
     field_outputs: BTreeMap<String, FieldOutput>,
@@ -1471,7 +1468,28 @@ struct LocalBindings {
     opponent_cemetery_targets: BTreeSet<String>,
     cemetery_banish_targets: BTreeSet<String>,
     deck_return_targets: BTreeSet<String>,
-    local_payments: BTreeMap<String, ReceiptId>,
+    payments: BTreeMap<String, ReceiptId>,
+}
+
+impl LocalBindings {
+    fn target(&self, name: &str, path: &str) -> Result<Binding<Selector>, LoweringError> {
+        self.targets
+            .get(name)
+            .copied()
+            .ok_or_else(|| unsupported(path))
+    }
+
+    fn bind_target(
+        &mut self,
+        name: &str,
+        binding: Binding<Selector>,
+        path: &str,
+    ) -> Result<(), LoweringError> {
+        if self.targets.insert(name.to_owned(), binding).is_some() {
+            return Err(unsupported(path));
+        }
+        Ok(())
+    }
 }
 
 fn choice_before(steps: &[ast::Step], index: usize) -> Option<String> {
@@ -1583,6 +1601,7 @@ enum ChoiceContext {
 }
 
 struct BodyContext<'definitions> {
+    local: LocalBindings,
     x: Option<x_pp::Parameter>,
     declared_material: Option<(String, Binding<Selector>)>,
     static_zone: Option<ZoneKind>,
@@ -1592,9 +1611,6 @@ struct BodyContext<'definitions> {
     subject_event: Option<SubjectFields>,
     damage_event: Option<Binding<super::DamageEvent>>,
     dice_event: Option<Binding<super::DiceEvent>>,
-    dice_results: BTreeMap<String, Binding<Nat>>,
-    declared_names: BTreeMap<String, Binding<super::CardName>>,
-    declared_numbers: BTreeMap<String, declaration::DeclaredBinding>,
     equip_event: Option<Binding<super::EquipEvent>>,
     drive_checked_event: Option<Binding<super::DriveCheckedEvent>>,
     source_use: &'definitions ast::SourceUse,
@@ -1610,7 +1626,6 @@ struct BodyContext<'definitions> {
     banish_event: Option<Binding<super::BanishEvent>>,
     hand_exit: Option<hand_exit::Branch>,
     scope: ScopeId,
-    local_payments: BTreeMap<String, ReceiptId>,
     definition: AbilityId,
     payment_result: Option<(String, PaymentReference)>,
     allocator: Allocator,
@@ -1621,26 +1636,10 @@ struct BodyContext<'definitions> {
     kind_followers: BTreeMap<String, Binding<super::ObjectRef>>,
     /// The innermost enclosing procedure's player, from whose perspective `other_players` reads.
     procedure_player: Option<Binding<PlayerRef>>,
-    /// Who privately looked at each named Look, the only player who may choose from it.
-    look_viewers: BTreeMap<String, PlayerRef>,
-    searches: BTreeSet<String>,
-    ex_outputs: BTreeMap<String, Selector>,
-    field_outputs: BTreeMap<String, FieldOutput>,
-    evolution_targets: BTreeMap<String, ZoneKind>,
     transfer_targets: BTreeSet<String>,
-    ex_targets: BTreeSet<String>,
-    flip_targets: BTreeSet<String>,
-    hand_targets: BTreeSet<String>,
-    playable_targets: BTreeSet<String>,
-    opponent_cemetery_targets: BTreeSet<String>,
-    cemetery_banish_targets: BTreeSet<String>,
-    deck_return_targets: BTreeSet<String>,
     nested_targets: BTreeSet<String>,
-    observations: BTreeMap<String, super::ObjectReceipt>,
     receipt_reads: ReceiptReads,
-    observed_targets: BTreeSet<String>,
     field_entry: FieldEntryGuard,
-    targets: BTreeMap<String, Binding<Selector>>,
     follower_targets: BTreeSet<String>,
     target_roles: BTreeMap<(String, String), Binding<Selector>>,
     /// Target roles holding at most one object, whose stats a body may read.
@@ -1652,7 +1651,6 @@ struct BodyContext<'definitions> {
     cemetery_targets: BTreeSet<String>,
     /// The bound player making the current resolution choice from its own zone.
     holder_choice: Option<String>,
-    recipient_targets: BTreeMap<String, Binding<Vec<super::DamageRecipient>>>,
     parameters: Vec<super::Decision>,
     resolution_scope: ScopeId,
     /// The scope whose body may publish a top-of-deck reveal: the resolution body or a plain
@@ -1678,6 +1676,7 @@ impl<'definitions> BodyContext<'definitions> {
         card_allocator: &'definitions mut Allocator,
     ) -> Self {
         Self {
+            local: LocalBindings::default(),
             x: None,
             declared_material: None,
             spell: entry.spell.as_ref(),
@@ -1700,9 +1699,6 @@ impl<'definitions> BodyContext<'definitions> {
             subject_event: None,
             damage_event: None,
             dice_event: None,
-            dice_results: BTreeMap::new(),
-            declared_names: BTreeMap::new(),
-            declared_numbers: BTreeMap::new(),
             equip_event: None,
             drive_checked_event: None,
             source_use: &entry.sources[0],
@@ -1729,25 +1725,10 @@ impl<'definitions> BodyContext<'definitions> {
             players: BTreeMap::new(),
             kind_followers: BTreeMap::new(),
             procedure_player: None,
-            look_viewers: BTreeMap::new(),
-            searches: BTreeSet::new(),
-            ex_outputs: BTreeMap::new(),
-            field_outputs: BTreeMap::new(),
-            evolution_targets: BTreeMap::new(),
             transfer_targets: BTreeSet::new(),
-            ex_targets: BTreeSet::new(),
-            flip_targets: BTreeSet::new(),
-            hand_targets: BTreeSet::new(),
-            playable_targets: BTreeSet::new(),
-            opponent_cemetery_targets: BTreeSet::new(),
-            cemetery_banish_targets: BTreeSet::new(),
-            deck_return_targets: BTreeSet::new(),
             nested_targets: nested_targets(&body.steps),
-            observations: BTreeMap::new(),
             receipt_reads: ReceiptReads::default(),
-            observed_targets: BTreeSet::new(),
             field_entry: FieldEntryGuard::default(),
-            targets: BTreeMap::new(),
             follower_targets: BTreeSet::new(),
             target_roles: BTreeMap::new(),
             single_roles: BTreeSet::new(),
@@ -1755,7 +1736,6 @@ impl<'definitions> BodyContext<'definitions> {
             single_targets: BTreeSet::new(),
             cemetery_targets: BTreeSet::new(),
             holder_choice: None,
-            recipient_targets: BTreeMap::new(),
             parameters: vec![],
             resolution_scope: scope,
             public_reveal_scope: scope,
@@ -1771,7 +1751,6 @@ impl<'definitions> BodyContext<'definitions> {
                 || body.optional_cost.is_some()
                 || body.head_cost.is_some()
                 || (entry.activate.is_none() && entry.spell.is_none() && !body.targets.is_empty()),
-            local_payments: BTreeMap::new(),
         }
     }
 
@@ -1984,6 +1963,7 @@ impl<'definitions> BodyContext<'definitions> {
         ability_source: &AbilitySource,
     ) -> Result<Node, LoweringError> {
         let recipients = *self
+            .local
             .recipient_targets
             .get(&by_kind.r#ref)
             .ok_or_else(|| unsupported(path))?;
@@ -1994,10 +1974,10 @@ impl<'definitions> BodyContext<'definitions> {
             "self" | "opp" | "turn" | "non_turn" | "current" | "this"
         ) || self.players.contains_key(name)
             || self.kind_followers.contains_key(name)
-            || self.targets.contains_key(name)
-            || self.recipient_targets.contains_key(name)
-            || self.observations.contains_key(name)
-            || self.searches.contains(name)
+            || self.local.targets.contains_key(name)
+            || self.local.recipient_targets.contains_key(name)
+            || self.local.observations.contains_key(name)
+            || self.local.searches.contains(name)
             || self.definitions.contains_key(name)
         {
             return Err(unsupported(path));
@@ -2041,54 +2021,12 @@ impl<'definitions> BodyContext<'definitions> {
         })
     }
 
-    fn local_bindings(&self) -> LocalBindings {
-        LocalBindings {
-            dice_results: self.dice_results.clone(),
-            declared_names: self.declared_names.clone(),
-            declared_numbers: self.declared_numbers.clone(),
-            targets: self.targets.clone(),
-            recipient_targets: self.recipient_targets.clone(),
-            observations: self.observations.clone(),
-            look_viewers: self.look_viewers.clone(),
-            observed_targets: self.observed_targets.clone(),
-            field_entry_multi: self.field_entry.multi.clone(),
-            searches: self.searches.clone(),
-            ex_outputs: self.ex_outputs.clone(),
-            field_outputs: self.field_outputs.clone(),
-            evolution_targets: self.evolution_targets.clone(),
-            ex_targets: self.ex_targets.clone(),
-            flip_targets: self.flip_targets.clone(),
-            hand_targets: self.hand_targets.clone(),
-            playable_targets: self.playable_targets.clone(),
-            opponent_cemetery_targets: self.opponent_cemetery_targets.clone(),
-            cemetery_banish_targets: self.cemetery_banish_targets.clone(),
-            deck_return_targets: self.deck_return_targets.clone(),
-            local_payments: self.local_payments.clone(),
-        }
+    fn local_bindings(&self) -> (LocalBindings, BTreeSet<String>) {
+        (self.local.clone(), self.field_entry.multi.clone())
     }
 
-    fn restore_bindings(&mut self, saved: LocalBindings) {
-        self.dice_results = saved.dice_results;
-        self.declared_names = saved.declared_names;
-        self.declared_numbers = saved.declared_numbers;
-        self.targets = saved.targets;
-        self.recipient_targets = saved.recipient_targets;
-        self.observations = saved.observations;
-        self.look_viewers = saved.look_viewers;
-        self.observed_targets = saved.observed_targets;
-        self.field_entry.multi = saved.field_entry_multi;
-        self.searches = saved.searches;
-        self.ex_outputs = saved.ex_outputs;
-        self.field_outputs = saved.field_outputs;
-        self.evolution_targets = saved.evolution_targets;
-        self.ex_targets = saved.ex_targets;
-        self.flip_targets = saved.flip_targets;
-        self.hand_targets = saved.hand_targets;
-        self.playable_targets = saved.playable_targets;
-        self.opponent_cemetery_targets = saved.opponent_cemetery_targets;
-        self.cemetery_banish_targets = saved.cemetery_banish_targets;
-        self.deck_return_targets = saved.deck_return_targets;
-        self.local_payments = saved.local_payments;
+    fn restore_bindings(&mut self, saved: (LocalBindings, BTreeSet<String>)) {
+        (self.local, self.field_entry.multi) = saved;
     }
 
     fn instruction_actor(
@@ -2113,11 +2051,11 @@ impl<'definitions> BodyContext<'definitions> {
         source: &SourceSpan,
         ability_source: &AbilitySource,
     ) -> Result<Program, LoweringError> {
-        let payments = self.local_payments.clone();
-        let declared_numbers = self.declared_numbers.clone();
+        let payments = self.local.payments.clone();
+        let declared_numbers = self.local.declared_numbers.clone();
         let program = self.step_list(author_steps, path, source, ability_source);
-        self.local_payments = payments;
-        self.declared_numbers = declared_numbers;
+        self.local.payments = payments;
+        self.local.declared_numbers = declared_numbers;
         program
     }
 
@@ -2396,13 +2334,10 @@ impl<'definitions> BodyContext<'definitions> {
     }
 
     fn nested_card_play(&self, value: &ast::PlayCard, path: &str) -> Result<Action, LoweringError> {
-        if !self.playable_targets.contains(&value.r#ref) || value.cost != Some(0) {
+        if !self.local.playable_targets.contains(&value.r#ref) || value.cost != Some(0) {
             return Err(unsupported(path));
         }
-        let selection = *self
-            .targets
-            .get(&value.r#ref)
-            .ok_or_else(|| unsupported(path))?;
+        let selection = self.local.target(&value.r#ref, path)?;
         Ok(Action::PlayCard {
             card: ObjectOperand::Selected { selection },
             controller: PlayerRef::Controller {},
@@ -2481,7 +2416,7 @@ impl<'definitions> BodyContext<'definitions> {
                 objects: match value {
                     ast::ObjectAction::Short(objects)
                     | ast::ObjectAction::Long { r#ref: objects, .. } => {
-                        if matches!(objects, ast::Objects::Bound(name) if self.hand_targets.contains(name))
+                        if matches!(objects, ast::Objects::Bound(name) if self.local.hand_targets.contains(name))
                         {
                             return Err(unsupported(path));
                         }
@@ -2546,7 +2481,9 @@ impl<'definitions> BodyContext<'definitions> {
                 if viewer != holder {
                     return Err(unsupported(path));
                 }
-                self.look_viewers.insert(value.bind.clone(), viewer.clone());
+                self.local
+                    .look_viewers
+                    .insert(value.bind.clone(), viewer.clone());
                 Ok(Action::Look {
                     viewer,
                     zone: super::ZoneRef {
