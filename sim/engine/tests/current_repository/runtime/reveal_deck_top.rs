@@ -55,15 +55,7 @@ fn settle(game: &mut Game, mut step: Option<CardPlay>) {
 }
 
 fn activate(game: &mut Game, card: &str) {
-    let id = selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|a| a.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let id = activated(card);
     let step = game.activate_internal_card("source", id, PLAYER).unwrap();
     settle(game, Some(step));
 }

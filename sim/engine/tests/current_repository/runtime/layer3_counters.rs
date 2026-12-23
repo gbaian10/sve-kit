@@ -25,15 +25,7 @@ fn croche_caps_battery_at_seven_and_uses_one_x_for_pp_counters_and_search() {
         before["objects"]["source"]["counters"]["バッテリーカウンター"],
         7_u8
     );
-    let ability = selection().current["CP04-115"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let ability = activated("CP04-115");
     let q = question(
         game.activate_internal_card("source", ability, PlayerId { seat: 1 })
             .unwrap(),
@@ -104,15 +96,7 @@ fn beauty_and_beast_keeps_paid_counter_x_and_gets_storm_only_outside_hand() {
             view["objects"]["source"]["counters"]["童話カウンター"],
             count
         );
-        let ability = selection().current["BP03-001"]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|ability| ability.node.kind == AbilityKind::Activated)
-            .unwrap()
-            .node
-            .id;
+        let ability = activated("BP03-001");
         let q = question(
             game.activate_internal_card("source", ability, PlayerId { seat: 1 })
                 .unwrap(),

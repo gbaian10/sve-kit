@@ -5,13 +5,6 @@ fn game(state: &Value) -> Game {
     seeded(state, "look-remainder")
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed decision")
-    };
-    q
-}
-
 fn fanfare(game: &mut Game, number: &str) -> CardPlay {
     let play = game
         .play_internal_card("source", PlayerId { seat: 1 })

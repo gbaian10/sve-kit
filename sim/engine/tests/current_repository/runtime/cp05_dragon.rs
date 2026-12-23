@@ -104,15 +104,7 @@ fn cp05_055_observes_both_release_stages_at_their_own_check_timing() {
     ]);
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
     let mut game = game_for(&initial);
-    let id = selection().current["CP05-T15"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let id = activated("CP05-T15");
     let action = game.activate_internal_card("treasure", id, ACTOR).unwrap();
     finish(&mut game, Some(action), &["CP05-GBF35", "BP01-037"]);
     let view = game.projection(View::Referee).unwrap();

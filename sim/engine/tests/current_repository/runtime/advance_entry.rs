@@ -1,6 +1,5 @@
 use super::*;
 use sve_engine::EngineFailure;
-use sve_engine::game::internal::DecisionView;
 
 const PRINTINGS: [(&str, &str); 3] = [
     ("BP14-018", "BP14-019"),
@@ -31,13 +30,6 @@ fn position(base: &str, form: &str, feast: u8, royal: u8) -> Value {
         {"id":"enemy","card":"CP03-013","state":{"hp":20_u8,"max_hp":20_u8,"power":0_u8}}
     ]);
     initial
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed decision");
-    };
-    q
 }
 
 fn checks(board: &mut Game) {

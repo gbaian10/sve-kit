@@ -5,13 +5,6 @@ fn game(state: &Value) -> Game {
     seeded(state, "look-union")
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed decision")
-    };
-    q
-}
-
 fn position(source_zone: &str, source: &str, deck: &[(&str, &str)]) -> Value {
     let mut state = draw_position();
     state["players"]["P1"]["zones"][source_zone] = json!([{"id":"source","card":source}]);

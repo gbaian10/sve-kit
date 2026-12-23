@@ -1,16 +1,7 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 fn game_with_rules(initial: &Value) -> Game {
     seeded(initial, "public-material")
-}
-
-#[expect(clippy::panic, reason = "A different question is a scenario failure.")]
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected play question");
-    };
-    question
 }
 
 fn fanfare(game: &mut Game) -> CardPlay {

@@ -117,15 +117,7 @@ fn bp17_063_and_064_create_a_real_tree_then_evolve_and_use_its_leave_text() {
         state["objects"][&created[0]]["entered_this_turn"], true,
         "the Tree enters normally"
     );
-    let tree_ability = selection().current["BP07-T03"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let tree_ability = activated("BP07-T03");
     resolved(
         game.activate_internal_card(&created[0], tree_ability, actor())
             .unwrap(),

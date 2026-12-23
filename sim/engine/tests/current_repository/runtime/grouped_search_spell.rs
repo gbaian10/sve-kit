@@ -1,6 +1,6 @@
 use super::event_cemetery::finish_checks;
 use super::*;
-use sve_engine::game::internal::{DecisionView, SearchAnswer};
+use sve_engine::game::internal::SearchAnswer;
 
 fn game(initial: &Value) -> Game {
     seeded(initial, "printed-grouped-search")
@@ -11,13 +11,6 @@ fn position(number: &str, zone: &str, pp: u8) -> Value {
     initial["players"]["P1"]["pp"] = json!({"current":pp,"max":pp});
     initial["players"]["P1"]["zones"][zone] = json!([{"id":"source","card":number}]);
     initial
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("the complete printed ability requires a decision")
-    };
-    q
 }
 
 fn keyword(view: &Value, id: &str, name: &str) -> bool {

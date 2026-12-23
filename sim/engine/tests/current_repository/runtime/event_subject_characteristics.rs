@@ -1,6 +1,5 @@
 use super::event_cemetery::finish_checks;
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 const WILBERT: [&str; 6] = [
     "BP06-090",
@@ -46,13 +45,6 @@ fn play(game: &mut Game, id: &str, actor: PlayerId) {
         ),
         "the real printed card must finish entry or resolution"
     );
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("a printed choice must be offered");
-    };
-    q
 }
 
 fn pending(game: &mut Game, number: &str, line: u64) -> CardPlay {

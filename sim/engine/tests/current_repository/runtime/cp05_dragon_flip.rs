@@ -60,18 +60,6 @@ fn play(game: &mut Game, picks: &[&str]) {
     finish(game, Some(step), picks);
 }
 
-fn activation_id(printing: &str) -> AbilityId {
-    selection().current[printing]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id
-}
-
 #[test]
 fn cp05_060_counts_its_fanfare_flip_for_both_release_damage_instructions() {
     let mut initial = draw_position();
@@ -104,6 +92,6 @@ fn earth_game(initial: &Value) -> Game {
 }
 
 fn activate_material(game: &mut Game, object: &str, printing: &str) -> CardPlay {
-    game.activate_internal_card(object, activation_id(printing), ACTOR)
+    game.activate_internal_card(object, activated(printing), ACTOR)
         .unwrap()
 }

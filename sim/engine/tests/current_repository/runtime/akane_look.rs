@@ -27,13 +27,6 @@ fn position(card: &str, existing: usize) -> Value {
     initial
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed choice")
-    };
-    q
-}
-
 fn trigger(board: &mut Game, card: &str, line: u64) -> CardPlay {
     if board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
         board.resume_internal_card().unwrap();

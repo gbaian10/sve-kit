@@ -1,5 +1,4 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 const MACHINUS: [&str; 3] = ["BP12-103", "BP12-SL27", "BP12-U07"];
 const AMULETS: [&str; 2] = ["ECP01-054", "ECP01-P30"];
@@ -12,13 +11,6 @@ fn checks(board: &mut Game) {
     if board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
         board.resume_internal_card().unwrap();
     }
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed decision");
-    };
-    q
 }
 
 fn trigger(board: &mut Game, card: &str, line: u64) -> CardPlay {

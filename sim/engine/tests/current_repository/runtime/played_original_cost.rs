@@ -1,13 +1,6 @@
 use super::event_cemetery::finish_checks;
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("the printed ability has its declared decision");
-    };
-    q
-}
 fn pending_card(board: &mut Game, number: &str) -> CardPlay {
     finish_checks(board);
     let q = board.internal_pending_choice().unwrap().unwrap();

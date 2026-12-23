@@ -31,7 +31,7 @@ fn printed_amulets_enter_acted_from_hand_and_ex_without_a_posture_event() {
             );
             finish_checks(&mut game);
             let attempt =
-                game.activate_internal_card("source", activation(number), PlayerId { seat: 1 });
+                game.activate_internal_card("source", activated(number), PlayerId { seat: 1 });
             let refusal = match attempt {
                 Ok(CardPlay::Awaiting(question)) => {
                     let InputDomain::Targets(domain) = &question.domain else {
@@ -64,7 +64,7 @@ fn paying_the_tiger_amulet_releases_a_full_fields_slot_before_its_token_enters()
     ]);
     let mut game = game(&initial);
     let declaration = game
-        .activate_internal_card("source", activation("SD06-016"), PlayerId { seat: 1 })
+        .activate_internal_card("source", activated("SD06-016"), PlayerId { seat: 1 })
         .unwrap();
     resolved(finish(&mut game, declaration));
     let state = game.projection(View::Referee).unwrap();

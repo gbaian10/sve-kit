@@ -148,15 +148,7 @@ fn bp14_006_can_select_the_card_just_returned_from_ex_as_its_payment() {
         let state = game.projection(View::Referee).unwrap();
         assert_eq!(state["P1"]["ex"], json!(["returned"]));
         assert_eq!(state["P1"]["hand"], json!([]));
-        let definition = selection().current[&number]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|a| a.node.kind == AbilityKind::Activated)
-            .unwrap()
-            .node
-            .id;
+        let definition = activated(&number);
         game.activate_internal_card("source", definition, PlayerId { seat: 1 })
             .unwrap_err();
     }

@@ -15,11 +15,9 @@ fn position(card: &str, pp: u8) -> Value {
     initial
 }
 
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed movement choice");
-    };
-    q
+    expect_decision("printed movement choice", play)
 }
 
 fn trigger(board: &mut Game, card: &str, line: u64) -> CardPlay {

@@ -119,15 +119,7 @@ fn settle(game: &mut Game, mode: u64) {
     }
 }
 fn activated(game: &mut Game, source: &str, card: &str) -> CardPlay {
-    let id = selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|entry| entry.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let id = super::activated(card);
     game.activate_internal_card(source, id, PlayerId { seat: 1 })
         .unwrap()
 }

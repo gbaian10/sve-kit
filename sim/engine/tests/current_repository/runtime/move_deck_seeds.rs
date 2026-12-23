@@ -5,20 +5,14 @@ fn game(state: &Value) -> Game {
     seeded(state, "move-deck")
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed target")
-    };
-    q
-}
-
 fn trigger(game: &mut Game, number: &str) -> DecisionView {
     let q = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &q.domain else {
         panic!("printed trigger")
     };
     let handle = options.iter().find(|o| o.card == number).unwrap().handle;
-    awaiting(
+    expect_decision(
+        "printed target",
         game.answer_internal_card(q.actor, q.token, Answer::Pending(handle))
             .unwrap(),
     )

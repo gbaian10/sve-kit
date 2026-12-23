@@ -29,11 +29,9 @@ fn pending(board: &mut Game, number: &str) -> CardPlay {
         .answer_internal_card(q.actor, q.token, Answer::Pending(selected.handle))
         .unwrap()
 }
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed target or keyword choice");
-    };
-    q
+    expect_decision("printed target or keyword choice", play)
 }
 fn target(board: &mut Game, q: DecisionView, number: &str) -> CardPlay {
     let InputDomain::Targets(domain) = q.domain else {

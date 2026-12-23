@@ -1,15 +1,7 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 fn game_with_rules(initial: &Value) -> Game {
     seeded(initial, "unlock-2")
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected a printed decision");
-    };
-    question
 }
 
 fn trigger(game: &mut Game) -> CardPlay {

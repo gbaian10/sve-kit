@@ -53,11 +53,9 @@ fn pending_at(board: &mut Game, number: &str, index: usize) -> CardPlay {
         .answer_internal_card(q.actor, q.token, Answer::Pending(entry.handle))
         .unwrap()
 }
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("the real effect evolution or Mach target")
-    };
-    q
+    expect_decision("the real effect evolution or Mach target", play)
 }
 fn choose(board: &mut Game, q: &DecisionView, number: Option<&str>) -> CardPlay {
     let InputDomain::Targets(domain) = &q.domain else {

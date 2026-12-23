@@ -1,11 +1,9 @@
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed payment question");
-    };
-    question
+    expect_decision("printed payment question", play)
 }
 
 fn fanfare(game: &mut Game, number: &str) -> DecisionView {

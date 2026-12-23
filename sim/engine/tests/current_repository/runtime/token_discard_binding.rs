@@ -6,13 +6,6 @@ fn game(initial: &Value) -> Game {
     seeded(initial, "token-discard-binding")
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected the printed ability's next decision");
-    };
-    question
-}
-
 fn position(print: &str, occupied: usize) -> Value {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([

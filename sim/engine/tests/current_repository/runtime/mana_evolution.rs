@@ -48,11 +48,9 @@ fn pending_line(board: &mut Game, form: &str, line: u64, count: usize) -> CardPl
         .unwrap()
 }
 
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected a declaration")
-    };
-    question
+    expect_decision("expected a declaration", play)
 }
 
 fn pay_and_resolve(board: &mut Game, play: CardPlay) {

@@ -1,6 +1,5 @@
 use super::event_cemetery::finish_checks;
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 fn game(initial: &Value) -> Game {
     seeded(initial, "real-public-history")
@@ -15,12 +14,6 @@ fn ability(number: &str, kind: AbilityKind) -> AbilityId {
         .unwrap()
         .node
         .id
-}
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("the printed choice must be offered");
-    };
-    q
 }
 fn pending(board: &mut Game, number: &str) -> CardPlay {
     finish_checks(board);

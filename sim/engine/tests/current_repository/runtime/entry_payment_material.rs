@@ -43,7 +43,7 @@ fn phantom_blaster_dragon_can_pay_with_a_follower_who_has_ridden() {
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"fafnir","card":"BP18-061"}]);
     let mut game = seeded(&initial, "ride-payment");
     let ride = game
-        .activate_internal_card("rider", activation("CP03-P58"), actor())
+        .activate_internal_card("rider", activated("CP03-P58"), actor())
         .unwrap();
     let ride = await_card_choice(ride);
     let played = game

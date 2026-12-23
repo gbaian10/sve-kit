@@ -13,13 +13,6 @@ fn position(base: &str, form: &str, current: u8, maximum: u8) -> Value {
     initial
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed choice");
-    };
-    question
-}
-
 fn evolve_source(board: &mut Game) {
     board
         .internal_rule_action(

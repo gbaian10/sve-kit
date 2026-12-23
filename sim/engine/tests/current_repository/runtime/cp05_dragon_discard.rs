@@ -3,21 +3,9 @@ use super::*;
 
 const ACTOR: PlayerId = PlayerId { seat: 1 };
 
-fn activation_id(printing: &str) -> AbilityId {
-    selection().current[printing]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id
-}
-
 fn pay_dark_discard(game: &mut Game) {
     let mut play = game
-        .activate_internal_card("enabler", activation_id("CP05-079"), ACTOR)
+        .activate_internal_card("enabler", activated("CP05-079"), ACTOR)
         .unwrap();
     let mut discarded = false;
     loop {
@@ -109,7 +97,7 @@ fn cp05_071_requires_a_dark_discard_before_spending_its_source() {
     );
     game.resume_internal_card().unwrap();
 
-    let ability = activation_id("CP05-P55");
+    let ability = activated("CP05-P55");
     assert!(matches!(
         game.activate_internal_card("amulet", ability, ACTOR),
         Err(_) | Ok(CardPlay::Cancelled)

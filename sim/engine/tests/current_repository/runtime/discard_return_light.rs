@@ -89,7 +89,7 @@ fn every_supremacy_print_requires_its_own_mazelbeine_then_pays_one_from_ex_and_d
             };
             initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
             let mut game = board(&initial);
-            let activated = game.activate_internal_card("flute", activation("BP02-054"), PlayerId { seat: 1 }).unwrap();
+            let activated = game.activate_internal_card("flute", activated("BP02-054"), PlayerId { seat: 1 }).unwrap();
             finish(&mut game, activated, Some(number), true);
             let discarded = pending(&mut game, number, 1);
             finish(&mut game, discarded, None, true);
