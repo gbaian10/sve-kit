@@ -50,17 +50,11 @@ def test_decode_quad_reads_offsets_in_cells_from_the_cell_centre():
     assert np.allclose(quad, [[52, 36], [68, 36], [68, 52], [52, 52]])  # (7.5 +- 1) * 8, (5.5 +- 1) * 8
 
 
-@pytest.mark.parametrize("shift", range(4))
-def test_corners_from_any_start_come_out_top_left_clockwise(shift):
-    upright = np.float32([[10, 20], [60, 22], [58, 90], [8, 88]])  # TL, TR, BR, BL of a slightly tilted card
-    got = artifacts.order_corners(np.roll(upright, shift, axis=0))
-    assert np.array_equal(got, upright)
-    assert np.array_equal(artifacts.order_corners(upright[::-1].copy()), upright)  # even counter-clockwise input
-
-
-def test_a_card_seen_upside_down_still_starts_top_left():
-    turned = np.float32([[58, 90], [8, 88], [10, 20], [60, 22]])  # the model's start corner is bottom right
-    assert artifacts.order_corners(turned)[0].tolist() == [10, 20]
+def test_corners_from_any_start_come_out_top_left_clockwise():
+    upright = np.float32([[10, 20], [60, 22], [58, 90], [8, 88]])
+    for shift in range(4):
+        assert np.array_equal(artifacts.order_corners(np.roll(upright, shift, axis=0)), upright)
+    assert np.array_equal(artifacts.order_corners(upright[::-1].copy()), upright)
 
 
 # ---------- release: the index's own card data version ----------

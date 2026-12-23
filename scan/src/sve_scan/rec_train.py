@@ -9,6 +9,7 @@ usage: python -m sve_scan rec-train <arch> <epochs> [tag]
 
 import json
 import math
+import os
 import sys
 import time
 
@@ -51,7 +52,6 @@ qidx = np.array(json.loads((OUT / "queries.json").read_text()))
 # soft targets: 0.8 on the printing, 0.2 spread over other training printings of the same card
 cls_of = -np.ones(N, dtype=np.int64)
 cls_of[train_idx] = np.arange(len(train_idx))
-import os  # noqa: E402
 
 # SIBLINGS=art → share the soft target only with printings of the same art (keeps alt arts apart)
 sib_key = card_of

@@ -44,16 +44,14 @@ CARD_MM = (63.0, 88.0)
 TH, TW = 168, 120  # card texture
 M = 6  # sleeve margin room in the texture canvas
 CH, CW = TH + 2 * M, TW + 2 * M
-_os = os
-
-MAX_SLOTS = int(_os.environ.get("MAX_SLOTS", "20"))
+MAX_SLOTS = int(os.environ.get("MAX_SLOTS", "20"))
 DENSE_P = float(
-    _os.environ.get("DENSE_P", "0")
+    os.environ.get("DENSE_P", "0")
 )  # tournament-board grids (rows of tightly packed cards); tried, not adopted
-TILT_HI = float(_os.environ.get("TILT_HI", "0.35"))  # share of steep 60-78° views
+TILT_HI = float(os.environ.get("TILT_HI", "0.35"))  # share of steep 60-78° views
 # Close-ups: the target card is 70-160% of the view. Deck photos with a few large cards hand the reader tiles
 # that sit inside one card, where the earlier stages (8-70% only) boxed frames in the art as small cards.
-ZOOM_P = float(_os.environ.get("ZOOM_P", "0"))
+ZOOM_P = float(os.environ.get("ZOOM_P", "0"))
 MM_PER_PX = CARD_MM[0] / TW
 PHONE = paths.real() / "phone-2026-10-18"  # the maintainer's aim-frame saves (validation only)
 DECOYS = ("back", "ring", "paper", "phone", "keyboard", "box")
@@ -115,8 +113,6 @@ class Assets:
         self.full = rounded_mask(CH, CW, 0, 1.5)
         self.phone = rounded_mask(CH, CW, 0, 16.0)
         self.keys = key_grid()
-        import os  # noqa: E402
-
         self.glare = (
             Glare() if any(os.environ.get(k) for k in ("REAL_P", "REAL2_P", "WR_P", "HS_P", "MISC_P")) else None
         )
@@ -370,8 +366,6 @@ class Glare:
     PROCBANK+WR_P/HS_P/MISC_P. Big banks stay in host memory; each step copies only the layers it uses."""
 
     def __init__(self) -> None:
-        import os  # noqa: E402
-
         env = lambda k: float(os.environ.get(k, "0"))
         self.p = {
             "tex": env("REAL_P"),
@@ -756,7 +750,7 @@ def recogniser():
     tag = os.environ.get("REC_TAG")
     if not tag:
         return None
-    from sve_scan import runtime  # noqa: E402
+    from sve_scan import runtime
 
     return runtime.load(tag)
 
@@ -768,7 +762,7 @@ def _top_cards(rec, arr: np.ndarray) -> tuple[list[str], np.ndarray]:
 
 
 def phone_eval(model: nn.Module, rec, sheet: str | None = None, dec=None) -> dict:
-    from sve_scan.quad import rectify, squash  # noqa: E402
+    from sve_scan.quad import rectify, squash
 
     dec = dec or decode
     by_no = {(c["r"], c["no"]): c["c"] for c in rec[1].cards}
@@ -862,15 +856,13 @@ def cmd_sheet(path: str) -> None:
 def cmd_train(tag: str, iters: int, bs: int) -> None:
     """Env: INIT=<tag> continues from det_<tag>.pt; REAL=<realdet.jsonl> mixes REAL_FRAC (default 0.4) real crops
     into every batch (RealDet from realdet.py); LR overrides the peak learning rate."""
-    import os  # noqa: E402
-
     assets = Assets()
     model = Det(pretrained=not os.environ.get("INIT")).to(DEV)
     if os.environ.get("INIT"):
         model.load_state_dict(torch.load(OUT / f"det_{os.environ['INIT']}.pt", map_location=DEV))
     real, n_real = None, 0
     if os.environ.get("REAL"):
-        from sve_scan.det_real import RealDet  # noqa: E402
+        from sve_scan.det_real import RealDet
 
         real = RealDet(
             os.environ["REAL"],
@@ -963,7 +955,7 @@ def corner_err(a: np.ndarray, b: np.ndarray) -> float:
 def real_val(model: nn.Module, rec, dec=None) -> dict:
     """The user's side-seat bursts (validation only, never trained on): labels from detlabel.py (SIFT).
     Per frame the page's square around the aim frame goes in; scores are in that square's 256-px frame."""
-    from sve_scan.quad import rectify, squash  # noqa: E402
+    from sve_scan.quad import rectify, squash
 
     dec = dec or decode
     labels = json.loads((BURSTS / "labels.json").read_text())
@@ -1055,10 +1047,10 @@ class Exported(nn.Module):
 
 
 def cmd_export(tag: str, dst: Path, *, dynamic_batch: bool = False) -> None:
-    import onnx  # noqa: E402
-    import onnxruntime as ort  # noqa: E402
+    import onnx
+    import onnxruntime as ort
 
-    from sve_scan.rec_export import weight_only_int8  # noqa: E402
+    from sve_scan.rec_export import weight_only_int8
 
     m = Det(pretrained=False)
     m.load_state_dict(torch.load(OUT / f"det_{tag}.pt", map_location="cpu"))
