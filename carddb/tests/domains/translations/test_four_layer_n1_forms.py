@@ -34,7 +34,7 @@ from sve_carddb.domains.translations.four_layer_render import (
 from .test_four_layer_classification import source
 from .test_four_layer_n1 import n1_classifier
 from .test_four_layer_render import expanded_target, renderer, sample
-from .test_parameter_group_render import DATA, render_item
+from .test_parameter_group_render import FIXTURES, render_item
 from .test_parameter_group_render import engine as render_engine
 
 if TYPE_CHECKING:
@@ -287,7 +287,7 @@ def test_unused_omitted_owner_has_no_label_or_quality_dependency(
 def test_owner_only_counted_np_uses_possessive_and_counted_classifier(
     quantity_role: str,
 ) -> None:
-    fixture = deepcopy(object_value(object_value(DATA["fixtures"])["g07"]))
+    fixture = deepcopy(object_value(FIXTURES["g07"]))
     semantic = object_value(fixture["semantic"])
     schema = object_value(semantic["leaf_schema"])
     for value in array(schema["slots"]):
@@ -530,7 +530,7 @@ def test_normal_source_flat_form_and_np_preserve_frame_binding_and_ranges(
 
 @pytest.mark.parametrize("role", ["existence_count", "counter_amount"])
 def test_np_rejects_unregistered_source_classifier_tuple(role: str) -> None:
-    fixture = deepcopy(object_value(object_value(DATA["fixtures"])["g07"]))
+    fixture = deepcopy(object_value(FIXTURES["g07"]))
     schema = object_value(object_value(fixture["semantic"])["leaf_schema"])
     for value in array(schema["slots"]):
         slot = object_value(value)
