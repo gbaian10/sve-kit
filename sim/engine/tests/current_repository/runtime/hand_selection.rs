@@ -1,15 +1,9 @@
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
-#[expect(
-    clippy::panic,
-    reason = "Unexpected fixture questions invalidate the scenario."
-)]
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("hand selection");
-    };
-    question
+    expect_decision("hand selection", play)
 }
 
 #[expect(

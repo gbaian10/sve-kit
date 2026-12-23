@@ -1,12 +1,5 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
-fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(choice) = play else {
-        panic!("printed seed question")
-    };
-    choice
-}
 fn pending(game: &mut Game, card: &str) -> CardPlay {
     let q = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &q.domain else {
@@ -19,17 +12,6 @@ fn pending(game: &mut Game, card: &str) -> CardPlay {
         .handle;
     game.answer_internal_card(q.actor, q.token, Answer::Pending(handle))
         .unwrap()
-}
-fn activated(card: &str) -> AbilityId {
-    selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id
 }
 fn finish(game: &mut Game, mut play: CardPlay, take: usize, accept: bool) {
     while let CardPlay::Awaiting(q) = play {

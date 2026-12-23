@@ -25,18 +25,6 @@ fn select(game: &mut Game, question: &DecisionView, all: bool) -> CardPlay {
         .unwrap()
 }
 
-fn activation(card: &str) -> AbilityId {
-    selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id
-}
-
 #[test]
 fn bp14_077_both_printings_return_public_cards_from_both_zones_and_flip_only_the_named_form() {
     for card in ["BP14-077", "BP14-U05"] {
@@ -56,7 +44,7 @@ fn bp14_077_both_printings_return_public_cards_from_both_zones_and_flip_only_the
         initial["players"]["P2"]["zones"]["cemetery"] = json!([{"id":"foreign","card":"BP14-072"}]);
         let mut game = game(&initial);
         let question = targets(
-            game.activate_internal_card("source", activation(card), PlayerId { seat: 1 })
+            game.activate_internal_card("source", activated(card), PlayerId { seat: 1 })
                 .unwrap(),
         );
         let InputDomain::Targets(domain) = &question.domain else {

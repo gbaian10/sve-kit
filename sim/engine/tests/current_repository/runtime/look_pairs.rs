@@ -12,13 +12,6 @@ fn game(initial: &Value, facts: &Value) -> Game {
     .unwrap()
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed decision")
-    };
-    question
-}
-
 fn targets(game: &mut Game, question: &DecisionView, numbers: &[&str]) -> CardPlay {
     let InputDomain::Targets(domain) = &question.domain else {
         panic!("observed targets")

@@ -127,11 +127,9 @@ fn definition(number: &str, line: u32) -> AbilityId {
         .id
 }
 
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("payment question")
-    };
-    q
+    expect_decision("payment question", play)
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) {

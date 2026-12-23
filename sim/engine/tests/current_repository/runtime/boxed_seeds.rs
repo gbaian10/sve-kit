@@ -37,11 +37,9 @@ fn pending(game: &mut Game) -> CardPlay {
     .unwrap()
 }
 
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed target")
-    };
-    question
+    expect_decision("printed target", play)
 }
 
 fn initial() -> Value {

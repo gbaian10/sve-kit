@@ -134,15 +134,7 @@ fn bp13_020_counts_the_follower_just_destroyed_and_requires_ten_levion_to_stand(
             finish(&mut game, step);
             finish_checks(&mut game);
         }
-        let ability = selection().current["BP13-020"]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|a| a.node.kind == AbilityKind::Activated)
-            .unwrap()
-            .node
-            .id;
+        let ability = activated("BP13-020");
         let result = game.activate_internal_card("source", ability, actor());
         if count == 10 {
             finish(&mut game, result.unwrap());

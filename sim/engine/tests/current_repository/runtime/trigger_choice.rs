@@ -1,11 +1,9 @@
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected a declaration")
-    };
-    question
+    expect_decision("expected a declaration", play)
 }
 
 #[test]

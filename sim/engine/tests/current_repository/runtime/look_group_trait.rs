@@ -187,15 +187,7 @@ fn bp12_037_reveals_wizard_groups_then_moves_a_hand_spell_to_ex_with_a_turn_disc
             handles(&choice, "BP01-065")[0],
         ],
     );
-    let activation = selection().current["BP12-037"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|entry| entry.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let activation = activated("BP12-037");
     let CardPlay::Awaiting(hand) = board
         .activate_internal_card("source", activation, PlayerId { seat: 1 })
         .unwrap()

@@ -39,13 +39,6 @@ fn game(state: &Value) -> Game {
     game
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed choice")
-    };
-    question
-}
-
 fn trigger(game: &mut Game, number: &str) -> DecisionView {
     let play = game
         .play_internal_card("source", PlayerId { seat: 1 })

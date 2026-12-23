@@ -17,11 +17,9 @@ fn trigger(board: &mut Game, number: &str, line: u64) -> CardPlay {
         .unwrap()
 }
 
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("formal target or material selection")
-    };
-    question
+    expect_decision("formal target or material selection", play)
 }
 
 fn prepared(field_material: bool) -> (Game, String) {
@@ -76,15 +74,7 @@ fn prepared(field_material: bool) -> (Game, String) {
 }
 
 fn pay_and_destroy(board: &mut Game) {
-    let ability = selection().current["BP12-074"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let ability = activated("BP12-074");
     let target = question(
         board
             .activate_internal_card("source", ability, PlayerId { seat: 1 })

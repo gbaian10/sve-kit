@@ -5,13 +5,6 @@ const P1: PlayerId = PlayerId { seat: 1 };
 const ELEMENT: &str = "CP05-T14";
 const LOOK_MATCH: &str = "nightmare-look-follower";
 
-fn waiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("the printed ability must ask its player");
-    };
-    question
-}
-
 fn choose(game: &mut Game, question: &DecisionView, answer: Answer) -> CardPlay {
     game.answer_internal_card(question.actor, question.token, answer)
         .unwrap()

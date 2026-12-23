@@ -72,11 +72,9 @@ pub(super) fn build(initial: &Value) -> Game {
     }
     game
 }
+#[track_caller]
 pub(super) fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected question")
-    };
-    question
+    expect_decision("expected question", play)
 }
 pub(super) fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {
     while let CardPlay::Awaiting(question) = play {

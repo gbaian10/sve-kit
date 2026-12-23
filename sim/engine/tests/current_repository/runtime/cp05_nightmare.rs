@@ -70,13 +70,6 @@ fn choose(game: &mut Game, question: &DecisionView, answer: Answer) -> CardPlay 
         .unwrap()
 }
 
-fn waiting(step: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = step else {
-        panic!("expected an ability decision");
-    };
-    question
-}
-
 fn pending(game: &mut Game, printing: &str, line: u64) -> CardPlay {
     finish_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();

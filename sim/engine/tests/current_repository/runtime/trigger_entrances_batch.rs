@@ -81,18 +81,6 @@ fn pending(board: &mut Game, number: &str, mode: Option<u64>) {
     finish(board, play, mode);
 }
 
-fn definition(number: &str) -> AbilityId {
-    selection().current[number]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|a| a.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id
-}
-
 #[test]
 fn cp02_092_quick_declares_its_cemetery_target_before_sacrificing_the_source() {
     let mut initial = draw_position();
@@ -143,14 +131,14 @@ fn ecp02_022_cute_requirement_and_once_limit_preserve_payment_and_discount_the_n
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"CP02-034"}]);
     let mut board = board(&initial);
     let activation = board
-        .activate_internal_card("source", definition("ECP02-022"), PlayerId { seat: 1 })
+        .activate_internal_card("source", activated("ECP02-022"), PlayerId { seat: 1 })
         .unwrap();
     finish(&mut board, activation, None);
     let before = board.projection(View::Referee).unwrap();
     assert_eq!(before["P1"]["pp"]["current"], 9_u8);
     assert_eq!(before["P1"]["ex"].as_array().unwrap().len(), 1);
     let error = board
-        .activate_internal_card("source", definition("ECP02-022"), PlayerId { seat: 1 })
+        .activate_internal_card("source", activated("ECP02-022"), PlayerId { seat: 1 })
         .unwrap_err();
     assert!(matches!(error, EngineFailure::IllegalPlay(message) if message.contains("quota")));
     assert_eq!(board.projection(View::Referee).unwrap(), before);

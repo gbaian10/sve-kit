@@ -108,11 +108,9 @@ pub(super) fn trigger(game: &mut Game) -> CardPlay {
     .unwrap()
 }
 
+#[track_caller]
 pub(super) fn awaiting(step: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = step else {
-        panic!("expected payment")
-    };
-    question
+    expect_decision("expected payment", step)
 }
 
 #[test]

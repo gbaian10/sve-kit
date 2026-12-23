@@ -2,15 +2,9 @@ use super::*;
 use alloc::collections::BTreeMap;
 use sve_engine::game::internal::DecisionView;
 
-#[expect(
-    clippy::panic,
-    reason = "The printed exchange must request the specified input."
-)]
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected an exchange question")
-    };
-    question
+    expect_decision("expected an exchange question", play)
 }
 
 #[test]

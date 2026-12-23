@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{DecisionView, SearchAnswer};
+use sve_engine::game::internal::SearchAnswer;
 
 type InertCard = (
     &'static str,
@@ -165,13 +165,6 @@ fn bp09_116_x_pp_fanfare_buffs_by_the_declared_amount_including_zero() {
     }
 }
 
-fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected printed X declaration");
-    };
-    question
-}
-
 #[test]
 fn bp04_021_x_pp_evolution_searches_a_soldier_and_its_entry_ability_adds_one_power_for_all_prints()
 {
@@ -231,7 +224,8 @@ fn bp15_046_x_pp_reveals_two_onmyoji_then_searches_and_counts_the_grave_union_on
             ]);
             initial["players"]["P1"]["zones"]["cemetery"] = json!((0..grave).map(|i| json!({"id":format!("grave{i}"),"card":if i==0 {"x-onmyoji-spell"} else if i%2==0 {"x-other-spell"} else {"x-onmyoji"}})).collect::<Vec<_>>());
             let mut game = board(&initial);
-            let declare = question(
+            let declare = expect_decision(
+                "expected printed X declaration",
                 game.play_internal_card("source", PlayerId { seat: 1 })
                     .unwrap(),
             );

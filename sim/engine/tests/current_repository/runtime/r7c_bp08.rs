@@ -27,13 +27,6 @@ fn initial(count: usize, enemy: bool) -> Value {
     state
 }
 
-fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed question");
-    };
-    question
-}
-
 fn target(board: &mut Game) -> CardPlay {
     let q = question(board.play_internal_card("source", PLAYER).unwrap());
     let InputDomain::Targets(domain) = &q.domain else {

@@ -12,13 +12,6 @@ fn fixture(number: &str, zone: &str, occupied: usize) -> Game {
     game(&state)
 }
 
-fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed choice");
-    };
-    question
-}
-
 fn trigger(game: &mut Game, number: &str) -> CardPlay {
     assert!(
         matches!(

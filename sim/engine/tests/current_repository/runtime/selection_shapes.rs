@@ -52,11 +52,9 @@ pub(super) fn fixture(initial: &Value) -> Game {
     game
 }
 
+#[track_caller]
 pub(super) fn awaiting(step: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = step else {
-        panic!("printed choice")
-    };
-    question
+    expect_decision("printed choice", step)
 }
 
 pub(super) fn trigger(game: &mut Game, number: &str) -> CardPlay {

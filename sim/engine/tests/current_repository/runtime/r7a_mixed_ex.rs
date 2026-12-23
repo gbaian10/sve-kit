@@ -1,6 +1,5 @@
 use super::event_cemetery::finish_checks;
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 fn departing(form: &str, owner: &str, spaces: [usize; 2]) -> Game {
     let mut initial = draw_position();
@@ -94,15 +93,8 @@ fn lastword(board: &mut Game, form: &str) -> CardPlay {
         .unwrap()
 }
 
-fn capacity(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("shared EX allocation");
-    };
-    question
-}
-
 fn choose_arrival(board: &mut Game, play: CardPlay, choose_body: bool) {
-    let question = capacity(play);
+    let question = expect_decision("shared EX allocation", play);
     let InputDomain::SearchPartition(domain) = &question.domain else {
         panic!("joint capacity");
     };

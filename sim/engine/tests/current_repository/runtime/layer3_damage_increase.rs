@@ -63,15 +63,7 @@ fn creditta_searches_discounted_pecorine_and_increases_ability_and_combat_damage
         CardPlay::Cancelled
     ));
     finish_checks(&mut game);
-    let ability = selection().current["CP04-026"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let ability = activated("CP04-026");
     let ub_play = game
         .activate_internal_card("source", ability, PlayerId { seat: 1 })
         .unwrap();

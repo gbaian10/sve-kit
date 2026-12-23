@@ -83,15 +83,7 @@ fn itsurugi_advance_checks_each_graveyard_threshold_and_uses_the_named_resource(
             {"id":"incoming","card":"BP14-071"},{"id":"decoy","card":"BP14-019"}
         ]);
         let mut game = game(&position);
-        let ability = selection().current["BP14-070"]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|ability| ability.node.kind == AbilityKind::Activated)
-            .unwrap()
-            .node
-            .id;
+        let ability = activated("BP14-070");
         if allowed {
             let play = game
                 .activate_internal_card("source", ability, PLAYER)

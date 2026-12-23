@@ -68,17 +68,6 @@ fn board_with_enemy(number: &str, actor: PlayerId, quick: bool, enemy: bool) -> 
     clippy::panic,
     reason = "Unexpected fixture questions fail the scenario."
 )]
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected play question");
-    };
-    question
-}
-
-#[expect(
-    clippy::panic,
-    reason = "Unexpected fixture questions fail the scenario."
-)]
 fn start(game: &mut Game, actor: PlayerId, quick: bool) -> CardPlay {
     if !quick {
         return game.play_internal_card("source", actor).unwrap();

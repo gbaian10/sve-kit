@@ -15,15 +15,7 @@ fn release_position() -> Value {
 }
 
 fn activate(game: &mut Game, object: &str, printing: &str) -> sve_engine::Result<CardPlay> {
-    let ability = selection().current[printing]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let ability = activated(printing);
     game.activate_internal_card(object, ability, ACTOR)
 }
 

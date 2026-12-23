@@ -1,5 +1,4 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 const PRINTINGS: [&str; 4] = ["BP13-036", "BP13-SL08", "BP21-PR07", "BP21-PR16"];
 const ACADEMY: [&str; 5] = ["BP13-042", "BP18-053", "BP21-041", "BP21-047", "BP21-048"];
@@ -23,13 +22,6 @@ fn initial(number: &str, zone: &str, grave: usize, pp: u8) -> Value {
         {"id":"drawn","card":"BP01-171"},{"id":"tail","card":"BP01-171"}
     ]);
     position
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed Anne choice")
-    };
-    question
 }
 
 fn finish(board: &mut Game, mut play: CardPlay, accept: bool, fuel: bool) {
@@ -103,7 +95,7 @@ fn anne_all_printings_pay_normal_blast_cost_and_return_it_face_up() {
                 );
                 continue;
             }
-            let q = awaiting(play.unwrap());
+            let q = expect_decision("printed Anne choice", play.unwrap());
             let InputDomain::Targets(domain) = &q.domain else {
                 panic!("private Advance spell")
             };
