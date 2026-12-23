@@ -253,7 +253,7 @@ jobs:
             ':(glob)**/.gitattributes' ':(glob)**/.gitleaks*'
             ':(glob)**/ruff.toml' ':(glob)**/.ruff.toml' ':(glob)**/pyproject.toml'
             bunfig.toml taplo.toml .taplo.toml uv.toml carddb/uv.toml
-            uv.lock
+            uv.lock .python-version
           )
           scope=(--all-files)
           # Deleted inputs never reach prek's filename filters, but can break the ER build or leave
