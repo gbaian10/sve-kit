@@ -5,7 +5,7 @@ import brotli
 import numpy as np
 import pytest
 
-from sve_scan import artifacts
+from sve_scan import artifacts, runtime
 
 
 def card(i: int) -> dict:
@@ -52,7 +52,8 @@ def test_scores_match_the_client_formula():
     idx = index()
     q = idx.vectors[2].astype(np.float32) * idx.scale[2]
     q /= np.linalg.norm(q)
-    got = artifacts.scores(idx, q, hub_weight=0.75)
+    gallery = runtime.Gallery(idx.vectors.astype(np.float32) * idx.scale[:, None], idx.hub, idx.cards)
+    got = gallery.scores(q[None], q[None], hub_weight=0.75)[0]
     want = [float(idx.vectors[i].astype(np.float32) @ q * idx.scale[i] - 0.75 * idx.hub[i]) for i in range(5)]
     assert np.allclose(got, want, atol=1e-6)
 
