@@ -110,8 +110,14 @@ def write_manifest(root: Path, manifest: Manifest) -> None:
 
 
 def test_dry_run_reports_the_release_offline(tmp_path: Path) -> None:
-    write_release(tmp_path / "release")
-    result = CliRunner().invoke(app, ["scan", "upload", str(tmp_path / "release")])
+    root = tmp_path / "release"
+    write_release(root)
+    originals = [
+        *root.glob("models/*.onnx"),
+        *(p for p in (root / "index").iterdir() if p.suffix != ".br"),
+    ]
+    assert len(originals) == 10
+    result = CliRunner().invoke(app, ["scan", "upload", str(root)])
     assert result.exit_code == 0, result.output
     summary = json.loads(result.stdout)
     assert summary == {
@@ -124,9 +130,9 @@ def test_dry_run_reports_the_release_offline(tmp_path: Path) -> None:
             "jp": {"count": COUNT, "data_version": "2026.11.07-jp"},
         },
         "files": 10,
-        "bytes": summary["bytes"],
+        "bytes": sum(path.stat().st_size for path in originals),
         "manifest_sha256": hashlib.sha256(
-            (tmp_path / "release" / "manifest.json").read_bytes()
+            (root / "manifest.json").read_bytes()
         ).hexdigest(),
         "remote": "not_checked",
     }

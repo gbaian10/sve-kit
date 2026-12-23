@@ -1,7 +1,7 @@
 import { normalizeText } from "../../../web/src/domain/normalize"
 import type { Region, TextLang } from "../../../web/src/domain/search"
 import { matchEntry, representativePrinting } from "../../../web/src/domain/search-match"
-import { foldName, nameSimilarity } from "./fuzzy"
+import { allowedErrors, foldName, nameSimilarity } from "./fuzzy"
 import { type CardName, type CardRecord, type CardRecords, REGIONS } from "./records"
 
 // The query rules. Matching itself is web's `matchEntry`; this module only decides which
@@ -259,13 +259,14 @@ export function lookup(
   if (partial.length > 0) return settle(query, 3, grouped(records, partial), options)
 
   const typed = Array.from(foldName(query))
+  const allowed = allowedErrors(typed)
   const similar: Found[] = []
   for (const record of records.list) {
     let best: Found | undefined
     for (const name of record.names) {
       // The whole name, or one part of it: the character without the title.
       for (const candidate of [name.folded, ...name.parts]) {
-        const score = nameSimilarity(typed, candidate)
+        const score = nameSimilarity(typed, candidate, allowed)
         if (score !== null && (!best || score > best.score)) best = { record, rank: 0, score, name }
       }
     }

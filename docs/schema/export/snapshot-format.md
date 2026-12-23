@@ -87,7 +87,7 @@ reader 編譯具型別 accessor，詳情分片保留 tuples＋ID→row 索引；
 
 數位瀏覽採用既有 `model_reviewed` 值；不改欄序、公開 enum、格式版號或必要能力。真人 `sampled`／`confirmed` 的語義不變。模型連結的逐筆或抽樣查核方法保存在 authored reason，不作官方名稱證據。離線匯出公開 fresh `same_card`／`same_character` 連結與已採納的 digital_art／digital_art_link／digital_art_coverage 閉包；不公開數位卡文、原圖或語音。圖級採納見[線上版卡圖採納](../domains/digital-art-matches.md)。本入口不採納 `name_only`；卡級 digital_link_coverage 未實作時維持 `[]`，無候選仍是「尚未核對」，不能推導 `reviewed_none`。入口與來源重驗見[數位對應採納](../domains/digital-link-adoption.md)。
 
-上述共 44 個公開文字陣列；這是物件投影的集合數量，不是建置表數。config 是單一設定物件，精確型別見 [傳輸契約 §3](snapshot-transport.md#3-config-與巢狀-tuple-型別)：languages（`code/fallback_order/display_name`）、`digital_endpoints`（`game/card_url_template/language_map/status/refresh_policy`）、`shop_links`（`id/url_template/parameters/feature_key/enabled_dev/enabled_prod`）、`image_sizes`（key/purpose/max_width/max_height）、search（`grammar_version/normalizer_version`），另含 `catalog_feedback_url`、`third_party_image_policy`（固定 `mirror_reviewed`）、`deck_eligibility_policy`（固定 `regional_decklog`）；v1 producer/reader 必須實施這兩項已決政策。不含作者/hash/審核流程。僅 `image_sizes` 在影像清單中也會被引用；避免兩份獨立設定，快照清單指向同一 config 檔。
+上表列出物件投影的全部公開文字集合。config 是單一設定物件，精確型別見 [傳輸契約 §3](snapshot-transport.md#3-config-與巢狀-tuple-型別)：languages（`code/fallback_order/display_name`）、`digital_endpoints`（`game/card_url_template/language_map/status/refresh_policy`）、`shop_links`（`id/url_template/parameters/feature_key/enabled_dev/enabled_prod`）、`image_sizes`（key/purpose/max_width/max_height）、search（`grammar_version/normalizer_version`），另含 `catalog_feedback_url`、`third_party_image_policy`（固定 `mirror_reviewed`）、`deck_eligibility_policy`（固定 `regional_decklog`）；v1 producer/reader 必須實施這兩項已決政策。不含作者/hash/審核流程。僅 `image_sizes` 在影像清單中也會被引用；避免兩份獨立設定，快照清單指向同一 config 檔。
 
 | 巢狀型別 | 完整欄位與語意 |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -98,7 +98,7 @@ reader 編譯具型別 accessor，詳情分片保留 tuples＋ID→row 索引；
 | Section | `ordinal, text_unit_id, kind` |
 | FieldTranslation | `field:name/effect/flavor/question/answer/section/label/action_label, ordinal?, target_lang, translation_id, basis:own_source/jp_source/official_counterpart, source:PublicTextPointer, counterpart:PublicTextPointer?`；逐 card/face/region 選用，不能只以共享文字單元判同語義 |
 | Correction | `field, corrected_from:JSON, is_corrected:true, reason, source_url?`；綁引用者，不標污染去重文字單元 |
-| ErrataVersion | `id, revision, announced_on?, effective_on?, date_raw?, reason_unit_id?, exchange_offered?, changes:[{face_id,field,before:JSON,after:JSON}], printings:[{printing_id,scope}]`；版本不可變，`scope=listed/confirmed_applies` 沿建置資料庫範圍，面由 `changes.face_id` 定位 |
+| ErrataVersion | `id, revision, announced_on?, effective_on?, date_raw?, reason_unit_id?, exchange_offered?, changes:[{face_id,field,before:JSON,after:JSON,wording_translations:[{lang,before,after,origin,low_confidence}]}], printings:[{printing_id,scope}]`；版本不可變，`scope=listed/confirmed_applies` 沿建置資料庫範圍，面由 `changes.face_id` 定位 |
 | Evidence | `qa_version_id?, cr_clause_id?, source_url?, role, quote, locator?`；前三欄恰一；非 QA/CR 的官方來源仍保留 URL/quote |
 | Support | `status, dsl_status?, dsl_version?, dsl_id?, validation_state, reasons:[code], reason_detail?, program_ref?, ruling_revision_ids:[id]`；automatic 由套用區域 block 後 `effective_status=engine_passed` 推導，不另存重複布林 |
 | `program_ref` | `file_key, entry_id`；由快照清單得檔 hash，entry 是已展開 AST，無 `author_macro`；draft/invalid 可 null；機械 verified/fresh 門檻只在建置資料庫計算 |
@@ -301,7 +301,7 @@ undated_printing_ids 保存無完整日精度日期的候選身分。兩者皆�
 
 ### 3.1 欄位主儲存與載入用途
 
-§2 的 43 個文字集合是完整**邏輯讀取視圖**，不是額外下載的全欄主表。傳輸以同一 table 的固定欄位分割（fragment）分成啟動包（bootstrap）和詳情分片（detail），跨表 FK 保留永久 ID；同表詳情分片不重複永久 PK，而以片內 `row_index` 指向啟動包列（printing.faces 用 `face_ordinal`），同 ID 的必要字典副本須完整同值。下表記錄 N0 已接線的完整欄位分割；基本目錄重新裝檔不把此表所有 bootstrap 欄位當成必載。「其餘」精確指 §2 白名單扣去該列啟動包欄，非任意省欄。
+§2 表列的文字集合構成完整**邏輯讀取視圖**。傳輸以同一 table 的固定欄位分割（fragment）分成啟動包（bootstrap）和詳情分片（detail），跨表 FK 保留永久 ID；同表詳情分片不重複永久 PK，而以片內 `row_index` 指向啟動包列（printing.faces 用 `face_ordinal`），同 ID 的必要字典副本須完整同值。下表記錄 N0 已接線的完整欄位分割；基本目錄重新裝檔不把此表所有 bootstrap 欄位當成必載。「其餘」精確指 §2 白名單扣去該列啟動包欄，非任意省欄。
 
 | 邏輯集合/列範圍 | 啟動包唯一儲存欄位 | 詳情分片唯一儲存欄位 |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -417,7 +417,7 @@ changes 是相鄰發布摘要，不是重建鏈。previous manifest 引用的 ch
 
 ## 7. 發布閘門與變動報告
 
-除了建置資料庫完整性，卡表快照需驗：所有表與內嵌 reference 有公開目標；43 個文字集合＋3 個影像集合逐欄白名單；current/translation 選用/region blocks 完整；每卡 support 恰一列；所有非 passed 有原因；passed 的建置資料庫證據吻合；分片重接與公開邏輯投影等價；bytes/hash/count/依賴 closure 正確；無來源本機路徑、DSL 候選 YAML、逐列稽核 hash。
+除了建置資料庫完整性，卡表快照需驗：所有表與內嵌 reference 有公開目標；§2 表列的文字集合與 3 個影像集合逐欄白名單；current/translation 選用/region blocks 完整；每卡 support 恰一列；所有非 passed 有原因；passed 的建置資料庫證據吻合；分片重接與公開邏輯投影等價；bytes/hash/count/依賴 closure 正確；無來源本機路徑、DSL 候選 YAML、逐列稽核 hash。
 
 changes 是內容定址的公開摘要 `{format_version,from_data_version,to_data_version,added,modified,retired,errata,new_qa_versions,identity_changes,coverage_changes,support_changes}`，元素型別與複合主鍵表示見 [傳輸契約 §7](snapshot-transport.md#7-changes-元素)；建置待辦與原報告留建置資料庫。只是抓取時間/ETag 改變而內容相同不列修改。引擎版本/政策變化即使卡文不動仍發布新 `support/data_version`。
 
@@ -490,7 +490,7 @@ Spelling 與 RulingHint 的參數宣告、值域及拼法驗證依 [傳輸契約
 不另設中間格式或相容 reader。
 
 same_name 的公開欄位仍依 §2 的 digital_link 欄序：
-`id, card_id, face_id, digital_card_id, digital_phase, relation, effect_similarity, review_level`。
+`card_id, face_id, digital_card_id, digital_phase, relation, effect_similarity, review_level`。
 face_id／digital_phase 皆 null、effect_similarity=null、review_level=unreviewed；
 它是一張實體卡到一個數位 game／official_id 的卡層連結，不展開面×phase。
 匯出與上傳前的 Python reader 必須拒絕 same_name 帶非 null 面／phase、效果相似度或非 unreviewed 的列。

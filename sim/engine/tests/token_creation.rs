@@ -19,9 +19,6 @@ use sve_engine::game::internal::{Answer, CardPlay, InputDomain, InstructionOutco
 use sve_engine::game::{Game, View};
 use sve_engine::ir::PlayerId;
 
-#[path = "support/rule_fixtures.rs"]
-mod rule_fixtures;
-
 #[path = "token_creation/banish_observed.rs"]
 mod banish_observed;
 #[path = "token_creation/paid_x.rs"]
@@ -36,6 +33,27 @@ mod victory;
 #[path = "support/current_fixture.rs"]
 mod current_fixture;
 use current_fixture::author;
+
+#[track_caller]
+fn spell_inputs(steps: &Value) -> (String, String, Value) {
+    let (creator, source) = author(
+        "creator",
+        "11111111111111111111111111111111",
+        "スペル",
+        vec![json!({"spell":{"do":steps}})],
+    );
+    let (member, template) = author(
+        "member",
+        "22222222222222222222222222222222",
+        "フォロワー",
+        vec![],
+    );
+    (
+        format!("{creator}\n{member}\n"),
+        json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string(),
+        json!({"documents":[],"authors":[source,template]}),
+    )
+}
 
 fn selection(count: u64) -> (String, String, Value) {
     let (creator, source) = author(

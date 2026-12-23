@@ -20,8 +20,8 @@ changes 依檔案中順序處理，不建立中間缺失的節點，只允許新
 每項都須符合該案例的同一 expected，不累積前一項的修改。未提供時只執行一次。
 input 其他欄位是操作參數，不混入公開列。含 raw_json 的案例保留字面 bytes，不先 parse/stringify 修復。
 
-Schema 操作以 `#/$defs/<definition>` 驗個別元件；`Admission` 只驗 manifest 的三個准入欄，
-**不是完整 manifest**。Schema 本身採 Draft 2020-12，全部 `$ref` 在檔內，無線上載入。
+Schema 操作以 `#/$defs/<definition>` 驗個別元件。`Admission` 只驗 manifest 的 `format_version` 和 `required_capabilities`。
+Schema 本身採 Draft 2020-12，全部 `$ref` 在檔內，無線上載入。
 `x-columns`／`x-types` 固定新版 descriptor；Python reader 要比對兩者，不能只驗 tuple 的 JSON 型別。
 整數的 `1.0` 表示、surrogate、重複鍵與 canonical bytes 須在 JSON 值失去原表示前驗。
 Schema 不可代替跨列引用、座標上限／重疊、ordinal／集合排序及 hash 檢查。
@@ -40,7 +40,7 @@ PA-02 的 tuple 長度檢查另有必跑規則：列舉 Schema `$defs` 中**所�
 | fixture 欄位 | 內容／harness 責任 |
 | --- | --- |
 | languages | 本次合成 manifest 的語言登錄，source／target／text 的語言都必須在其中 |
-| admission | 完整三欄准入資料；read_projection 預設 reader 契約為 4.0.0，支援的格式／能力為契約 §1 的固定值 |
+| admission | 兩欄准入資料。read_projection 預設 reader 契約為 4.0.0，支援的格式／能力為契約 §1 的固定值 |
 | text_units | `[id,lang,text]`；exact 身分，全部為合成文字 |
 | annotation_sets／field_annotations／translations／concepts／vocabulary | 對應公開表的完整 tuple；concepts 即 annotation_concept；陣列索引供 mutation 定位，不是公開 PK 排序 |
 | field_translations | `{receiver:PublicTextPointer,value:FieldTranslation}`；harness 把 value 放回 receiver 的公開父 owner.translations |

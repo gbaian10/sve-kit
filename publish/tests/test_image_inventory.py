@@ -5,6 +5,7 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import unquote, urlsplit
 
 import pytest
 from sve_carddb.export.read_api import (
@@ -55,6 +56,17 @@ def no_bitmaps(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Path, "read_bytes", read)
 
 
+def image_reads(state: ServerState, start: int) -> list[str]:
+    return [
+        key
+        for method, path, _ in state.requests[start:]
+        if method == "GET"
+        and (
+            key := unquote(urlsplit(path).path).removeprefix(f"/{BUCKET}/")
+        ).startswith("images/")
+    ]
+
+
 def test_baseline_reuploads_existing_objects_then_unchanged_reads_no_images(
     images: PublicImages,
     roots: Roots,
@@ -65,21 +77,18 @@ def test_baseline_reuploads_existing_objects_then_unchanged_reads_no_images(
     export(images, roots, step=0)
     description = image_description(roots.preview)
     state.objects[description.objects[0].key] = Stored(b"old", '"old"', {})
+    start = len(state.requests)
     first = upload_images(store, description, roots.preview)
     assert first["written_images"] == len(description.objects)
-    assert not any(
-        op == "GET" and key.startswith("images/") for op, key, _ in state.operations
-    )
+    assert not image_reads(state, start)
     assert read_inventory(state.objects[INVENTORY]).objects == description.objects
     before = len(state.operations)
+    start = len(state.requests)
     no_bitmaps(monkeypatch)
     result = upload_images(store, description, roots.preview)
     assert result["written_images"] == 0
     assert not any(op == "PUT" for op, _, _ in state.operations[before:])
-    assert not any(
-        op == "GET" and key.startswith("images/")
-        for op, key, _ in state.operations[before:]
-    )
+    assert not image_reads(state, start)
 
 
 def test_snapshot_needs_no_bitmap_root_and_reads_no_remote_image(
@@ -95,8 +104,11 @@ def test_snapshot_needs_no_bitmap_root_and_reads_no_remote_image(
     no_bitmaps(monkeypatch)
     loaded = load_export(roots.preview)
     start = len(state.operations)
+    reads = len(state.requests)
     assert upload(store, loaded)["index"] == "updated"
+    assert not image_reads(state, reads)
     assert not any(key.startswith("images/") for _, key, _ in state.operations[start:])
+    reads = len(state.requests)
     install_mock_sdk(monkeypatch, transport)
     monkeypatch.setenv("SVE_R2_ACCESS_KEY_ID", "synthetic-access")
     monkeypatch.setenv("SVE_R2_SECRET_ACCESS_KEY", "synthetic-secret")
@@ -115,6 +127,7 @@ def test_snapshot_needs_no_bitmap_root_and_reads_no_remote_image(
         ],
     )
     assert result.exit_code == 0, result.output
+    assert not image_reads(state, reads)
     assert json.loads(result.stdout)["cdn_verification"] == "not_checked"
     assert "synthetic-secret" not in result.output
 

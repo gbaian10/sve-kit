@@ -21,6 +21,7 @@ from sve_carddb.export.read_api import (
 )
 from typer.testing import CliRunner
 
+from sve_publish import adapter
 from sve_publish.adapter import Stored
 from sve_publish.cli import app
 from sve_publish.headers import member_headers
@@ -143,6 +144,7 @@ def test_partial_failure_keeps_old_index_and_rerun_uploads_the_rest(
     roots: Roots,
     remote: tuple[R2Store, ServerState, Loopback],
     failed: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store, state, _ = remote
     export(images, roots, step=0)
@@ -153,8 +155,26 @@ def test_partial_failure_keeps_old_index_and_rerun_uploads_the_rest(
         else string(loaded.entry["manifest_path"])
     )
     state.fail_key = key
-    with pytest.raises(ExportError, match="PUT failed"):
-        upload(store, loaded)
+    if failed == "image":
+        waits: list[float] = []
+        with monkeypatch.context() as patch:
+            patch.setattr(adapter, "sleep_for", waits.append)
+            # Finish earlier keys before the failure, even when retries are immediate.
+            with pytest.raises(ExportError, match="PUT failed"):
+                upload_images(
+                    store, image_description(loaded.root), loaded.root, jobs=1
+                )
+        assert waits == [1, 4]
+        assert (
+            sum(
+                method == "PUT" and path.endswith("/" + key)
+                for method, path, _ in state.requests
+            )
+            == 3
+        )
+    else:
+        with pytest.raises(ExportError, match="PUT failed"):
+            upload(store, loaded)
     assert INDEX not in state.objects
     done = set(state.objects)
     assert done

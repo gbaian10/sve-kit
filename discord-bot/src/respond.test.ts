@@ -519,18 +519,45 @@ describe("replies", () => {
     expect(ids.every((id) => id?.endsWith(":123456789012345678"))).toBe(true)
   })
 
-  describe("a card number that several cards share the start of", () => {
-    const USER = "123456789012345678"
-    const options = { siteUrl: SITE, userId: USER }
-    const languages = languagesOf
-    const names = (reply: Reply) => candidates(reply).map((item) => item.label.split(" · ")[0])
-    const numbers = (reply: Reply) => candidates(reply).map((item) => item.label.split(" · ")[1])
-    /** The list after its button for that language is pressed. */
-    const read = (reply: Reply, label: string) => {
-      const control = decodeListId(button(reply, label).custom_id ?? "")
-      if (!control) throw new Error(`no language button ${label}`)
-      return replyToListControl(data, control, options)
+  const USER = "123456789012345678"
+  const options = { siteUrl: SITE, userId: USER }
+  const names = (reply: Reply) => candidates(reply).map((item) => item.label.split(" · ")[0])
+  const numbers = (reply: Reply) => candidates(reply).map((item) => item.label.split(" · ")[1])
+  /** The list after its button for that language is pressed. */
+  const read = (reply: Reply, label: string) => {
+    const control = decodeListId(button(reply, label).custom_id ?? "")
+    if (!control) throw new Error(`no language button ${label}`)
+    return replyToListControl(data, control, options)
+  }
+
+  async function translatedCandidates(query: "BP01-00" | "竜") {
+    const japanese = await replyToQuery(data, query, options)
+    for (const [label, lang] of [
+      ["繁中", "zh-Hant"],
+      ["English", "en"],
+    ] as const) {
+      const list = await read(japanese, label)
+      expect(topOf(list)).toEqual([17])
+      expect(textsOf(list)).toEqual(textsOf(japanese))
+      if (query === "BP01-00") expect(numbers(list)).toEqual(numbers(japanese))
+      expect(names(list)).not.toEqual(names(japanese))
+      expect(languagesOf(list).map((item) => item.style)).toEqual(
+        label === "English" ? [2, 1, 2] : [2, 2, 1],
+      )
+      for (const candidate of candidates(list)) {
+        const state = decodeCustomId(candidate.custom_id ?? "")
+        expect(state).toMatchObject({ action: "show", lang, userId: USER })
+        const card = await press(candidate)
+        expect(titleOf(card)).toBe(candidate.label.split(" · ")[0])
+        expect(buttons(card).some((item) => item.label.startsWith("↺"))).toBe(false)
+      }
+      expect((await read(list, "日本語")).components).toEqual(japanese.components)
     }
+    return read(japanese, "English")
+  }
+
+  describe("a card number that several cards share the start of", () => {
+    const languages = languagesOf
 
     it("lists them in a box, named in Japanese as a card opens, with the languages to read them in", async () => {
       const reply = await replyToQuery(data, "BP01-00", options)
@@ -575,34 +602,8 @@ describe("replies", () => {
       expect(names(english)).toEqual(names(reply))
     })
 
-    it("names them in the language pressed, and opens the card picked in it", async () => {
-      const japanese = await replyToQuery(data, "BP01-00", options)
-      for (const [label, lang] of [
-        ["繁中", "zh-Hant"],
-        ["English", "en"],
-      ] as const) {
-        const list = await read(japanese, label)
-        // The same box, the same wording and numbers; other names, another button standing out.
-        expect(topOf(list)).toEqual([17])
-        expect(textsOf(list)).toEqual(textsOf(japanese))
-        expect(numbers(list)).toEqual(numbers(japanese))
-        expect(names(list)).not.toEqual(names(japanese))
-        expect(languages(list).map((item) => item.style)).toEqual(
-          label === "English" ? [2, 1, 2] : [2, 2, 1],
-        )
-        for (const candidate of candidates(list)) {
-          const state = decodeCustomId(candidate.custom_id ?? "")
-          expect(state).toMatchObject({ action: "show", lang, userId: USER })
-          // Picked, the card is that card in that language, and starts there.
-          const card = await press(candidate)
-          expect(titleOf(card)).toBe(candidate.label.split(" · ")[0])
-          expect(buttons(card).some((item) => item.label.startsWith("↺"))).toBe(false)
-        }
-        // And back to Japanese, as it was.
-        expect((await read(list, "日本語")).components).toEqual(japanese.components)
-      }
-      // English is the EN printing, as the English button of a card leads to it.
-      const english = await read(japanese, "English")
+    it("keeps the typed numbers while opening the selected translation", async () => {
+      const english = await translatedCandidates("BP01-00")
       const [candidate] = candidates(english)
       if (!candidate) throw new Error("missing English candidate")
       expect(footer(await press(candidate))).toContain("BP01EN-001")
@@ -637,13 +638,6 @@ describe("replies", () => {
   })
 
   describe("a name that several cards have", () => {
-    const USER = "123456789012345678"
-    const options = { siteUrl: SITE, userId: USER }
-    const read = (reply: Reply, label: string) => {
-      const control = decodeListId(button(reply, label).custom_id ?? "")
-      if (!control) throw new Error(`no language button ${label}`)
-      return replyToListControl(data, control, options)
-    }
     const standsOut = (reply: Reply) =>
       languagesOf(reply)
         .filter((item) => item.style === 1)
@@ -672,32 +666,9 @@ describe("replies", () => {
       expect(languagesOf(fairies).map((item) => item.label)).toEqual(["日本語", "繁中"])
     })
 
-    it("names them in the language pressed, and opens the card picked in it", async () => {
-      const japanese = await replyToQuery(data, "竜", options)
-      for (const [label, lang] of [
-        ["繁中", "zh-Hant"],
-        ["English", "en"],
-      ] as const) {
-        const list = await read(japanese, label)
-        // Only the names change: the wording stays as the name was typed.
-        expect(textsOf(list)).toEqual(textsOf(japanese))
-        expect(standsOut(list)).toEqual([label])
-        expect(candidates(list).map((item) => item.label)).not.toEqual(
-          candidates(japanese).map((item) => item.label),
-        )
-        for (const candidate of candidates(list)) {
-          expect(decodeCustomId(candidate.custom_id ?? "")).toMatchObject({ lang, userId: USER })
-          expect(titleOf(await press(candidate))).toBe(candidate.label.split(" · ")[0])
-        }
-        expect((await read(list, "日本語")).components).toEqual(japanese.components)
-      }
-      // English names the EN printing, number and all, as picking it opens that printing.
-      const english = await read(japanese, "English")
-      expect(candidates(english).map((item) => item.label.split(" · ")[1])).toEqual([
-        "BP01EN-030",
-        "BP01EN-081",
-        "BP01EN-082",
-      ])
+    it("opens translated name matches by their regional numbers", async () => {
+      const english = await translatedCandidates("竜")
+      expect(numbers(english)).toEqual(["BP01EN-030", "BP01EN-081", "BP01EN-082"])
     })
   })
 
@@ -837,7 +808,7 @@ describe("a base card and its evolved card", () => {
     expect(button(evolved, "Base").custom_id).toBe("v3:evolve:l:5081:en:0:5081:en:0")
   })
 
-  it("show the evolved card itself for its card number, and the base card for the shared name", async () => {
+  it("opens the evolved number directly and leaves an unrelated name without an evolve button", async () => {
     expect(title(await replyToQuery(data, "BP01-082"))).toBe("試作の成竜")
     expect(
       buttons(await replyToQuery(data, "試作の竜騎士")).some((item) => item.label.includes("進化")),

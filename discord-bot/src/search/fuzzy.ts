@@ -86,8 +86,11 @@ export function allowedErrors(query: readonly string[]): number {
  * How alike a folded input and a folded name or part of a name are (1 = identical), or null
  * when they are too far apart to offer as a guess.
  */
-export function nameSimilarity(query: readonly string[], name: readonly string[]): number | null {
-  const allowed = allowedErrors(query)
+export function nameSimilarity(
+  query: readonly string[],
+  name: readonly string[],
+  allowed = allowedErrors(query),
+): number | null {
   if (allowed === 0 || name.length < MIN_PART_LENGTH) return null
   const distance = editDistance(query, name, allowed)
   if (distance > allowed) return null

@@ -279,7 +279,6 @@ class Loopback(httpx.BaseTransport):
     def __init__(self, root: str) -> None:
         self.root = root
         self.inner = httpx.HTTPTransport()
-        self.lose_next_put = False
         self.lose_key: str | None = None
         self.reject_put_key: str | None = None
         self.reject_put_number = 0
@@ -298,11 +297,11 @@ class Loopback(httpx.BaseTransport):
             request.method, target, headers=request.headers, content=request.content
         )
         response = self.inner.handle_request(local)
-        if request.method == "PUT" and (
-            self.lose_next_put
-            or request.url.path.endswith("/" + (self.lose_key or "\0"))
+        if (
+            request.method == "PUT"
+            and self.lose_key is not None
+            and request.url.path.endswith("/" + self.lose_key)
         ):
-            self.lose_next_put = False
             self.lose_key = None
             response.close()
             raise httpx.ReadTimeout(

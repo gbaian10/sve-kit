@@ -16,6 +16,7 @@ import numpy as np
 from sve_scan import deck_label, paths
 from sve_scan import gallery as GL
 from sve_scan.splits import EVAL_EVENTS
+from sve_scan.texture import texture_layers
 
 cv2.setNumThreads(3)
 ROOT = paths.deck_photos()
@@ -53,10 +54,6 @@ def refine(A, O):
     if np.abs(cv2.perspectiveTransform(c, Hm) - c).max() > 0.12 * OW:
         return None, 0
     return Hm, int(mask.sum())
-
-
-def box(x):
-    return cv2.blur(x, (31, 31))
 
 
 AB, RR, info, thumbs = [], [], [], []
@@ -98,27 +95,7 @@ for e in classes:
         valid = cv2.resize(valid.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0
         if valid.mean() < 0.9:
             continue
-        bestb = None
-        for sg in (0.0, 0.8, 1.4, 2.2, 3.2):
-            Ob = cv2.GaussianBlur(Of, (0, 0), sg) if sg else Of
-            err = float(np.mean((cv2.Laplacian(Ob, cv2.CV_32F) - cv2.Laplacian(A, cv2.CV_32F))[valid] ** 2))
-            if bestb is None or err < bestb[0]:
-                bestb = (err, sg, Ob)
-        Ob = bestb[2]
-        m = valid.astype(np.float32)[..., None]
-        cnt = np.maximum(box(valid.astype(np.float32)), 1e-3)[..., None]
-        mo, ma = box(Ob * m) / cnt, box(A * m) / cnt
-        cov = box(Ob * A * m) / cnt - mo * ma
-        var = box(Ob * Ob * m) / cnt - mo * mo
-        a = cov / (var + 0.01)
-        bb = ma - a * mo
-        a, bb = cv2.blur(a, (31, 31)), cv2.blur(bb, (31, 31))
-        R = np.clip(A - (a * Ob + bb), -0.3, 0.3)
-        gO = cv2.cvtColor(Ob, cv2.COLOR_BGR2GRAY)
-        edge = np.hypot(cv2.Sobel(gO, cv2.CV_32F, 1, 0), cv2.Sobel(gO, cv2.CV_32F, 0, 1))
-        edge = cv2.dilate((edge > 0.25).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-        R[edge] = 0
-        a, bb, R = [np.where(valid[..., None], v, d) for v, d in ((a, 1.0), (bb, 0.0), (R, 0.0))]
+        a, bb, R = texture_layers(A, Of, valid)
         ab = np.concatenate([cv2.resize(v, (W // 4, H // 4), interpolation=cv2.INTER_AREA) for v in (a, bb)], 2)
         AB.append(ab[..., [2, 1, 0, 5, 4, 3]].astype(np.float16))
         RR.append(R[..., ::-1].astype(np.float16))

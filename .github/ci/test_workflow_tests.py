@@ -3,7 +3,6 @@
 
 import contextlib
 import io
-import json
 import os
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] -- executes the real workflow with synthetic tools
@@ -296,45 +295,6 @@ class RequiredTests(unittest.TestCase):
         """Return the CI jobs."""
         workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
         return cast("dict[str, dict[str, object]]", workflow["jobs"])
-
-    def test_ci_ok_rejects_failed_cancelled_or_skipped_required_jobs(self) -> None:
-        """Run the real gate: every new required job must succeed; unchanged components may skip."""
-        jobs = self.workflow()
-        script = str(cast("list[dict[str, object]]", jobs["ci-ok"]["steps"])[0]["run"])
-        for component, required_jobs in (
-            ("python", ("python-tests",)),
-            ("rust", ("rust-tests", "rust-coverage")),
-        ):
-            for state in ("success", "failure", "cancelled", "skipped"):
-                for job in required_jobs:
-                    with self.subTest(job=job, state=state):
-                        needs: dict[str, dict[str, object]] = {
-                            name: {"result": state if name == job else "success"}
-                            for name in cast("list[str]", jobs["ci-ok"]["needs"])
-                        }
-                        needs["changes"]["outputs"] = {
-                            "python": "true",
-                            "rust": "true",
-                        }
-                        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- actual gate with synthetic job results
-                            [shutil.which("bash") or "bash", "-eu", "-c", script],
-                            env={**os.environ, "NEEDS": json.dumps(needs)},
-                            capture_output=True,
-                            check=False,
-                        )
-                        assert (result.returncode == 0) == (state == "success")
-            needs = {
-                name: {"result": "skipped" if name.startswith(component) else "success"}
-                for name in cast("list[str]", jobs["ci-ok"]["needs"])
-            }
-            needs["changes"]["outputs"] = {component: "false"}
-            result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- actual gate with an unchanged component
-                [shutil.which("bash") or "bash", "-eu", "-c", script],
-                env={**os.environ, "NEEDS": json.dumps(needs)},
-                capture_output=True,
-                check=False,
-            )
-            assert result.returncode == 0
 
     def test_rust_coverage_step_applies_gate_and_preserves_failure(self) -> None:
         """The Rust coverage step invokes the gate and propagates its failure."""

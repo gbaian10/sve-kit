@@ -1,72 +1,42 @@
 use super::*;
 use core::iter::once;
 
-fn selection(steps: &Value) -> (String, String, Value) {
-    let (creator, source) = author(
-        "creator",
-        "11111111111111111111111111111111",
-        "スペル",
-        vec![json!({"spell":{"do":steps}})],
-    );
-    let (member, template) = author(
-        "member",
-        "22222222222222222222222222222222",
-        "フォロワー",
-        vec![],
-    );
-    (
-        format!("{creator}\n{member}\n"),
-        json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string(),
-        json!({"documents":[],"authors":[source,template]}),
-    )
-}
-
-fn board(steps: &Value, hand: u8, deck: u8) -> Game {
-    board_for(steps, hand, deck, 1)
-}
-
 #[expect(
     clippy::indexing_slicing,
     reason = "Fixed synthetic positions must fail when their shape changes."
 )]
-fn board_for(steps: &Value, hand: u8, deck: u8, seat: u32) -> Game {
-    let (snapshot, keywords, input) = selection(steps);
-    let selected = Catalog::from_current_selection(&snapshot, &keywords, &input).unwrap();
+fn discard_setup() -> Value {
     let mut setup = initial(0);
-    let actor = if seat == 1 { "P1" } else { "P2" };
-    setup["turn"]["active"] = json!(actor);
-    setup["players"]["P1"]["zones"]["hand"] = json!([]);
-    setup["players"][actor]["zones"]["hand"] = json!(
+    setup["players"]["P1"]["zones"]["hand"] = json!(
         once(json!({"id":"creator","card":"creator"}))
-            .chain((0..hand).map(|n| json!({"id":format!("h-{n}"),"card":"member"})))
+            .chain((0_u8..3).map(|n| json!({"id":format!("h-{n}"),"card":"member"})))
             .collect::<Vec<_>>()
     );
-    setup["players"][actor]["zones"]["deck"] = json!(
-        (0..deck)
+    setup["players"]["P1"]["zones"]["deck"] = json!(
+        (0_u8..6)
             .map(|n| json!({"id":format!("d-{n}"),"card":"member"}))
             .collect::<Vec<_>>()
     );
-    Game::from_selected_effects(
-        selected,
-        &setup,
-        &Value::Null,
-        &Value::Null,
-        "effect-victory",
-    )
-    .unwrap()
+    setup
 }
 
 #[test]
 fn arbitrary_discard_reads_actual_count_and_keeps_the_question_private() {
+    let (snapshot, keywords, input) = spell_inputs(&json!([
+        {"discard":{"any":true,"who":"self","result":"discarded"}},
+        {"draw":{"n":{"plus":[{"count_of":"discarded"},1_u8]}}}
+    ]));
+    let selected = Catalog::from_current_selection(&snapshot, &keywords, &input).unwrap();
+    let setup = discard_setup();
     for count in [0_usize, 1, 3] {
-        let mut game = board(
-            &json!([
-                {"discard":{"any":true,"who":"self","result":"discarded"}},
-                {"draw":{"n":{"plus":[{"count_of":"discarded"},1_u8]}}}
-            ]),
-            3,
-            6,
-        );
+        let mut game = Game::from_selected_effects(
+            selected.clone(),
+            &setup,
+            &Value::Null,
+            &Value::Null,
+            "effect-victory",
+        )
+        .unwrap();
         let CardPlay::Awaiting(question) = game
             .play_internal_card("creator", PlayerId { seat: 1 })
             .unwrap()
@@ -105,10 +75,10 @@ fn victory_and_any_discard_keep_unsupported_author_variants_closed() {
         json!({"discard":{"any":true,"n":1_u8}}),
         json!({"discard":{"any":true,"random":true}}),
     ] {
-        let (snapshot, keywords, input) = selection(&json!([step]));
+        let (snapshot, keywords, input) = spell_inputs(&json!([step]));
         Catalog::from_current_selection(&snapshot, &keywords, &input).unwrap_err();
     }
-    let (snapshot, keywords, input) = selection(&json!([
+    let (snapshot, keywords, input) = spell_inputs(&json!([
         {"discard":{"any":true,"result":"discarded"}},
         {"move":{"ref":{"in":{"objects_of":"discarded","view":"before"}},"to":"deck","position":"bottom","order":"chooser"}}
     ]));

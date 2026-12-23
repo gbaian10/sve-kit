@@ -8,10 +8,14 @@
 
 #[path = "support/fixture.rs"]
 mod fixture;
+#[path = "../../engine/tests/support/repository.rs"]
+mod repository;
+#[path = "../../engine/tests/support/rule_fixtures.rs"]
+mod rule_fixtures;
 
 use core::array::from_fn;
+use repository::selection;
 use serde_json::{Value, json};
-use std::{env::var_os, fs::read_to_string, path::PathBuf, sync::OnceLock};
 use sve_battle_contract::event::{EventBody, EventDelivery};
 use sve_battle_contract::question::{MainIntent, Question, QuestionShape, ShapeKind};
 use sve_battle_contract::{Answer, ClientMessage, Command, Nat};
@@ -20,55 +24,9 @@ use sve_battle_host::wire::{
 };
 use sve_battle_host::{Delivery, LocalSession, SeatControl};
 use sve_engine::battle::BattleReferences;
-use sve_engine::catalog::{CurrentSelectionLoader, SelectedEffects};
 use sve_engine::game::Game;
 use sve_engine::game::player::{DeckConstruction, PlayerDeck, Viewer};
 use sve_engine::host::HostLimits;
-
-/// The generated author-test inputs and their bound rules.
-fn texts() -> &'static [String; 4] {
-    static TEXTS: OnceLock<[String; 4]> = OnceLock::new();
-    TEXTS.get_or_init(|| {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let snapshot = read_to_string(var_os("SVE_TEST_SNAPSHOT").unwrap()).unwrap();
-        let selection = read_to_string(var_os("SVE_TEST_CURRENT_SELECTION").unwrap()).unwrap();
-        let keywords = read_to_string(root.join("authored/rules/keyword-registry.yaml")).unwrap();
-        let mut rules: Value = serde_saphyr::from_str(
-            &read_to_string(root.join("authored/rules/engine/index.yaml")).unwrap(),
-        )
-        .unwrap();
-        rules
-            .pointer_mut("/input")
-            .and_then(Value::as_object_mut)
-            .unwrap()
-            .insert(
-                "snapshot_sha256".into(),
-                Value::String(fixture::hex(snapshot.as_bytes())),
-            );
-        [snapshot, keywords, selection, rules.to_string()]
-    })
-}
-
-#[path = "../../engine/tests/support/rule_fixtures.rs"]
-mod rule_fixtures;
-
-fn selection() -> &'static SelectedEffects {
-    static SELECTED: OnceLock<SelectedEffects> = OnceLock::new();
-    SELECTED.get_or_init(|| {
-        let [snapshot, keywords, selection, rules] = texts();
-        let (rules, identity) = rule_fixtures::resolved(snapshot, rules).unwrap();
-        CurrentSelectionLoader::new()
-            .unwrap()
-            .select_with_rules(
-                snapshot,
-                keywords,
-                &serde_json::from_str(selection).unwrap(),
-                &rules,
-                &identity,
-            )
-            .unwrap()
-    })
-}
 
 const MAIN_DECK: [&str; 2] = ["BP10-122", "BP01-173"];
 
@@ -82,10 +40,18 @@ fn session(control: [SeatControl; 2]) -> LocalSession {
             .collect(),
         evolve: Vec::new(),
     });
-    let references =
-        BattleReferences::new(&selection().catalogue, fixture::references(&texts()[0])).unwrap();
     let game =
         Game::start_player_game(selection().clone(), decks, Viewer::P2, "battle-host").unwrap();
+    local_session(game, control)
+}
+
+#[track_caller]
+fn local_session(game: Game, control: [SeatControl; 2]) -> LocalSession {
+    let references = BattleReferences::new(
+        &selection().catalogue,
+        fixture::references(&repository::inputs().0),
+    )
+    .unwrap();
     LocalSession::new(
         game,
         references,
@@ -314,15 +280,7 @@ fn private_look(deck: &str) -> LocalSession {
         "private-look",
     )
     .unwrap();
-    let references =
-        BattleReferences::new(&selection().catalogue, fixture::references(&texts()[0])).unwrap();
-    LocalSession::new(
-        game,
-        references,
-        fixture::identity("", ""),
-        [SeatControl::Player, SeatControl::Player],
-        HostLimits::default(),
-    )
+    local_session(game, [SeatControl::Player, SeatControl::Player])
 }
 
 /// The intent playing P1's BP07-102.
@@ -458,15 +416,7 @@ fn evolution() -> LocalSession {
         "withdraw",
     )
     .unwrap();
-    let references =
-        BattleReferences::new(&selection().catalogue, fixture::references(&texts()[0])).unwrap();
-    LocalSession::new(
-        game,
-        references,
-        fixture::identity("", ""),
-        [SeatControl::Player, SeatControl::Player],
-        HostLimits::default(),
-    )
+    local_session(game, [SeatControl::Player, SeatControl::Player])
 }
 
 fn p1_submit(session: &mut LocalSession, request: &str, command: Command) -> Vec<Delivery> {
