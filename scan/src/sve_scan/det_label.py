@@ -51,26 +51,6 @@ def cw(qd):
     return qd if area2(qd) > 0 else qd[::-1].copy()
 
 
-def rect_m(qd, w, h):
-    e = np.linalg.norm(np.roll(qd, -1, 0) - qd, axis=1)
-    if (e[0] + e[2]) > (e[1] + e[3]):
-        qd = np.roll(qd, -1, axis=0)
-    return cv2.getPerspectiveTransform(qd.astype(np.float32), np.float32([[0, 0], [w, 0], [w, h], [0, h]]))
-
-
-def sift_h(kp, des, g):
-    opts, odes = DE.off_desc(g)
-    if des is None or odes is None or len(kp) < 8 or len(opts) < 8:
-        return 0, None
-    good = [a for a, *b in DE.bf.knnMatch(odes, des, k=2) if b and a.distance < 0.78 * b[0].distance]
-    if len(good) < 14:
-        return 0, None
-    Hm, inl = cv2.findHomography(
-        np.float32([opts[m.queryIdx] for m in good]), np.float32([kp[m.trainIdx].pt for m in good]), cv2.RANSAC, 6.0
-    )
-    return (int(inl.sum()), Hm) if Hm is not None else (0, None)
-
-
 def label(path):
     bgr = cv2.imread(str(path))
     if bgr is None:
@@ -95,12 +75,12 @@ def label(path):
         sim = gal.scores(*rec.embed_both(np.stack(crops)), hub_weight=0.0)
         for qd, s in zip(quads, sim):
             big = ((qd - qd.mean(0)) * GROW + qd.mean(0)).astype(np.float32)
-            M = rect_m(big, VW, VH)
+            M = DE.rect_m(big, VW, VH)
             v = cv2.warpPerspective(gray, M, (VW, VH), flags=cv2.INTER_AREA)
             kp, des = DE.sift.detectAndCompute(v, None)
             best = {}  # card id -> (inliers, H)
             for g in np.argsort(-s)[:10]:
-                n, Hm = sift_h(kp, des, int(g))
+                n, Hm = DE.sift_h(kp, des, int(g))
                 if n > best.get(cid[g], (0,))[0]:
                     best[cid[g]] = (n, Hm)
             ranked = sorted(best.items(), key=lambda t: -t[1][0])

@@ -13,6 +13,7 @@ import numpy as np
 
 from sve_scan import gallery as GL
 from sve_scan import paths
+from sve_scan.texture import texture_layers
 
 REAL = paths.real()
 META = json.loads((paths.work() / "gallery.json").read_text())
@@ -65,35 +66,7 @@ for f in sys.argv[2:]:
         if valid.mean() < 0.85:
             continue
 
-        # photo ~= a*O + b (smooth local gain/offset: lighting, contrast loss, tint) + R (foil sparkle/rainbow).
-        # a, b come from a guided-filter style local regression, so the source art itself is not copied.
-        def box(x):
-            return cv2.blur(x, (31, 31))
-
-        m = valid.astype(np.float32)[..., None]
-        # the photo is blurrier than the scan: blur the official image to match before comparing
-        best = None
-        for sg in (0.0, 0.8, 1.4, 2.2, 3.2):
-            Ob = cv2.GaussianBlur(O, (0, 0), sg) if sg else O
-            err = float(np.mean((cv2.Laplacian(Ob, cv2.CV_32F) - cv2.Laplacian(A, cv2.CV_32F))[valid] ** 2))
-            if best is None or err < best[0]:
-                best = (err, sg, Ob)
-        O = best[2]
-        mo, ma = box(O * m), box(A * m)
-        cnt = np.maximum(box(valid.astype(np.float32)), 1e-3)[..., None]
-        mo, ma = mo / cnt, ma / cnt
-        cov = box(O * A * m) / cnt - mo * ma
-        var = box(O * O * m) / cnt - mo * mo
-        a = cov / (var + 0.01)
-        bb = ma - a * mo
-        a, bb = cv2.blur(a, (31, 31)), cv2.blur(bb, (31, 31))
-        Rr = np.clip(A - (a * O + bb), -0.3, 0.3)
-        # drop the residual where the source card has text/lines (misalignment leaves its edges there)
-        gO = cv2.cvtColor(O, cv2.COLOR_BGR2GRAY)
-        edge = np.hypot(cv2.Sobel(gO, cv2.CV_32F, 1, 0), cv2.Sobel(gO, cv2.CV_32F, 0, 1))
-        edge = cv2.dilate((edge > 0.25).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-        Rr[edge] = 0
-        a, bb, Rr = [np.where(valid[..., None], v, d) for v, d in ((a, 1.0), (bb, 0.0), (Rr, 0.0))]
+        a, bb, Rr = texture_layers(A, O, valid)
         E = np.concatenate([a, bb, Rr], 2)  # 9 channels, BGR order inside each block
         layers.append(np.concatenate([E[..., i : i + 3][..., ::-1] for i in (0, 3, 6)], 2).astype(np.float16))  # to RGB
         info.append({"folder": f, "file": r["file"], "card_no": r["card_no"], "inliers": inl, "gain": float(a.mean())})

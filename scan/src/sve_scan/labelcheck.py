@@ -19,9 +19,9 @@ sift = cv2.SIFT_create(nfeatures=2000)
 bf = cv2.BFMatcher()
 
 
-def inliers(photo_gray: np.ndarray, card: dict) -> int:
+def inliers(features: tuple, card: dict) -> int:
     off = cv2.imread(str(GL.image_file(card["n"], card["f"])), cv2.IMREAD_GRAYSCALE)
-    k1, d1 = sift.detectAndCompute(photo_gray, None)
+    k1, d1 = features
     k2, d2 = sift.detectAndCompute(off, None)
     if d1 is None or d2 is None or len(k1) < 8 or len(k2) < 8:
         return 0
@@ -58,8 +58,9 @@ def main() -> None:
                 if len(others) == 3:
                     break
             gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
-            t_in = inliers(gray, gal.cards[gi])
-            best_in, best_o = max((inliers(gray, gal.cards[o]), o) for o in others)
+            features = sift.detectAndCompute(gray, None)
+            t_in = inliers(features, gal.cards[gi])
+            best_in, best_o = max((inliers(features, gal.cards[o]), o) for o in others)
             if best_in >= max(25, 2 * t_in):
                 flagged += 1
                 print(

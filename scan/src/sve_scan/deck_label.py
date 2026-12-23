@@ -64,28 +64,35 @@ def off_desc(g):
     return _off[g]
 
 
-def warp(img, q, w, h):
+def rect_m(q, w, h):
     e = np.linalg.norm(np.roll(q, -1, 0) - q, axis=1)
     if (e[0] + e[2]) > (e[1] + e[3]):
         q = np.roll(q, -1, axis=0)
-    m = cv2.getPerspectiveTransform(q.astype(np.float32), np.float32([[0, 0], [w, 0], [w, h], [0, h]]))
-    return cv2.warpPerspective(img, m, (w, h), flags=cv2.INTER_AREA)
+    return cv2.getPerspectiveTransform(q.astype(np.float32), np.float32([[0, 0], [w, 0], [w, h], [0, h]]))
 
 
-def verify(kp, des, g):
+def warp(img, q, w, h):
+    return cv2.warpPerspective(img, rect_m(q, w, h), (w, h), flags=cv2.INTER_AREA)
+
+
+def sift_h(kp, des, g):
     opts, odes = off_desc(g)
     if des is None or odes is None or len(opts) < 8 or len(kp) < 8:
-        return 0
+        return 0, None
     ms = bf.knnMatch(odes, des, k=2)
     good = [a for a, *b in ms if b and a.distance < 0.78 * b[0].distance]
     if len(good) < MIN_INL:
-        return 0
+        return 0, None
     src = np.float32([opts[m.queryIdx] for m in good])
     dst = np.float32([kp[m.trainIdx].pt for m in good])
     Hm, inl = cv2.findHomography(src, dst, cv2.RANSAC, 6.0)
+    return (int(inl.sum()), Hm) if Hm is not None else (0, None)
+
+
+def verify(kp, des, g):
+    n, Hm = sift_h(kp, des, g)
     if Hm is None:
         return 0
-    n = int(inl.sum())
     c = cv2.perspectiveTransform(np.float32([[0, 0], [VW, 0], [VW, VH], [0, VH]])[None], Hm)[0]
     frame = np.float32([[0, 0], [VW, 0], [VW, VH], [0, VH]])
     err = min(np.abs(c - frame).max(), np.abs(c - np.roll(frame, 2, 0)).max())
