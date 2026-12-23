@@ -3,7 +3,6 @@
 import hashlib
 import hmac
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import RLock, Thread
 from typing import TYPE_CHECKING, override
@@ -23,7 +22,6 @@ if TYPE_CHECKING:
 
 ACCOUNT = "d" * 32
 BUCKET = "synthetic-v2"
-NOW = datetime(2026, 10, 4, tzinfo=UTC)
 CREDENTIALS = Credentials("synthetic-access", "synthetic-secret")
 DELETE_TAIL = "<Quiet>true</Quiet></Delete>"
 

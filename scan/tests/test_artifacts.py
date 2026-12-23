@@ -5,7 +5,7 @@ import brotli
 import numpy as np
 import pytest
 
-from sve_scan import artifacts
+from sve_scan import artifacts, runtime
 
 
 def card(i: int) -> dict:
@@ -50,10 +50,10 @@ def test_index_round_trip(tmp_path: Path):
 
 def test_scores_match_the_client_formula():
     idx = index()
-    q = idx.vectors[2].astype(np.float32) * idx.scale[2]
-    q /= np.linalg.norm(q)
-    got = artifacts.scores(idx, q, hub_weight=0.75)
-    want = [float(idx.vectors[i].astype(np.float32) @ q * idx.scale[i] - 0.75 * idx.hub[i]) for i in range(5)]
+    rows = idx.vectors.astype(np.float32) * idx.scale[:, None]
+    upright, turned = rows[2], rows[4]  # each view is the best one for its own row
+    got = runtime.Gallery(rows, idx.hub, idx.cards).scores(upright[None], turned[None], hub_weight=0.75)[0]
+    want = [max(float(row @ upright), float(row @ turned)) - 0.75 * float(idx.hub[i]) for i, row in enumerate(rows)]
     assert np.allclose(got, want, atol=1e-6)
 
 

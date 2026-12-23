@@ -27,8 +27,13 @@ def image_bytes(root: Path, item: ImageObject) -> bytes:
 
 
 def _changes(
-    objects: tuple[ImageObject, ...], old: dict[str, ImageObject]
-) -> tuple[list[ImageObject], list[ImageObject]]:
+    description: ImageUpload,
+    old: dict[str, ImageObject],
+    selected: frozenset[str] | None,
+) -> tuple[tuple[ImageObject, ...], list[ImageObject], list[ImageObject]]:
+    objects = tuple(
+        item for item in description.objects if selected is None or item.key in selected
+    )
     changed = []
     transfers = []
     for item in objects:
@@ -45,7 +50,25 @@ def _changes(
         changed.append(item)
         if before is None or (item.sha256, item.bytes) != (before.sha256, before.bytes):
             transfers.append(item)
-    return changed, transfers
+    return objects, changed, transfers
+
+
+def _outside_scope(
+    description: ImageUpload, old: dict[str, ImageObject], selected: frozenset[str]
+) -> list[dict[str, str]]:
+    expected = {item.key: item for item in description.objects}
+    return [
+        {
+            "key": key,
+            "reason": "remote_only"
+            if key not in expected
+            else "missing"
+            if key not in old
+            else "metadata_changed",
+        }
+        for key in sorted(expected.keys() | old.keys())
+        if key not in selected and expected.get(key) != old.get(key)
+    ]
 
 
 def plan_images(
@@ -54,10 +77,7 @@ def plan_images(
     selected: frozenset[str] | None = None,
 ) -> dict[str, object]:
     """Report all differences while limiting transfer candidates to the selected keys."""
-    objects = tuple(
-        item for item in description.objects if selected is None or item.key in selected
-    )
-    changed, transfers = _changes(objects, old)
+    objects, changed, transfers = _changes(description, old, selected)
     result: dict[str, object] = {
         "mode": "dry_run",
         "remote": "checked",
@@ -67,19 +87,7 @@ def plan_images(
         "transfer_keys": [item.key for item in transfers],
     }
     if selected is not None:
-        expected = {item.key: item for item in description.objects}
-        result["outside_scope_differences"] = [
-            {
-                "key": key,
-                "reason": "remote_only"
-                if key not in expected
-                else "missing"
-                if key not in old
-                else "metadata_changed",
-            }
-            for key in sorted(expected.keys() | old.keys())
-            if key not in selected and expected.get(key) != old.get(key)
-        ]
+        result["outside_scope_differences"] = _outside_scope(description, old, selected)
     return result
 
 
@@ -98,11 +106,8 @@ def upload_images(
         raise ExportError("Upload jobs must be at least 1")
     remote = store.get(INVENTORY)
     old = {item.key: item for item in read_inventory(remote).objects}
-    report = plan_images(description, old, selected)
-    objects = tuple(
-        item for item in description.objects if selected is None or item.key in selected
-    )
-    changed, transfers = _changes(objects, old)
+    objects, changed, transfers = _changes(description, old, selected)
+    outside = None if selected is None else _outside_scope(description, old, selected)
     affected = {item.key for item in changed}
     remaining = {key: item for key, item in old.items() if key not in affected}
     if old.keys() & affected:
@@ -135,6 +140,6 @@ def upload_images(
         "version_only_images": len(changed) - len(transfers),
         "cdn_verification": "not_checked",
     }
-    if selected is not None:
-        result["outside_scope_differences"] = report["outside_scope_differences"]
+    if outside is not None:
+        result["outside_scope_differences"] = outside
     return result

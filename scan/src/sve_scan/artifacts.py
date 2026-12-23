@@ -65,11 +65,6 @@ def quantize(embeddings: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return vectors, scale
 
 
-def scores(index: Index, query: np.ndarray, hub_weight: float = REC_SCORING["hubWeight"]) -> np.ndarray:
-    """Search score of every row for one unit query vector, the same sum the web client computes."""
-    return (index.vectors.astype(np.float32) @ query) * index.scale - hub_weight * index.hub
-
-
 def decode_quad(corners: np.ndarray, gx: int, gy: int, stride: int = DET_PARAMS["stride"]) -> np.ndarray:
     """The four corners predicted at heat cell (gx, gy) in input pixels: offsets are in cells from the cell
     centre. corners is the model output for one image, [8, G, G]. The order is clockwise from any corner."""

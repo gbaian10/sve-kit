@@ -43,10 +43,6 @@ def deck_photos() -> Path:
     return data() / "web-x" / "sample-events-orig"
 
 
-def glare_bank() -> Path:
-    return data() / "web-x" / "glare-bank"
-
-
 def det_photos() -> Path:
     """Openly licensed photo sets used as real detector training data."""
     return data() / "web-det"

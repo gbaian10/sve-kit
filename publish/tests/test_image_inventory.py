@@ -15,6 +15,7 @@ from sve_carddb.export.read_api import (
 )
 from typer.testing import CliRunner
 
+from sve_publish import adapter
 from sve_publish.adapter import IMAGE_PREFIXES, SNAPSHOT_PREFIXES, Stored
 from sve_publish.cli import app
 from sve_publish.gc import collect, collect_images
@@ -165,6 +166,7 @@ def test_failed_overwrite_leaves_no_false_ready_claim_and_same_input_recovers(
     art_changed: PublicImages,
     roots: Roots,
     remote: tuple[R2Store, ServerState, Loopback],
+    monkeypatch: pytest.MonkeyPatch,
     fault: str,
 ) -> None:
     store, state, transport = remote
@@ -177,6 +179,7 @@ def test_failed_overwrite_leaves_no_false_ready_claim_and_same_input_recovers(
         transport.reject_put_key = INVENTORY
         transport.reject_put_number = 1 if fault == "invalidate" else 2
     if fault == "image":
+        monkeypatch.setattr(adapter, "sleep_for", lambda _: None)
         state.fail_key = next(
             item.key
             for item in description.objects

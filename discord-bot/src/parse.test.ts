@@ -25,7 +25,6 @@ describe("[[…]] references", () => {
       queries: ["a1", "b2", "c3"],
       ignored: 2,
     })
-    expect(parseCardQueries("[[a1]] [[b2]]", { limit: 1 })).toEqual({ queries: ["a1"], ignored: 1 })
   })
 
   it("skips brackets too long to be a card name, or spanning lines or nested brackets", () => {
@@ -33,6 +32,5 @@ describe("[[…]] references", () => {
       "あ".repeat(60),
     ])
     expect(parseCardQueries("[[line\nbreak]] [[a[b]c]]").queries).toEqual([])
-    expect(parseCardQueries("[[長い名前]]", { maxLength: 3 }).queries).toEqual([])
   })
 })

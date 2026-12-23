@@ -76,7 +76,7 @@ Where the contract is silent, the runner uses the following:
 
 ## Tests
 
-`cargo test -p sve-scenario-runner` runs the runner against all 237 questions with two fake engines:
+`cargo test -p sve-scenario-runner` checks the full question set with two fake engines.
 
 - **`Oracle`**: plays back each scenario's expected results. It must pass all 722 scenarios
 - **`Mutant`**: breaks exactly one thing. It must fail every scenario the mutation applies to. The 12 mutations:

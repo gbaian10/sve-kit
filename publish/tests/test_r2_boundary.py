@@ -43,9 +43,5 @@ def test_member_read_preserves_exact_bytes(tmp_path: Path) -> None:
     assert read_member(tmp_path, "member") == raw
 
 
-def test_r2_cli_has_only_current_publication_and_collection() -> None:
-    runner = CliRunner()
-    for command in ("upload", "gc"):
-        assert runner.invoke(app, ["snapshot", command, "--help"]).exit_code == 0
-    result = runner.invoke(app, ["unsupported-command"])
-    assert result.exit_code == 2
+def test_cli_rejects_unknown_commands() -> None:
+    assert CliRunner().invoke(app, ["unsupported-command"]).exit_code == 2

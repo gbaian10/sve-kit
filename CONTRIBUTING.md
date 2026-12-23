@@ -275,10 +275,11 @@ ty takes the same shape, one line at a time; a suppression that no longer silenc
 if created:  # ty: ignore[redundant-condition-strict] -- False when temp.open() raises
 ```
 
-Rust: clippy runs on every commit with `-D warnings` and every group on, including
-`restriction`; the few lints that contradict each other are allowed in `Cargo.toml` with
-the reason. The toolchain version is pinned in `rust-toolchain.toml`. Silence a lint with `#[expect]` and a reason;
-use `#[allow]` only when the lint does not fire everywhere the attribute applies:
+Clippy runs with `-D warnings` before pushing Rust changes and in CI.
+The workspace enables all lint groups, including `restriction`. `Cargo.toml` explains
+the exceptions for conflicting lints. The toolchain version is pinned in
+`rust-toolchain.toml`. Silence a lint with `#[expect]` and a reason.
+Use `#[allow]` only when the lint does not fire everywhere the attribute applies.
 
 ```rust
 #[expect(clippy::unnecessary_wraps, reason = "scripts mix steps with engine errors")]

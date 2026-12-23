@@ -183,17 +183,7 @@ pyrightconfig.json
 .AppleDouble
 .LSOverride
 
-# uncomment if you don't need it
-/.env
 /playground/
-
-### sve-kit ###
-# carddb temp files and build output — regenerable (already covered above, listed for clarity)
-/carddb/.cache/
-/carddb/dist/
-
-### Rust ###
-/target/
 
 ### web ###
 node_modules/
@@ -210,8 +200,7 @@ node_modules/
 # Machine-local env such as SVE_DATA_DIR and SVE_TEST_SNAPSHOT.
 mise.local.toml
 
-### CI ###
-# Private test data checked out by the rust CI job.
+# Keep local private test data out of version control.
 .testdata/
 
 ### Local tools ###

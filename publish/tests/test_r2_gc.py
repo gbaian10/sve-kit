@@ -4,7 +4,6 @@ import json
 from copy import deepcopy
 from typing import TYPE_CHECKING
 
-import httpx
 import pytest
 from sve_carddb.export.read_api import (
     INDEX,
@@ -328,13 +327,7 @@ def test_cli_dry_run_lists_and_execute_deletes(
     store, state, transport = remote
     three_versions(images, roots, store)
     state.objects[STRAY] = Stored(b"stray", '"stray"', IMAGE_HEADERS)
-    real_client = httpx.Client
-
-    def factory(**_kwargs: object) -> httpx.Client:
-        return real_client(transport=transport, trust_env=False, follow_redirects=False)
-
     install_mock_sdk(monkeypatch, transport)
-    monkeypatch.setattr(httpx, "Client", factory)
     monkeypatch.setenv("SVE_R2_ACCESS_KEY_ID", "synthetic-access")
     monkeypatch.setenv("SVE_R2_SECRET_ACCESS_KEY", "synthetic-secret")
     target = ["--account-id", ACCOUNT, "--bucket", BUCKET]
