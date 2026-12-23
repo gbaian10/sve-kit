@@ -24,12 +24,6 @@ fn board(initial: &Value) -> Game {
     .unwrap()
 }
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn finish(board: &mut Game, mut play: CardPlay, leader: bool) {
     while let CardPlay::Awaiting(q) = play {
         let answer = match &q.domain {
@@ -76,12 +70,12 @@ fn finish(board: &mut Game, mut play: CardPlay, leader: bool) {
             .answer_internal_card(q.actor, q.token, answer)
             .unwrap();
     }
-    checks(board);
+    finish_checks(board);
 }
 
 fn settle(board: &mut Game, leader: bool) {
     loop {
-        checks(board);
+        finish_checks(board);
         if let Some(q) = board.internal_pending_choice().unwrap() {
             let InputDomain::Pending(options) = &q.domain else {
                 panic!("printed pending observer");

@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{InputDomain, ResumeStage};
+use sve_engine::game::internal::InputDomain;
 
 fn tree(count: u8, name: &str, leave: bool) -> Value {
     let mut steps = vec![
@@ -50,12 +50,6 @@ fn board(input: &Value, count: u8, enemy: bool) -> Game {
     game
 }
 
-fn checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn activate(game: &mut Game) {
     let CardPlay::Awaiting(q) = game
         .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
@@ -68,7 +62,7 @@ fn activate(game: &mut Game) {
     };
     let answer = Answer::Targets(domain.members.iter().map(|m| m.handle).collect());
     resolved(game.answer_internal_card(q.actor, q.token, answer).unwrap());
-    checks(game);
+    finish_checks(game);
 }
 
 fn drain(game: &mut Game) -> usize {
@@ -82,7 +76,7 @@ fn drain(game: &mut Game) -> usize {
                 .unwrap(),
         );
         count = count.checked_add(1).unwrap();
-        checks(game);
+        finish_checks(game);
     }
     count
 }

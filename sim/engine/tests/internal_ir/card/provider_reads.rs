@@ -23,12 +23,6 @@ fn own_attack(scope: ScopeId, id: u64) -> Expr<Bool> {
     }))
 }
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 #[test]
 fn all_providers_read_the_sources_live_attack_without_reentering_keywords() {
     let mut tree = input(&effects(), false);
@@ -112,7 +106,7 @@ fn all_providers_read_the_sources_live_attack_without_reentering_keywords() {
                     .unwrap(),
             );
         }
-        finish(&mut game);
+        finish_checks(&mut game);
     }
 }
 
@@ -212,7 +206,7 @@ fn source_departure_stops_live_providers_but_keeps_the_installed_turn_grant() {
         game.activate_internal_card("provider", AbilityId(99), PlayerId { seat: 1 })
             .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
         json!(["必殺", "疾走"])
@@ -222,7 +216,7 @@ fn source_departure_stops_live_providers_but_keeps_the_installed_turn_grant() {
             .unwrap(),
         CardPlay::Entered(_)
     ));
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["objects"]["late"]["keywords"],
         json!(["疾走"])
@@ -231,7 +225,7 @@ fn source_departure_stops_live_providers_but_keeps_the_installed_turn_grant() {
         game.activate_internal_card("provider", AbilityId(100), PlayerId { seat: 1 })
             .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_effects(&game, false, false);
     assert_eq!(
         game.projection(View::Referee).unwrap()["objects"]["provider"]["generation"],
@@ -250,7 +244,7 @@ fn source_departure_stops_live_providers_but_keeps_the_installed_turn_grant() {
             .unwrap(),
         CardPlay::Entered(_)
     ));
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["objects"]["provider"]["generation"],
         3

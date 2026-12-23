@@ -52,12 +52,12 @@ fn finish(game: &mut Game, mut play: CardPlay, accept: bool) {
         };
         play = game.answer_internal_card(q.actor, q.token, answer).unwrap();
     }
-    checks(game);
+    finish_checks(game);
 }
 
 fn settle(game: &mut Game, accept: bool) {
     loop {
-        checks(game);
+        finish_checks(game);
         if let Some(q) = game.internal_pending_choice().unwrap() {
             let InputDomain::Pending(options) = &q.domain else {
                 panic!("printed pending ability");

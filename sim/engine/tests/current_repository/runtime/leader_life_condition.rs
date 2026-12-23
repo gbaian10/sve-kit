@@ -174,10 +174,10 @@ fn finish(game: &mut Game, mut step: CardPlay) {
         !matches!(step, CardPlay::Cancelled),
         "printed action has its resources"
     );
-    checks(game);
+    finish_checks(game);
 }
 fn pending(game: &mut Game) -> CardPlay {
-    checks(game);
+    finish_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("printed trigger")

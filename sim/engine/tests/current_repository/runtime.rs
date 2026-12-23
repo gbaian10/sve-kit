@@ -37,14 +37,7 @@ pub(super) fn setup(seat: &str, owner: &str, life: [u8; 2]) -> Value {
 }
 
 pub(super) fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "current-runtime",
-    )
-    .unwrap()
+    game_from_selection(initial, selection())
 }
 
 fn test_battle_references(selected: &SelectedEffects, snapshot: &str) -> BattleReferences {
@@ -1038,12 +1031,6 @@ fn cards(prefix: &str, card: &str, count: usize) -> Vec<Value> {
     (0..count)
         .map(|i| json!({"id":format!("{prefix}{i}"),"card":card}))
         .collect()
-}
-
-fn checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
 }
 
 fn committed(game: &Game, viewer: Viewer) -> Vec<PlayerEventBatch> {

@@ -243,14 +243,8 @@ fn source_board(
     )
 }
 
-fn finish_source_checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn observe_all(game: &mut Game) -> usize {
-    finish_source_checks(game);
+    finish_checks(game);
     let mut count = 0_usize;
     while let Some(question) = game.internal_pending_choice().unwrap() {
         assert!(
@@ -280,7 +274,7 @@ fn observe_all(game: &mut Game) -> usize {
                 count <= 2,
                 "only the expected damage instructions can trigger"
             );
-            finish_source_checks(game);
+            finish_checks(game);
         }
     }
     count
@@ -434,7 +428,7 @@ fn combat_captures_each_sides_source_and_zero_attack_is_not_damage() {
 }
 
 fn play_pending_source(game: &mut Game, number: &str, line: u64) -> CardPlay {
-    finish_source_checks(game);
+    finish_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let options = if let InputDomain::Pending(options) = &question.domain {
         Some(options)
@@ -515,7 +509,7 @@ fn a_fanfare_pending_before_its_source_is_bounced_keeps_the_field_trait_snapshot
         )
         .unwrap(),
     );
-    finish_source_checks(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["hand"],
         json!(["s"])
@@ -574,7 +568,7 @@ fn lastword_damage_uses_the_same_pre_departure_field_information_as_other_pendin
             &printed_observer(true),
         );
         activate(&mut game, 1);
-        finish_source_checks(&mut game);
+        finish_checks(&mut game);
         assert_eq!(
             game.projection(View::Referee).unwrap()["P1"]["cemetery"],
             json!(["s"])
@@ -606,7 +600,7 @@ fn an_opponents_departed_trait_damage_source_during_our_turn_neither_errors_nor_
     resolved(play_pending_source(&mut game, "unit-amulet", 1));
     for _ in 0..2 {
         resolved(play_pending_source(&mut game, "unit-follower", 2));
-        finish_source_checks(&mut game);
+        finish_checks(&mut game);
     }
     assert_eq!(observe_all(&mut game), 0);
     let after = game.projection(View::Referee).unwrap();

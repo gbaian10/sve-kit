@@ -56,15 +56,9 @@ fn prepared_board(seat: u32, tree: &Value) -> Game {
     game
 }
 
-fn checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn install(game: &mut Game, seat: u32) {
     activate(game, seat);
-    checks(game);
+    finish_checks(game);
 }
 
 fn opponent_zone(zone: ZoneKind) -> Selector {
@@ -283,7 +277,7 @@ fn losing_target_abilities_does_not_remove_the_received_damage_increase() {
         game.answer_internal_card(target.actor, target.token, Answer::Targets(vec![0]))
             .unwrap(),
     );
-    checks(&mut game);
+    finish_checks(&mut game);
     game.execute_internal(&hit(1), &source("synthetic"), context(1))
         .unwrap();
     assert_eq!(

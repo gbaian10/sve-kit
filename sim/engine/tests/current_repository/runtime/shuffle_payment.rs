@@ -30,7 +30,7 @@ fn colossus_shuffles_five_graveyard_cards_into_the_whole_deck_before_dealing_dam
         )
         .unwrap();
     drop(accept(&mut game, paid));
-    checks(&mut game);
+    finish_checks(&mut game);
 
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["cemetery"], json!([]));

@@ -30,14 +30,8 @@ fn game(initial: &Value) -> Game {
     .unwrap()
 }
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn pending(board: &mut Game) -> CardPlay {
-    checks(board);
+    finish_checks(board);
     let q = board.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &q.domain else {
         panic!("printed Hishi pending ability")
@@ -84,7 +78,7 @@ fn hishi_all_printings_draw_for_nonempty_equal_successful_mill_results_only() {
                 matches!(result, CardPlay::Resolved(_) | CardPlay::GameEnded(_)),
                 "the declared Fanfare resolves or reaches the rules terminal"
             );
-            checks(&mut board);
+            finish_checks(&mut board);
             let after = board.projection(View::Referee).unwrap();
             let moved = cards.len().min(2);
             assert_eq!(

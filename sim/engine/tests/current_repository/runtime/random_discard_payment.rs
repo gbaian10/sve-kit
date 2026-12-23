@@ -15,7 +15,7 @@ fn demonic_piper_pays_a_random_hand_card_before_gaining_attack_and_drain() {
         enter_with_fanfare(&mut game, "BP03-088"),
         CardPlay::Resolved(_)
     ));
-    checks(&mut game);
+    finish_checks(&mut game);
 
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["hand"].as_array().unwrap().len(), 1);

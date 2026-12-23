@@ -1,6 +1,5 @@
 use super::*;
 use core::iter::once;
-use std::{fs::read_to_string, path::PathBuf};
 
 const CONTROLS: [(&str, &str, &[&str], u8); 4] = [
     ("plain", "普通の仲間", &[], 2),
@@ -16,10 +15,7 @@ fn prepared() -> &'static SelectedEffects {
             snapshot.push_str(&json!({"number":number,"faces":[{"name":name,"card_class":"ニュートラル","card_type":"フォロワー","traits":traits,"cost":cost.to_string(),"power":"3","hp":"6","text":null,"sections":[]}]}).to_string());snapshot.push('\n');
             input["documents"].as_array_mut().unwrap().push(json!([format!("{number}.yaml"),json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()]));
         }
-        let path=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../authored/rules/engine/index.yaml");
-        let mut rules:Value=serde_saphyr::from_str(&read_to_string(path).unwrap()).unwrap();
-        rules["input"]=rule_fixtures::rules(&snapshot,json!([]),json!([]))["input"].clone();
-        repository::select_with_rules(&snapshot,&keywords,&input,&rules.to_string(),).unwrap()
+        repository::selection_with_rules_from(&snapshot, &keywords, &input)
     })
 }
 fn position(number: &str, zone: &str) -> Value {

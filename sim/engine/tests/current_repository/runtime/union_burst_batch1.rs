@@ -1,5 +1,4 @@
 use super::*;
-use std::{fs::read_to_string, path::PathBuf};
 use sve_engine::game::internal::DecisionView;
 
 struct Fixture {
@@ -39,9 +38,7 @@ fn fixture() -> &'static Fixture {
             add_card(&mut snapshot, &mut input, name, &json!({"name":name,"card_type":kind,"card_class":"ニュートラル","cost":"1","power":power,"hp":hp,"traits":[],"text":null,"sections":[]}));
             loaded.push((name.into(), WellFormedCardProgram::check(CardProgram {abilities:vec![],card_play_costs:vec![]}).unwrap()));
         }
-        let mut rules: Value = serde_saphyr::from_str(&read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../authored/rules/engine/index.yaml")).unwrap()).unwrap();
-        rules["input"]["snapshot_sha256"] = json!(rule_fixtures::hash(snapshot.as_bytes()));
-        let selected = repository::select_with_rules(&snapshot, &keywords, &input, &rules.to_string(),).unwrap();
+        let selected = repository::selection_with_rules_from(&snapshot, &keywords, &input);
         Fixture {selection: selected, programs: loaded}
     })
 }

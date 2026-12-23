@@ -1,7 +1,7 @@
 //! 「これと同名を除く」 in current-turn movement history: saved subject names against the holder's
 //! names as they are when the query is read.
 use super::*;
-use sve_engine::game::internal::{InputDomain, ResumeStage};
+use sve_engine::game::internal::InputDomain;
 
 const ALIAS: &str = "unit-spell";
 
@@ -74,12 +74,6 @@ fn board(reader_alias: bool, silenced: bool) -> (Game, AbilityId, AbilityId) {
     (game, ids.0, ids.1)
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn return_subject(game: &mut Game, ability: AbilityId) {
     let CardPlay::Awaiting(question) = game
         .activate_internal_card("reader", ability, PlayerId { seat: 1 })
@@ -98,7 +92,7 @@ fn return_subject(game: &mut Game, ability: AbilityId) {
         )
         .unwrap(),
     );
-    settle(game);
+    finish_checks(game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["hand"],
         json!(["subject"]),
@@ -113,7 +107,7 @@ fn counted(reader_alias: bool, silenced: bool) -> u64 {
         game.activate_internal_card("reader", count, PlayerId { seat: 1 })
             .unwrap(),
     );
-    settle(&mut game);
+    finish_checks(&mut game);
     game.projection(View::Referee).unwrap()["P1"]["leader"]["life"]
         .as_u64()
         .unwrap()
@@ -222,7 +216,7 @@ fn played_holder_cost(silenced_in_hand: bool, holder_alias: bool) -> u64 {
         )
         .unwrap(),
     );
-    settle(&mut game);
+    finish_checks(&mut game);
     let before = game.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
         .as_u64()
         .unwrap();

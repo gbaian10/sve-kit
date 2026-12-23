@@ -56,12 +56,6 @@ fn handles(choice: &DecisionView, card: &str) -> Vec<u64> {
         .collect()
 }
 
-fn settle(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn finish(board: &mut Game, choice: &DecisionView, picked: Vec<u64>) {
     let play = board
         .answer_internal_card(choice.actor, choice.token, Answer::Targets(picked))
@@ -85,7 +79,7 @@ fn finish(board: &mut Game, choice: &DecisionView, picked: Vec<u64>) {
         | CardPlay::Continued(_)
         | CardPlay::GameEnded(_) => panic!("Look must finish after ordering its remainder"),
     }
-    settle(board);
+    finish_checks(board);
 }
 
 #[test]
@@ -216,7 +210,7 @@ fn bp12_037_reveals_wizard_groups_then_moves_a_hand_spell_to_ex_with_a_turn_disc
             .answer_internal_card(hand.actor, hand.token, Answer::Targets(picked))
             .unwrap(),
     );
-    settle(&mut board);
+    finish_checks(&mut board);
     let before = board.projection(View::Referee).unwrap();
     assert_eq!(before["P1"]["ex"], json!(["spell"]));
     assert_eq!(before["objects"]["source"]["acted"], true);
@@ -235,7 +229,7 @@ fn bp12_037_reveals_wizard_groups_then_moves_a_hand_spell_to_ex_with_a_turn_disc
 }
 
 fn resolve_pris(board: &mut Game) {
-    settle(board);
+    finish_checks(board);
     let pending = board.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &pending.domain else {
         panic!("played-card trigger")
@@ -268,7 +262,7 @@ fn resolve_pris(board: &mut Game) {
             )
             .unwrap(),
     );
-    settle(board);
+    finish_checks(board);
 }
 
 #[test]

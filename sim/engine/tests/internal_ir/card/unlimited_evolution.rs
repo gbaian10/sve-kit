@@ -93,18 +93,12 @@ fn evolve(game: &mut Game, source: &str, form: &str) -> Result<Step> {
     )
 }
 
-fn checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 #[test]
 fn native_field_aura_allows_repeated_intrinsic_evolution_without_refunding_each_payment() {
     let (mut game, _) = fixture("field", "P1", false);
     for (source, form) in [("s", "e"), ("u", "e2")] {
         assert_eq!(evolve(&mut game, source, form).unwrap().outcome, "resolved");
-        checks(&mut game);
+        finish_checks(&mut game);
     }
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(
@@ -135,7 +129,7 @@ fn another_player_nonfield_or_silenced_aura_never_relaxes_the_limit() {
     ] {
         let (mut game, _) = fixture(zone, seat, silenced);
         evolve(&mut game, "s", "e").unwrap();
-        checks(&mut game);
+        finish_checks(&mut game);
         let before = game.projection(View::Referee).unwrap();
         assert_eq!(
             evolve(&mut game, "u", "e2").unwrap().outcome,
@@ -153,12 +147,12 @@ fn another_player_nonfield_or_silenced_aura_never_relaxes_the_limit() {
 fn removing_the_provider_restores_the_limit_and_preserves_the_used_turn_count() {
     let (mut game, id) = fixture("field", "P1", false);
     evolve(&mut game, "s", "e").unwrap();
-    checks(&mut game);
+    finish_checks(&mut game);
     resolved(
         game.activate_internal_card("aura", id, PlayerId { seat: 1 })
             .unwrap(),
     );
-    checks(&mut game);
+    finish_checks(&mut game);
     let before = game.projection(View::Referee).unwrap();
     assert_eq!(
         evolve(&mut game, "u", "e2").unwrap().outcome,

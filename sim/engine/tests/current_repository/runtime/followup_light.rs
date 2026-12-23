@@ -106,12 +106,12 @@ fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {
 fn trigger(game: &mut Game, card: &str) -> Activation {
     let play = pending(game, card);
     let outcome = resolved(finish(game, play));
-    checks(game);
+    finish_checks(game);
     outcome
 }
 fn settle(game: &mut Game) {
     loop {
-        checks(game);
+        finish_checks(game);
         let Some(question) = game.internal_pending_choice().unwrap() else {
             break;
         };
@@ -153,7 +153,7 @@ fn activate(game: &mut Game, source: &str, card: &str) {
         .activate_internal_card(source, activation(card), PlayerId { seat: 1 })
         .unwrap();
     resolved(finish(game, play));
-    checks(game);
+    finish_checks(game);
 }
 fn forbidden(game: &mut Game, card: &str) {
     let error = game

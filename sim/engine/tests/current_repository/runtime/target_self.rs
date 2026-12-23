@@ -1,11 +1,5 @@
 use super::*;
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn finish(board: &mut Game, mut play: CardPlay) -> usize {
     let mut targets = 0_usize;
     while let CardPlay::Awaiting(q) = play {
@@ -26,14 +20,14 @@ fn finish(board: &mut Game, mut play: CardPlay) -> usize {
             .answer_internal_card(q.actor, q.token, answer)
             .unwrap();
     }
-    checks(board);
+    finish_checks(board);
     targets
 }
 
 fn settle(board: &mut Game) -> usize {
     let mut targets = 0_usize;
     loop {
-        checks(board);
+        finish_checks(board);
         let Some(q) = board.internal_pending_choice().unwrap() else {
             return targets;
         };

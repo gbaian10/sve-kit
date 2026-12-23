@@ -1,10 +1,5 @@
 use super::*;
 use alloc::collections::BTreeMap;
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 #[test]
 fn bp05_086_whole_card_can_evolve_by_skipping_its_next_turn_instead_of_four_pp() {
     let mut initial = draw_position();
@@ -39,7 +34,7 @@ fn bp05_086_whole_card_can_evolve_by_skipping_its_next_turn_instead_of_four_pp()
         "cannot-evolve","an invalid form must not schedule a skipped turn");
     assert_eq!(game.internal_rule_action(&json!({"do":"evolve","source":"source","evolve_card":"form","definition":definitions[&2].0,"pay":{"pp":0_u8}})).unwrap().outcome,
         "resolved","the second printed route pays one skipped own turn");
-    finish(&mut game);
+    finish_checks(&mut game);
     while let Some(question) = game.internal_pending_choice().unwrap() {
         let InputDomain::Pending(options) = &question.domain else {
             panic!("evolve-time");
@@ -52,7 +47,7 @@ fn bp05_086_whole_card_can_evolve_by_skipping_its_next_turn_instead_of_four_pp()
             )
             .unwrap(),
         );
-        finish(&mut game);
+        finish_checks(&mut game);
     }
     next_turn(&mut game);
     assert_eq!(

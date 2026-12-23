@@ -24,7 +24,7 @@ fn phoenix_howl_pays_for_its_selected_search_and_grants_rush_to_each_entrant() {
     let chosen = domain.cards.iter().take(2).map(|card| card.handle).collect();
     let answer = Answer::Search(SearchAnswer::Grouped(vec![chosen]));
     drop(resolved(board.answer_internal_card(search.actor, search.token, answer).unwrap()));
-    checks(&mut board);
+    finish_checks(&mut board);
 
     let state = board.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["pp"]["current"], 5_u8);

@@ -14,12 +14,6 @@ fn board(initial: &Value) -> Game {
     )
 }
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn finish(board: &mut Game, mut play: CardPlay, mode: Option<u64>) {
     while let CardPlay::Awaiting(question) = play {
         let answer = match &question.domain {
@@ -63,11 +57,11 @@ fn finish(board: &mut Game, mut play: CardPlay, mode: Option<u64>) {
         !matches!(play, CardPlay::Cancelled),
         "the expected decisions complete the play"
     );
-    checks(board);
+    finish_checks(board);
 }
 
 fn pending(board: &mut Game, number: &str, mode: Option<u64>) {
-    checks(board);
+    finish_checks(board);
     let question = board.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("pending");

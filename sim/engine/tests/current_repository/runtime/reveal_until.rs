@@ -18,12 +18,6 @@ fn board(initial: &Value, random: &Value) -> Game {
     .unwrap()
 }
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn finish(board: &mut Game, mut play: CardPlay, accept_cost: bool, accept_evolution: bool) {
     while let CardPlay::Awaiting(q) = play {
         let answer = match &q.domain {
@@ -66,12 +60,12 @@ fn finish(board: &mut Game, mut play: CardPlay, accept_cost: bool, accept_evolut
             .answer_internal_card(q.actor, q.token, answer)
             .unwrap();
     }
-    checks(board);
+    finish_checks(board);
 }
 
 fn settle(board: &mut Game, accept_cost: bool, accept_evolution: bool) {
     loop {
-        checks(board);
+        finish_checks(board);
         if let Some(q) = board.internal_pending_choice().unwrap() {
             let InputDomain::Pending(options) = &q.domain else {
                 panic!("printed pending ability")

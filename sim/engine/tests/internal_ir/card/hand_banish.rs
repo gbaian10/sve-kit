@@ -65,14 +65,8 @@ fn question(play: CardPlay) -> DecisionView {
     question
 }
 
-fn checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn pending(game: &mut Game, count: usize, event: &str, seat: u32) -> CardPlay {
-    checks(game);
+    finish_checks(game);
     let q = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &q.domain else {
         panic!("pending")
@@ -181,7 +175,7 @@ fn banish_self_to_ex_is_optional_and_respects_capacity() {
             )
             .unwrap(),
         );
-        checks(&mut game);
+        finish_checks(&mut game);
         let after = game.projection(View::Referee).unwrap();
         assert_eq!(
             after["P1"]["banish"],
@@ -254,7 +248,7 @@ fn self_return_does_not_follow_a_later_generation_of_the_same_physical_card() {
     let mut game = prepared(&programs, &initial(1, 1), &Value::Null);
     resolved(pay(&mut game, 1, 1));
     resolved(pending(&mut game, 1, "Banish", 1));
-    checks(&mut game);
+    finish_checks(&mut game);
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["cemetery"], json!(["h0"]));
     assert_eq!(after["P1"]["ex"], json!([]));
@@ -318,7 +312,7 @@ fn a_failure_after_banish_restores_the_hand_pending_and_random_authority() {
     .unwrap_err();
     transactions::assert_reverted_from(&game, &origin, &published);
     assert_eq!(game.projection(View::Referee).unwrap(), before);
-    checks(&mut game);
+    finish_checks(&mut game);
     assert!(game.internal_pending_choice().unwrap().is_none());
     let retry = question(pay(&mut game, 1, 1));
     let InputDomain::Search(domain) = &retry.domain else {

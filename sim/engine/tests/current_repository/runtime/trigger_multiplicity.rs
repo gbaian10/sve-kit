@@ -1,11 +1,5 @@
 use super::*;
 
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn position(providers: usize) -> Value {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["field"] = json!(
@@ -75,7 +69,7 @@ fn bp19_092_whole_card_adds_occurrences_and_preserves_conditional_modes() {
         }
         resolved(play);
         resolved_count += 1;
-        finish(&mut game);
+        finish_checks(&mut game);
     }
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(
@@ -134,7 +128,7 @@ fn bp19_092_also_adds_own_ex_observer_at_opponents_end_with_separate_costs() {
         }
         resolved(play);
         count += 1;
-        finish(&mut game);
+        finish_checks(&mut game);
     }
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(count, 2);

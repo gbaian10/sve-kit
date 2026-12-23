@@ -1,11 +1,6 @@
 use super::union_burst_batch1::{build, enter, finish, pending, position, ub};
 use super::*;
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn activate(game: &mut Game, source: &str, card: &str) -> CardPlay {
     let definition = selection().current[card]
         .program
@@ -25,7 +20,7 @@ fn trigger(game: &mut Game, card: &str) {
         matches!(finish(game, play), CardPlay::Resolved(_)),
         "the printed observer resolves"
     );
-    settle(game);
+    finish_checks(game);
 }
 #[test]
 fn mitsuki_and_ninon_observe_each_others_ub_but_not_their_own() {

@@ -1,11 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{InputDomain, ResumeStage};
-
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
+use sve_engine::game::internal::InputDomain;
 
 fn evolution_catalog(cost: u8, plant: bool) -> Arc<Catalog> {
     let (snapshot, registry, document) = catalog_documents(&json!(cost.to_string()));
@@ -115,7 +109,7 @@ fn evolution_original_cost_intersects_traits_and_keeps_the_original_print() {
             "resolved",
             "the real procedure produces an evolution event"
         );
-        finish(&mut game);
+        finish_checks(&mut game);
         let pending = game.internal_pending_choice().unwrap();
         assert_eq!(
             pending.is_some(),
@@ -134,7 +128,7 @@ fn evolution_original_cost_intersects_traits_and_keeps_the_original_print() {
                 )
                 .unwrap(),
             );
-            finish(&mut game);
+            finish_checks(&mut game);
             assert_eq!(
                 game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
                 21_u8,

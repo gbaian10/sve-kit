@@ -17,7 +17,7 @@ fn question(play: CardPlay) -> DecisionView {
     reason = "Pending card selection is part of the printed scenario protocol."
 )]
 fn pending(game: &mut Game, printing: &str) -> CardPlay {
-    checks(game);
+    finish_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("one printed pending ability")
@@ -63,7 +63,7 @@ fn finish(game: &mut Game, mut play: CardPlay) {
             .unwrap();
     }
     resolved(play);
-    checks(game);
+    finish_checks(game);
 }
 
 fn start(game: &mut Game) -> DecisionView {

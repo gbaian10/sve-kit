@@ -77,18 +77,12 @@ fn fixture_for_discarder(
     game
 }
 
-fn finish_check(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 #[expect(
     clippy::panic,
     reason = "An unexpected domain invalidates the pending authority scenario."
 )]
 fn take_one(game: &mut Game, expected: usize) -> CardPlay {
-    finish_check(game);
+    finish_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("discard pending options")
@@ -142,7 +136,7 @@ fn discard_headers_filter_the_discarded_cards_kind_before_it_leaves() {
             resolve_one(&mut game, 2);
             resolve_one(&mut game, 1);
         }
-        finish_check(&mut game);
+        finish_checks(&mut game);
         assert!(game.internal_pending_choice().unwrap().is_none(), "{kind}");
         assert_eq!(
             game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
@@ -170,7 +164,7 @@ fn ordinary_private_hand_banish_does_not_produce_a_discard_occurrence() {
         game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0]))
             .unwrap(),
     );
-    finish_check(&mut game);
+    finish_checks(&mut game);
     assert!(game.internal_pending_choice().unwrap().is_none());
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
@@ -225,7 +219,7 @@ fn simultaneous_discards_trigger_twice_but_the_source_can_act_to_pay_only_once()
     if !matches!(second, CardPlay::Cancelled) {
         resolved(second);
     }
-    finish_check(&mut game);
+    finish_checks(&mut game);
     assert!(game.internal_pending_choice().unwrap().is_none());
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["leader"]["life"], 21_u8);
@@ -275,7 +269,7 @@ fn opponent_chosen_discard_keeps_the_choice_private_to_the_discarder() {
             .unwrap(),
     );
     resolve_one(&mut game, 1);
-    finish_check(&mut game);
+    finish_checks(&mut game);
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["cemetery"], json!(["h0"]));
     assert_eq!(state["P1"]["hand"], json!(["h1"]));
@@ -309,7 +303,7 @@ fn discard_during_uses_the_active_player_independently_of_discarder_and_cause() 
                     resolve_one(&mut game, 2);
                     resolve_one(&mut game, 1);
                 }
-                finish_check(&mut game);
+                finish_checks(&mut game);
                 assert!(game.internal_pending_choice().unwrap().is_none());
                 assert_eq!(
                     game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
@@ -345,7 +339,7 @@ fn per_batch_discards_aggregate_per_source_and_empty_followup_discards_do_not_tr
             for remaining in (1..=count).rev() {
                 resolve_one(&mut game, remaining);
             }
-            finish_check(&mut game);
+            finish_checks(&mut game);
             assert!(game.internal_pending_choice().unwrap().is_none());
             assert_eq!(
                 game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
@@ -385,7 +379,7 @@ fn separate_discard_instructions_in_one_execution_remain_separate_batches() {
     resolved(outcome);
     resolve_one(&mut game, 2);
     resolve_one(&mut game, 1);
-    finish_check(&mut game);
+    finish_checks(&mut game);
     assert!(game.internal_pending_choice().unwrap().is_none());
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
@@ -497,7 +491,7 @@ fn batch_deduplication_precedes_each_sources_once_per_turn_quota() {
         for remaining in (1..=usize::try_from(observers).unwrap()).rev() {
             resolve_one(&mut board, remaining);
         }
-        finish_check(&mut board);
+        finish_checks(&mut board);
         assert!(
             board.internal_pending_choice().unwrap().is_none(),
             "two facts per source must not create a quota choice before batch deduplication"

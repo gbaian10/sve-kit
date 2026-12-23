@@ -2,7 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn pending(game: &mut Game, printing: &str, event: Option<&str>) -> CardPlay {
-    checks(game);
+    finish_checks(game);
     let q = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &q.domain else {
         panic!("pending")
@@ -65,7 +65,7 @@ fn finish(game: &mut Game, mut play: CardPlay, selected: Option<&str>) {
     if !matches!(play, CardPlay::Entered(_)) {
         resolved(play);
     }
-    checks(game);
+    finish_checks(game);
 }
 
 fn position(printing: &str) -> Value {
@@ -194,11 +194,11 @@ fn all_four_printings_trigger_from_the_rule_hand_limit_discard() {
         let mut game = game(&initial);
         game.internal_rule_action(&json!({"do":"end-phase"}))
             .unwrap();
-        checks(&mut game);
+        finish_checks(&mut game);
         while let Some(q) = game.internal_quick_choice().unwrap() {
             game.answer_internal_card(q.actor, q.token, Answer::Quick(None))
                 .unwrap();
-            checks(&mut game);
+            finish_checks(&mut game);
         }
         game.internal_rule_action(&json!({"do":"end-discard","select":["fuel"]}))
             .unwrap();

@@ -16,12 +16,6 @@ fn position() -> Value {
     initial
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn take_pending(game: &mut Game, card: &str) -> CardPlay {
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
@@ -46,7 +40,7 @@ fn play(game: &mut Game, pay: bool) {
         matches!(entry, CardPlay::Entered(_)),
         "BP21-040 enters before its Fanfare"
     );
-    settle(game);
+    finish_checks(game);
     let mut outcome = take_pending(game, "BP21-040");
     while let CardPlay::Awaiting(question) = outcome {
         let answer = match &question.domain {
@@ -78,21 +72,21 @@ fn play(game: &mut Game, pay: bool) {
             .answer_internal_card(question.actor, question.token, answer)
             .unwrap();
     }
-    settle(game);
+    finish_checks(game);
 }
 
 /// Moves to the own End phase and resolves BP21-040 against the opposing leader.
 fn end_phase(game: &mut Game) {
     game.internal_rule_action(&json!({"do":"end-phase"}))
         .unwrap();
-    settle(game);
+    finish_checks(game);
     while game.internal_pending_choice().unwrap().is_none() {
         let Some(window) = game.internal_quick_choice().unwrap() else {
             break;
         };
         game.answer_internal_card(window.actor, window.token, Answer::Quick(None))
             .unwrap();
-        settle(game);
+        finish_checks(game);
     }
     let CardPlay::Awaiting(question) = take_pending(game, "BP21-040") else {
         panic!("the End-phase target is chosen before the condition");
@@ -109,7 +103,7 @@ fn end_phase(game: &mut Game) {
         )
         .unwrap(),
     );
-    settle(game);
+    finish_checks(game);
 }
 
 #[test]

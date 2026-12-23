@@ -27,7 +27,7 @@ fn trigger_mode(game: &mut Game, card: &str, mode: ModeId) {
         .answer_internal_card(q.actor, q.token, Answer::Pending(chosen.handle))
         .unwrap();
     finish_mode(game, step, mode);
-    checks(game);
+    finish_checks(game);
 }
 
 fn quick_pass(game: &mut Game) {

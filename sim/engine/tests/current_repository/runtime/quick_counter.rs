@@ -151,12 +151,6 @@ fn finish(game: &mut Game, mut play: CardPlay) {
     );
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn quick(game: &mut Game) -> (DecisionView, Vec<QuickOption>) {
     let q = game.internal_quick_choice().unwrap().unwrap();
     let InputDomain::Quick { options, .. } = &q.domain else {
@@ -282,7 +276,7 @@ fn use_oz(game: &mut Game, id: &str) {
         .activate_internal_card(id, definition("BP03-038", 2), PlayerId { seat: 1 })
         .unwrap();
     finish(game, play);
-    settle(game);
+    finish_checks(game);
 }
 
 fn end_turn(game: &mut Game) {
@@ -327,7 +321,7 @@ fn oz_printed_quota_is_per_source_and_both_turns_effect_play_consumes_next_spell
         )
         .unwrap();
     finish(&mut game, played);
-    settle(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
         10_u8
@@ -336,7 +330,7 @@ fn oz_printed_quota_is_per_source_and_both_turns_effect_play_consumes_next_spell
         .play_internal_card("held-spell", PlayerId { seat: 1 })
         .unwrap();
     finish(&mut game, held_play);
-    settle(&mut game);
+    finish_checks(&mut game);
     let price = fixture().spell_price;
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
@@ -361,7 +355,7 @@ fn oz_printed_quota_is_per_source_and_both_turns_effect_play_consumes_next_spell
         .answer_internal_card(q.actor, q.token, Answer::Quick(Some(options[0].handle)))
         .unwrap();
     finish(&mut game, enemy_play);
-    settle(&mut game);
+    finish_checks(&mut game);
     let (followup, remaining) = quick(&mut game);
     assert_eq!(
         remaining.len(),
@@ -379,7 +373,7 @@ fn oz_printed_quota_is_per_source_and_both_turns_effect_play_consumes_next_spell
         .play_internal_card("later-spell", PlayerId { seat: 1 })
         .unwrap();
     finish(&mut game, later_play);
-    settle(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
         pp_before - price,

@@ -29,7 +29,7 @@ fn corpses_paid_to_each_invasion_mode_supply_their_own_attack() {
     let play = choose_card_by_number(&mut game, play, "BP01-117");
     let play = choose_card_by_number(&mut game, play, "BP18-005");
     drop(accept(&mut game, play));
-    checks(&mut game);
+    finish_checks(&mut game);
 
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["objects"]["first"]["damage"], 4_i64);

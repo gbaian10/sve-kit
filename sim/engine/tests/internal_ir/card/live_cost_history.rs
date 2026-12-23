@@ -1,11 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{InputDomain, ResumeStage};
-
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
+use sve_engine::game::internal::InputDomain;
 
 #[test]
 fn installed_cost_rechecks_current_history_after_the_original_provider_leaves() {
@@ -80,14 +74,14 @@ fn installed_cost_rechecks_current_history_after_the_original_provider_leaves() 
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["cemetery"],
         json!(["s"])
     );
     for id in ["first", "second"] {
         resolved(game.play_internal_card(id, PlayerId { seat: 1 }).unwrap());
-        finish(&mut game);
+        finish_checks(&mut game);
     }
     assert!(matches!(
         game.play_internal_card("target", PlayerId { seat: 1 })

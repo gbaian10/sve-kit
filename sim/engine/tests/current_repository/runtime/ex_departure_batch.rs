@@ -1,9 +1,4 @@
 use super::*;
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 #[test]
 fn bp22_017_whole_card_creates_the_committed_departure_count_and_uses_one_turn_quota() {
     let mut initial = draw_position();
@@ -28,7 +23,7 @@ fn bp22_017_whole_card_creates_the_committed_departure_count_and_uses_one_turn_q
     };
     let mut game = with_producer(&initial, Action::Banish { objects });
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("native departure trigger");
@@ -46,7 +41,7 @@ fn bp22_017_whole_card_creates_the_committed_departure_count_and_uses_one_turn_q
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(
         after["P1"]["ex"].as_array().unwrap().len(),
@@ -58,7 +53,7 @@ fn bp22_017_whole_card_creates_the_committed_departure_count_and_uses_one_turn_q
         "foreign EX departures do not add to the count"
     );
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         game.internal_pending_choice().unwrap().is_none(),
         "the same source instance has consumed this turn's quota"

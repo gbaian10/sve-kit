@@ -54,11 +54,6 @@ fn loaded(count: usize) -> (Game, WellFormedCardProgram, AbilityId) {
     game.load_internal_card("unit-amulet", producer).unwrap();
     (game, program, producer.card().abilities[0].node.id)
 }
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn activate(game: &mut Game, program: &WellFormedCardProgram, index: usize) -> CardPlay {
     let result = game
         .activate_internal_card(
@@ -67,7 +62,7 @@ fn activate(game: &mut Game, program: &WellFormedCardProgram, index: usize) -> C
             PlayerId { seat: 1 },
         )
         .unwrap();
-    finish(game);
+    finish_checks(game);
     result
 }
 #[test]
@@ -97,7 +92,7 @@ fn victory_prevention_crosses_zero_once_and_resolves_every_guardian_after_both_c
                 )
                 .unwrap(),
             );
-            finish(&mut game);
+            finish_checks(&mut game);
             remaining -= 1;
         }
         assert_eq!(remaining, 0);
@@ -108,7 +103,7 @@ fn victory_prevention_crosses_zero_once_and_resolves_every_guardian_after_both_c
         assert_ne!(state["game"]["ended"], true);
         game.activate_internal_card("producer", producer, PlayerId { seat: 1 })
             .unwrap();
-        finish(&mut game);
+        finish_checks(&mut game);
         assert_eq!(
             game.projection(View::Referee).unwrap()["game"]["winner"],
             "P2"

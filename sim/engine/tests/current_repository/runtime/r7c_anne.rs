@@ -32,12 +32,6 @@ fn awaiting(play: CardPlay) -> DecisionView {
     question
 }
 
-fn checks(board: &mut Game) {
-    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        board.resume_internal_card().unwrap();
-    }
-}
-
 fn finish(board: &mut Game, mut play: CardPlay, accept: bool, fuel: bool) {
     while let CardPlay::Awaiting(q) = play {
         let answer = match &q.domain {
@@ -68,7 +62,7 @@ fn finish(board: &mut Game, mut play: CardPlay, accept: bool, fuel: bool) {
             "declined or impossible required Fanfare costs cancel its occurrence"
         );
     }
-    checks(board);
+    finish_checks(board);
 }
 
 #[test]
@@ -152,7 +146,7 @@ fn anne_all_printings_pay_normal_blast_cost_and_return_it_face_up() {
                     .count(),
                 usize::from(played)
             );
-            checks(&mut board);
+            finish_checks(&mut board);
             let before_direct = format!("{board:?}");
             board.play_internal_card("blast", PLAYER).unwrap_err();
             assert_eq!(

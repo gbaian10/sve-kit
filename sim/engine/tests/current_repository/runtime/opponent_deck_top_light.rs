@@ -36,14 +36,8 @@ fn finish(game: &mut Game, mut play: CardPlay) {
     }
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn triggers(game: &mut Game) {
-    settle(game);
+    finish_checks(game);
     while let Some(question) = game.internal_pending_choice().unwrap() {
         let InputDomain::Pending(options) = &question.domain else {
             panic!("pending ability expected")
@@ -56,7 +50,7 @@ fn triggers(game: &mut Game) {
             )
             .unwrap();
         finish(game, step);
-        settle(game);
+        finish_checks(game);
     }
 }
 

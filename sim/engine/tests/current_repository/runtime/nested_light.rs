@@ -100,7 +100,7 @@ fn finish(game: &mut Game, mut play: CardPlay, mode: u64) -> CardPlay {
 fn trigger(game: &mut Game, card: &str, mode: u64) -> Activation {
     let play = pending(game, card);
     let outcome = resolved(finish(game, play, mode));
-    checks(game);
+    finish_checks(game);
     outcome
 }
 fn evolve(game: &mut Game, pp: u8) {

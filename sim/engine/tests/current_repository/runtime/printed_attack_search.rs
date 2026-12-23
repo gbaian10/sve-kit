@@ -20,7 +20,7 @@ fn hotaru_searches_for_exactly_one_printed_attack_when_she_evolves() {
             .outcome,
         "resolved"
     );
-    checks(&mut board);
+    finish_checks(&mut board);
     let pending = board.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &pending.domain else {
         panic!("evolution trigger");

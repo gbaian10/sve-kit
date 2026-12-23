@@ -1,10 +1,5 @@
 use super::*;
 use sve_engine::game::internal::SearchAnswer;
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn resolve(game: &mut Game, mut play: CardPlay) {
     while let CardPlay::Awaiting(question) = play {
         let answer = match &question.domain {
@@ -22,10 +17,10 @@ fn resolve(game: &mut Game, mut play: CardPlay) {
             .answer_internal_card(question.actor, question.token, answer)
             .unwrap();
     }
-    finish(game);
+    finish_checks(game);
 }
 fn pending(game: &mut Game) {
-    finish(game);
+    finish_checks(game);
     while let Some(question) = game.internal_pending_choice().unwrap() {
         let InputDomain::Pending(options) = &question.domain else {
             panic!("printed pending");
@@ -96,7 +91,7 @@ fn bp18_027_whole_card_shares_its_entry_and_evolution_observer_without_duplicati
         "evolution fires the same observer once"
     );
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         game.projection(View::Referee).unwrap()["P1"]["field"]
             .as_array()

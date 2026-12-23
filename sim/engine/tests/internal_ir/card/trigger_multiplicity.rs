@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{Answer, InputDomain, ResumeStage};
+use sve_engine::game::internal::{Answer, InputDomain};
 
 fn program(depart: bool, phase: &str) -> WellFormedCardProgram {
     program_at(depart, phase, "self")
@@ -32,12 +32,6 @@ pub(super) fn program_at(depart: bool, phase: &str, whose: &str) -> WellFormedCa
         .unwrap()
         .remove("unit-follower")
         .unwrap()
-}
-
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
 }
 
 #[test]
@@ -102,7 +96,7 @@ fn phase_multiplicity_is_additive_live_and_keeps_original_sources_after_departur
             );
             assert_eq!(activation.source.controller, PlayerId { seat: 1 });
             sources.push(activation.source.holder);
-            finish(&mut game);
+            finish_checks(&mut game);
         }
         assert_eq!(sources.len(), expected);
         let view = game.projection(View::Referee).unwrap();

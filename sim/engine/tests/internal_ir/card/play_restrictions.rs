@@ -71,13 +71,13 @@ fn played_name_restriction_checks_prior_commits_and_keeps_names_after_ability_lo
             .play_internal_card("s", PlayerId { seat: 1 })
             .unwrap(),
     );
-    finish_play_timing(&mut ordinary);
+    finish_checks(&mut ordinary);
     assert!(matches!(
         game.play_internal_card("first", PlayerId { seat: 1 })
             .unwrap(),
         CardPlay::Entered(_)
     ));
-    finish_play_timing(&mut game);
+    finish_checks(&mut game);
     let loss = follower
         .card()
         .abilities
@@ -90,7 +90,7 @@ fn played_name_restriction_checks_prior_commits_and_keeps_names_after_ability_lo
         game.activate_internal_card("first", loss, PlayerId { seat: 1 })
             .unwrap(),
     );
-    finish_play_timing(&mut game);
+    finish_checks(&mut game);
     let before = format!("{game:?}");
     let error = game
         .play_internal_card("s", PlayerId { seat: 1 })
@@ -301,12 +301,6 @@ fn cemetery_game(zone: &str, permitted: bool) -> Game {
     game
 }
 
-fn finish_play_timing(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 #[test]
 fn conditional_cemetery_permission_preserves_hand_and_ex_but_does_not_grant_other_cards() {
     for zone in ["hand", "ex"] {
@@ -316,7 +310,7 @@ fn conditional_cemetery_permission_preserves_hand_and_ex_but_does_not_grant_othe
                 .unwrap(),
             CardPlay::Entered(_)
         ));
-        finish_play_timing(&mut game);
+        finish_checks(&mut game);
         assert_eq!(
             game.projection(View::Referee).unwrap()["P1"]["field"],
             json!(["may"])
@@ -329,7 +323,7 @@ fn conditional_cemetery_permission_preserves_hand_and_ex_but_does_not_grant_othe
                 .play_internal_card(holder, PlayerId { seat: 1 })
                 .unwrap(),
         );
-        finish_play_timing(&mut unpermitted);
+        finish_checks(&mut unpermitted);
     }
     let before = format!("{unpermitted:?}");
     unpermitted

@@ -63,12 +63,6 @@ fn finish(game: &mut Game, mut play: CardPlay, accepted: bool) -> Result<CardPla
     Ok(play)
 }
 
-fn settle(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn payments(result: &Activation) -> Vec<&PaymentEvent> {
     result
         .progress
@@ -179,7 +173,7 @@ fn every_admitted_stack_seed_and_reprint_can_transfer_all_counters_to_another_ac
             payments(&result).is_empty(),
             "counter transfer is not Earth Rite payment"
         );
-        settle(&mut game);
+        finish_checks(&mut game);
         let after = game.projection(View::Referee).unwrap();
         if card.contains("-T") {
             assert_eq!(after["P1"]["cemetery"], json!([]));
@@ -278,7 +272,7 @@ fn zero_stack_increase_does_not_select_or_create_even_on_a_full_field() {
         )
         .unwrap(),
     );
-    settle(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["field"]
             .as_array()
@@ -303,7 +297,7 @@ fn bp01_063_earth_payment_frees_the_fourth_slot_before_creating_both_defenders()
             .unwrap();
         let result = resolved(finish(&mut game, play, true).unwrap());
         assert_eq!(payments(&result).len(), 1);
-        settle(&mut game);
+        finish_checks(&mut game);
         let view = game.projection(View::Referee).unwrap();
         let field = view["P1"]["field"].as_array().unwrap();
         assert_eq!(field.len(), 5);
@@ -343,7 +337,7 @@ fn unaffordable_optional_earth_rite_restores_the_fanfare_and_allows_declining_on
             .unwrap(),
         CardPlay::Entered(_)
     ));
-    settle(&mut game);
+    finish_checks(&mut game);
     let before = game.projection(View::Referee).unwrap();
     for pay in [true, false] {
         let pending = game.internal_pending_choice().unwrap().unwrap();
@@ -362,7 +356,7 @@ fn unaffordable_optional_earth_rite_restores_the_fanfare_and_allows_declining_on
             outcome.expect_err("the opponent's and EX Stack cannot pay optional Earth Rite");
         } else {
             resolved(outcome.unwrap());
-            settle(&mut game);
+            finish_checks(&mut game);
         }
         let view = game.projection(View::Referee).unwrap();
         assert_eq!(view["P1"]["pp"], before["P1"]["pp"]);
@@ -426,7 +420,7 @@ fn a_counter_transfer_states_both_counts_before_and_after() {
         )
         .unwrap(),
     ));
-    settle(&mut game);
+    finish_checks(&mut game);
     game.advance_player_input();
     let moved = |before, after: i64| NumberFacet {
         stat: None,

@@ -297,6 +297,12 @@ mod ride;
 #[path = "card/amulet.rs"]
 mod amulet;
 
+fn finish_checks(game: &mut Game) {
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+}
+
 fn locate_steps(steps: &mut [Located<Node>], span: &SourceSpan, origin: &AbilitySource) {
     history_fixture::locate_steps(steps, span, origin);
 }

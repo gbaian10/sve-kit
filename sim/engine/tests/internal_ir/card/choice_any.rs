@@ -75,12 +75,6 @@ fn activate(game: &mut Game, programs: &BTreeMap<String, WellFormedCardProgram>)
         .unwrap(),
     )
 }
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 #[test]
 fn choice_any_accepts_one_or_all_but_not_zero_and_executes_in_printed_order_with_normal_payment() {
     // R-0015 (EN Q2451): "any number instead" widens the maximum; at least one mode remains.
@@ -119,7 +113,7 @@ fn choice_any_accepts_one_or_all_but_not_zero_and_executes_in_printed_order_with
             )
             .unwrap(),
         );
-        finish(&mut game);
+        finish_checks(&mut game);
         let after = game.projection(View::Referee).unwrap();
         assert_eq!(after["P1"]["pp"]["current"], 2);
         assert_eq!(
@@ -159,7 +153,7 @@ fn choice_any_ignores_opponents_field_and_suppressed_sources_then_expires_on_lea
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let question = activate(&mut game, &programs);
     let InputDomain::Modes {
         cardinality, count, ..
@@ -236,7 +230,7 @@ fn choice_any_keeps_only_legal_modes_and_cannot_forge_a_banned_mode() {
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
         2
@@ -264,7 +258,7 @@ fn choice_any_quick_preflight_cannot_play_when_every_mode_lacks_a_target() {
         let mut game = game(&programs, &initial);
         game.internal_rule_action(&json!({"do":"end-phase"}))
             .unwrap();
-        finish(&mut game);
+        finish_checks(&mut game);
         let question = game.internal_quick_choice().unwrap().unwrap();
         let InputDomain::Quick { options, .. } = &question.domain else {
             panic!("Quick")
@@ -312,7 +306,7 @@ fn choice_any_does_not_expand_an_original_zero_count() {
             .unwrap(),
         CardPlay::Entered(_)
     ));
-    finish(&mut game);
+    finish_checks(&mut game);
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
         panic!("fanfare")
@@ -325,7 +319,7 @@ fn choice_any_does_not_expand_an_original_zero_count() {
         )
         .unwrap(),
     );
-    finish(&mut game);
+    finish_checks(&mut game);
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["leader"]["life"], 20);
     assert_eq!(after["P1"]["pp"]["current"], 2);

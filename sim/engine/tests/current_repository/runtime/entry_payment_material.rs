@@ -18,11 +18,11 @@ fn phantom_blaster_dragon_evolves_after_paying_with_an_evolved_blaster_dark() {
         let play = game.play_internal_card("source", actor()).unwrap();
         let play = choose_card_by_number(&mut game, play, "CP03-086");
         assert!(matches!(accept(&mut game, play), CardPlay::Entered(_)));
-        checks(&mut game);
+        finish_checks(&mut game);
         let fanfare = resolve_pending_card(&mut game, "CP03-084");
         let fanfare = choose_card_by_number(&mut game, fanfare, "CP03-085");
         drop(accept(&mut game, fanfare));
-        checks(&mut game);
+        finish_checks(&mut game);
 
         let after = game.projection(View::Referee).unwrap();
         let destination = if replaced { "banish" } else { "cemetery" };
@@ -64,7 +64,7 @@ fn phantom_blaster_dragon_can_pay_with_a_follower_who_has_ridden() {
         )
         .unwrap();
     resolved(played);
-    checks(&mut game);
+    finish_checks(&mut game);
     let drive_gained = resolve_pending_card(&mut game, "CP03-P58");
     if let CardPlay::Awaiting(choice) = drive_gained {
         resolved(
@@ -74,7 +74,7 @@ fn phantom_blaster_dragon_can_pay_with_a_follower_who_has_ridden() {
     } else {
         resolved(drive_gained);
     }
-    checks(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["drive"],
         json!(["point"])

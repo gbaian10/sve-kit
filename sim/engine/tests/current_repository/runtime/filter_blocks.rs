@@ -1,6 +1,5 @@
 //! Posture, evolution, entry-turn, power and exclusion filters on printed cards.
 use super::*;
-use std::{fs::read_to_string, path::PathBuf};
 use sve_engine::game::internal::SearchAnswer;
 
 pub(super) struct Fixture {
@@ -64,22 +63,7 @@ pub(super) fn fixture() -> &'static Fixture {
                 .unwrap(),
             ));
         }
-        let mut rules: Value = serde_saphyr::from_str(
-            &read_to_string(
-                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../authored/rules/engine/index.yaml"),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        rules["input"]["snapshot_sha256"] = json!(rule_fixtures::hash(snapshot.as_bytes()));
-        let selection = repository::select_with_rules(
-            &snapshot,
-            &keywords,
-            &input,
-            &rules.to_string(),
-        )
-        .unwrap();
+        let selection = repository::selection_with_rules_from(&snapshot, &keywords, &input);
         Fixture {
             selection,
             programs,

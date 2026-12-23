@@ -38,12 +38,6 @@ fn catalog_with_leaf() -> Arc<Catalog> {
     )
 }
 
-fn checks(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn nested_board() -> (Game, AbilityId) {
     use alloc::collections::BTreeMap;
     let mut tree = ordinal_tree();
@@ -120,7 +114,7 @@ fn the_third_play_stays_pending_after_its_body_plays_a_fourth_spell() {
     let (mut game, reader) = nested_board();
     for id in ["first", "second"] {
         resolved(game.play_internal_card(id, PlayerId { seat: 1 }).unwrap());
-        checks(&mut game);
+        finish_checks(&mut game);
         assert!(game.internal_pending_choice().unwrap().is_none());
     }
     let CardPlay::Awaiting(target) = game
@@ -133,7 +127,7 @@ fn the_third_play_stays_pending_after_its_body_plays_a_fourth_spell() {
         game.answer_internal_card(target.actor, target.token, Answer::Targets(vec![0]))
             .unwrap(),
     );
-    checks(&mut game);
+    finish_checks(&mut game);
     let pending = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &pending.domain else {
         panic!("ordinal pending");
@@ -147,7 +141,7 @@ fn the_third_play_stays_pending_after_its_body_plays_a_fourth_spell() {
         )
         .unwrap(),
     );
-    checks(&mut game);
+    finish_checks(&mut game);
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
         11
@@ -319,7 +313,7 @@ fn first_matching_discounts_stack_in_opponent_quick_at_zero_pp_and_stop_after_on
                 )
                 .unwrap(),
             );
-            checks(&mut game);
+            finish_checks(&mut game);
             let next = game.internal_quick_choice().unwrap().unwrap();
             let InputDomain::Quick { options, .. } = &next.domain else {
                 panic!("next Quick");

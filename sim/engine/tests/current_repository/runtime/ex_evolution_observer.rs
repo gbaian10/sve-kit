@@ -1,9 +1,4 @@
 use super::*;
-fn finish(game: &mut Game) {
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-}
 fn resolve(game: &mut Game, mut play: CardPlay) {
     while let CardPlay::Awaiting(question) = play {
         let answer = match &question.domain {
@@ -24,10 +19,10 @@ fn resolve(game: &mut Game, mut play: CardPlay) {
             .unwrap();
     }
     resolved(play);
-    finish(game);
+    finish_checks(game);
 }
 fn drain(game: &mut Game) {
-    finish(game);
+    finish_checks(game);
     while let Some(question) = game.internal_pending_choice().unwrap() {
         let InputDomain::Pending(options) = &question.domain else {
             panic!("native pending");
@@ -124,7 +119,7 @@ fn bp15_021_whole_card_returns_by_lastword_then_observes_two_evolutions_from_ex(
         "EX-to-field carry preserves the two counters"
     );
     activate(&mut game, "P1");
-    finish(&mut game);
+    finish_checks(&mut game);
     assert!(
         game.internal_pending_choice().unwrap().is_none(),
         "the evolved print has its own abilities and does not inherit the base Lastword"

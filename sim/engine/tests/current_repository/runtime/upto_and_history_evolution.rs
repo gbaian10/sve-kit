@@ -75,7 +75,7 @@ fn trigger_mode(game: &mut Game, card: &str, mode: ModeId) {
         .answer_internal_card(q.actor, q.token, Answer::Pending(chosen.handle))
         .unwrap();
     finish_mode(game, step, mode);
-    checks(game);
+    finish_checks(game);
 }
 
 fn evolution_position(base: &str, form: &str) -> Value {
@@ -96,7 +96,7 @@ fn evolve_source(game: &mut Game, pp: u8) {
         "resolved",
         "The printed evolution is legal in this position"
     );
-    checks(game);
+    finish_checks(game);
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn bp13_020_counts_the_follower_just_destroyed_and_requires_ten_levion_to_stand(
                 .answer_internal_card(q.actor, q.token, Answer::Quick(None))
                 .unwrap();
             finish(&mut game, step);
-            checks(&mut game);
+            finish_checks(&mut game);
         }
         let ability = selection().current["BP13-020"]
             .program
@@ -197,7 +197,7 @@ fn bp18_014_requires_a_real_prior_effect_evolution_and_then_evolves_for_zero_pp(
         10_u8
     );
     activate(&mut game, "P1");
-    checks(&mut game);
+    finish_checks(&mut game);
     trigger(&mut game, "BP06-005");
     trigger(&mut game, "BP06-006");
     evolve_source(&mut game, 0);
