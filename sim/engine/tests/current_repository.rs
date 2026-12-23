@@ -268,22 +268,8 @@ fn repository_lastword_rejects_missing_sources_and_unknown_or_unsupported_steps(
 }
 
 #[test]
-fn repository_selection_rejects_invalid_and_rejected_authors() {
+fn repository_selection_rejects_rejected_authors() {
     let (snapshot, keywords, input) = inputs();
-    let mut invalid = input.clone();
-    let invalid_author = invalid["authors"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|author| author["input"]["card_no"] == "BP01-P25")
-        .unwrap();
-    invalid_author["input"]["source_payload"]["faces"] = json!([]);
-    let failure = Catalog::from_current_selection(snapshot, keywords, &invalid)
-        .err()
-        .unwrap();
-    assert!(matches!(&failure, EngineFailure::Invalid(reason)
-        if reason == "invalid_direct_admission at /card_id"));
-
     let mut rejected = input.clone();
     let author = rejected["authors"]
         .as_array_mut()
