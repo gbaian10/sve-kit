@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 
@@ -24,7 +23,6 @@ const assets = findAssets()
 describe("emoji images", () => {
   it("come from the site's assets, one file per emoji", () => {
     expect(EMOJI_FILES.size).toBe(37)
-    for (const file of EMOJI_FILES.values()) expect(existsSync(path.join(assets, file))).toBe(true)
     expect(EMOJI_FILES.get("cost_3")).toBe("card-labels/cost/cost-03.svg")
     expect(EMOJI_FILES.get("class_sword")).toBe("official/class/sword.svg")
   })
@@ -121,9 +119,9 @@ describe("emoji sync", () => {
         return Promise.resolve()
       },
     }
-    expect(await syncEmojis(api, assets)).toEqual({ created: 44, removed: 1, kept: 0 })
+    expect(await syncEmojis(api)).toEqual({ created: 44, removed: 1, kept: 0 })
     expect(new Set(uploads)).toEqual(new Set(["data:image/png;base64,"]))
-    expect(await syncEmojis(api, assets)).toEqual({ created: 0, removed: 0, kept: 44 })
+    expect(await syncEmojis(api)).toEqual({ created: 0, removed: 0, kept: 44 })
     // What the running bot reads back covers every emoji it can ask for.
     expect([...emojiTable(owned).keys()].sort()).toEqual(
       [...EMOJI_FILES.keys(), ...DRAWN_EMOJIS.keys()].sort(),

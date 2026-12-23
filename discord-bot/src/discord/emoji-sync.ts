@@ -72,8 +72,8 @@ const MAX_BYTES = 256 * 1024
 const RECIPE = `png-${String(SIZE)}-1`
 
 /** `web/src/assets`, found from wherever this file runs (source tree or the built bundle). */
-export function findAssets(from = import.meta.dirname): string {
-  for (let directory = from; ; directory = path.dirname(directory)) {
+export function findAssets(): string {
+  for (let directory = import.meta.dirname; ; directory = path.dirname(directory)) {
     const candidate = path.join(directory, "web", "src", "assets")
     if (existsSync(path.join(candidate, "official"))) return candidate
     if (directory === path.dirname(directory))
@@ -132,8 +132,8 @@ export interface EmojiApi {
 /** Uploads missing emojis and deletes outdated ones; running it again changes nothing. */
 export async function syncEmojis(
   api: EmojiApi,
-  assets = findAssets(),
 ): Promise<{ created: number; removed: number; kept: number }> {
+  const assets = findAssets()
   const sources = new Map<string, { file: string; bytes: Buffer }>()
   for (const [base, file] of EMOJI_FILES) {
     const bytes = await readFile(path.join(assets, file))

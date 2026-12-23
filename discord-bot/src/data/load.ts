@@ -36,8 +36,6 @@ export interface LoadOptions {
   readonly fetch: Fetcher
   /** `index` reads the version index of a release root; `preview` a preview root's pointer. */
   readonly entry: "index" | "preview"
-  /** Decoded detail files kept per region; lower it on a small host. */
-  readonly detailCacheSize?: number
 }
 
 async function loadRegion(base: string, region: Region, options: LoadOptions): Promise<RegionData> {
@@ -48,7 +46,6 @@ async function loadRegion(base: string, region: Region, options: LoadOptions): P
     region,
     // The gateway and CLI bundles do not ship a separate snapshot worker script.
     useWorker: false,
-    ...(options.detailCacheSize !== undefined ? { detailCacheSize: options.detailCacheSize } : {}),
   })
   await client.load()
   const status = client.status()
