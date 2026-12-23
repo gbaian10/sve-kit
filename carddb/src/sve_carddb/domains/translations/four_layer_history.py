@@ -1,23 +1,19 @@
 """Finite CurrentTurn history sources, distinct from future triggers and entry facts."""
 
 import re
-from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Literal
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Literal, override
 
 from sve_carddb.contracts.four_layer import (
     CardNameReference,
     ContextExpression,
     Domain,
-    FaceRevisionOwner,
     GlossaryReference,
     LeafSlot,
     ObjectGeneration,
     ObjectSetRef,
-    OccurrenceKey,
     PlayerRef,
-    Port,
     PredicateExpr,
-    PrintingFaceOwner,
     Span,
     hash_payload,
 )
@@ -35,15 +31,13 @@ from sve_carddb.domains.translations.four_layer_context import (
 )
 from sve_carddb.domains.translations.four_layer_derivation import SourceFamily
 from sve_carddb.domains.translations.four_layer_event_preparation import (
+    EventSources,
     context_port,
-    interface,
-    occurrence,
+    prepare_sources,
     source_scope,
     spelling,
-    update_source,
 )
 from sve_carddb.domains.translations.four_layer_n1_leaves import Leaf, leaf
-from sve_carddb.domains.translations.four_layer_normalizer import SourceField
 
 if TYPE_CHECKING:
     from sve_carddb.contracts.four_layer import LeafType
@@ -509,17 +503,7 @@ def _read_positions(text: str, match: re.Match[str]) -> tuple[Span, ...]:
     return tuple(sorted(positions, key=lambda s: s.start))
 
 
-@dataclass
-class _HistorySources:
-    raw: str
-    part: SourcePart
-    classifier: Classifier
-    source: OccurrenceKey
-    additions: list[Leaf] = field(default_factory=list)
-    ports: list[Port] = field(default_factory=list)
-    scopes: list[str] = field(default_factory=list)
-    issues: set[str] = field(default_factory=set)
-
+class _HistorySources(EventSources):
     def player(self, match: re.Match[str], name: str, scope: str, role: str) -> str:
         port_name = name + "_" + role
         self.scopes.append(scope)
@@ -737,6 +721,7 @@ class _HistorySources:
             _expression(prefix, expr, (Span(start=match.end() - 2, end=match.end()),))
         )
 
+    @override
     def scan(self) -> None:
         text = self.part.canonical_source
         matches = sorted(
@@ -763,51 +748,8 @@ def prepare_history(
 ) -> DerivedField:
     """Register source structure without claiming a runtime history evaluator exists."""
     del context
-    derived = prepared.derived
-    if not isinstance(
-        derived.field.source.owner, (FaceRevisionOwner, PrintingFaceOwner)
-    ) or derived.field.source.field not in {"effect", "section"}:
-        return prepared
-    parts, recognized, rows, interfaces = (
-        list(derived.field.parts),
-        list(derived.recognized),
-        list(derived.registry_rows),
-        list(prepared.interfaces),
-    )
-    for index, original in enumerate(derived.original.parts):
-        if original.source_span.role not in {"body", "reminder"}:
-            continue
-        found = _HistorySources(
-            raw, original, classifier, occurrence(derived.field.source, original)
-        )
-        found.scan()
-        if found.additions:
-            parts[index], recognized[index], rows[index], _ = update_source(
-                raw,
-                original,
-                parts[index],
-                recognized[index],
-                found.additions,
-                classifier,
-            )
-            interfaces[index] = interface(
-                interfaces[index], tuple(found.scopes), tuple(found.ports)
-            )
-        if found.issues:
-            recognized[index] = replace(
-                recognized[index],
-                issues=tuple(sorted({*recognized[index].issues, *found.issues})),
-                semantics=None,
-            )
-    return replace(
-        prepared,
-        derived=replace(
-            derived,
-            field=SourceField(derived.field.source, tuple(parts)),
-            recognized=tuple(recognized),
-            registry_rows=tuple(rows),
-        ),
-        interfaces=tuple(interfaces),
+    return prepare_sources(
+        raw, prepared, classifier, _HistorySources, include_reminders=True
     )
 
 

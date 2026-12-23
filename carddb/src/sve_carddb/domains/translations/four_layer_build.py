@@ -9,14 +9,13 @@ from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
 
-from sve_carddb.build.rows import insert_exact
 from sve_carddb.build.source_rows import insert_raw_sources
 from sve_carddb.contracts.four_layer import (
     FaceRevisionOwner,
     OwnerField,
     PrintingFaceOwner,
 )
-from sve_carddb.core.json import canonical, digest, object_value
+from sve_carddb.core.json import canonical, object_value
 from sve_carddb.domains.translations import four_layer_definitions
 from sve_carddb.domains.translations.english_exceptions import apply as apply_english
 from sve_carddb.domains.translations.four_layer_authored import (
@@ -42,6 +41,7 @@ from sve_carddb.domains.translations.four_layer_render import (
 from sve_carddb.domains.translations.four_layer_selection import Controls
 from sve_carddb.domains.translations.four_layer_sources import descriptor, empty_field
 from sve_carddb.domains.translations.four_layer_storage import (
+    write_authored_source,
     write_form,
     write_frame,
     write_target,
@@ -181,23 +181,7 @@ def _authored(db: Database, inputs: Inputs, revision: str) -> dict[str, str]:
     audit = {}
     definitions = four_layer_definitions.from_files(inputs.files)
     for path, exact, content in inputs.files:
-        identifier = (
-            "authored:translations:"
-            + digest(canonical([revision, path, digest(exact)]))[7:]
-        )
-        insert_exact(
-            db,
-            "source_record",
-            {
-                "id": identifier,
-                "kind": "authored",
-                "sha256": digest(exact),
-                "authored_path": "authored/" + path,
-                "authored_revision": revision,
-                "parser_version": "translation-authored-current-v3",
-            },
-            ("id",),
-        )
+        identifier = write_authored_source(db, revision, path, exact)
         if path.startswith(four_layer_definitions.AREA):
             continue
         for record in shard(definitions.expand_shard(content)).records:

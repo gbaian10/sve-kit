@@ -1,19 +1,15 @@
 """Sealed entry provenance and play-origin conditions."""
 
 import re
-from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from dataclasses import replace
+from typing import TYPE_CHECKING, override
 
 from sve_carddb.contracts.four_layer import (
     EventRef,
-    FaceRevisionOwner,
     GlossaryReference,
     ObjectGeneration,
     ObjectSetRef,
-    OccurrenceKey,
-    Port,
     PredicateExpr,
-    PrintingFaceOwner,
     Span,
     hash_payload,
 )
@@ -25,19 +21,16 @@ from sve_carddb.domains.translations.four_layer_context import (
 )
 from sve_carddb.domains.translations.four_layer_derivation import SourceFamily
 from sve_carddb.domains.translations.four_layer_event_preparation import (
+    EventSources,
     context_port,
-    interface,
-    occurrence,
+    prepare_sources,
     source_scope,
-    update_source,
 )
 from sve_carddb.domains.translations.four_layer_n1_leaves import Leaf, leaf
-from sve_carddb.domains.translations.four_layer_normalizer import SourceField
 
 if TYPE_CHECKING:
     from sve_carddb.domains.translations.four_layer_classification import Classifier
     from sve_carddb.domains.translations.four_layer_derivation import DerivedField
-    from sve_carddb.domains.translations.four_layer_normalizer import SourcePart
     from sve_carddb.domains.translations.four_layer_semantics import CardContext
 
 _ENTRY = re.compile(
@@ -78,17 +71,7 @@ _PLAY_RULE = Descriptor(
 DESCRIPTORS = (_PLAY_RULE,)
 
 
-@dataclass
-class _ProvenanceSources:
-    raw: str
-    part: SourcePart
-    classifier: Classifier
-    source: OccurrenceKey
-    additions: list[Leaf] = field(default_factory=list)
-    ports: list[Port] = field(default_factory=list)
-    scopes: list[str] = field(default_factory=list)
-    issues: set[str] = field(default_factory=set)
-
+class _ProvenanceSources(EventSources):
     def imports(
         self, scope: str, prefix: str, *, play: bool, event_subject: bool, trait: bool
     ) -> dict[str, str]:
@@ -268,6 +251,19 @@ class _ProvenanceSources:
             )
         )
 
+    @override
+    def scan(self) -> None:
+        for number, match in enumerate(
+            sorted(
+                (
+                    *_ENTRY.finditer(self.part.canonical_source),
+                    *_PLAY.finditer(self.part.canonical_source),
+                ),
+                key=lambda m: m.start(),
+            )
+        ):
+            self.condition(match, f"p2_provenance_{number}")
+
 
 def _consumer(text: str, match: re.Match[str], *, event_subject: bool) -> str:
     if "下記から" in text[: match.start()] and text[match.end() :].startswith(
@@ -307,61 +303,7 @@ def prepare_provenance(
 ) -> DerivedField:
     """Keep single-event entry facts separate from CurrentTurn and Play queries."""
     del context
-    derived = prepared.derived
-    if not isinstance(
-        derived.field.source.owner, (FaceRevisionOwner, PrintingFaceOwner)
-    ) or derived.field.source.field not in {"effect", "section"}:
-        return prepared
-    parts, recognized, rows, interfaces = (
-        list(derived.field.parts),
-        list(derived.recognized),
-        list(derived.registry_rows),
-        list(prepared.interfaces),
-    )
-    for index, original in enumerate(derived.original.parts):
-        if original.source_span.role != "body":
-            continue
-        found = _ProvenanceSources(
-            raw, original, classifier, occurrence(derived.field.source, original)
-        )
-        for number, match in enumerate(
-            sorted(
-                (
-                    *_ENTRY.finditer(original.canonical_source),
-                    *_PLAY.finditer(original.canonical_source),
-                ),
-                key=lambda m: m.start(),
-            )
-        ):
-            found.condition(match, f"p2_provenance_{number}")
-        if found.additions:
-            parts[index], recognized[index], rows[index], _ = update_source(
-                raw,
-                original,
-                parts[index],
-                recognized[index],
-                found.additions,
-                classifier,
-            )
-            interfaces[index] = interface(
-                interfaces[index], tuple(found.scopes), tuple(found.ports)
-            )
-        if found.issues:
-            recognized[index] = replace(
-                recognized[index],
-                issues=tuple(sorted({*recognized[index].issues, *found.issues})),
-                semantics=None,
-            )
-    return replace(
-        prepared,
-        derived=replace(
-            derived,
-            field=SourceField(derived.field.source, tuple(parts)),
-            recognized=tuple(recognized),
-            registry_rows=tuple(rows),
-        ),
-        interfaces=tuple(interfaces),
-    )
+    return prepare_sources(raw, prepared, classifier, _ProvenanceSources)
 
 
 PROVENANCE_FAMILY = SourceFamily(

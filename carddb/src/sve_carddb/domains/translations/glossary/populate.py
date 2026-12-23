@@ -2,11 +2,11 @@
 
 from typing import TYPE_CHECKING
 
-from sve_carddb.build.rows import insert_exact
 from sve_carddb.build.source_rows import insert_raw_sources
-from sve_carddb.core.json import canonical, digest, object_value, parse
+from sve_carddb.core.json import object_value, parse
 from sve_carddb.core.provenance import input_record
 from sve_carddb.domains.translations.four_layer_authored import shard
+from sve_carddb.domains.translations.four_layer_storage import write_authored_source
 from sve_carddb.domains.translations.glossary.evidence import validate_choice
 from sve_carddb.domains.translations.glossary.records import ChoiceRecord, TermRecord
 from sve_carddb.domains.translations.sources import Sources
@@ -23,23 +23,7 @@ def authored_sources(db: Database, snapshot: Snapshot, revision: str) -> dict[st
     """Record real indexed bytes; these rows describe inputs, not approval events."""
     result = {}
     for path, exact, content in snapshot.shards:
-        identifier = (
-            "authored:translations:"
-            + digest(canonical([revision, path, digest(exact)]))[7:]
-        )
-        insert_exact(
-            db,
-            "source_record",
-            {
-                "id": identifier,
-                "kind": "authored",
-                "sha256": digest(exact),
-                "authored_path": "authored/" + path,
-                "authored_revision": revision,
-                "parser_version": "translation-authored-current-v3",
-            },
-            ("id",),
-        )
+        identifier = write_authored_source(db, revision, path, exact)
         for record in shard(content).records:
             result[record.record_key] = identifier
     return result
