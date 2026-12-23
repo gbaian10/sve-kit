@@ -6,7 +6,7 @@ use sve_battle_contract::question::{ChoiceValue, QuestionShape, QuestionUse};
 use sve_battle_contract::{Answer, Command, Seat};
 use sve_battle_host::wire::viewer_of;
 use sve_engine::game::player::{Hypothesis, SubmissionKind, Viewer};
-use sve_engine::policy::{PolicyFailure, Roster, Stop, Strategy};
+use sve_engine::policy::{PolicyFailure, Roster, Stop, Strategy, Think};
 
 /// A strategy as a baseline and a record name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +18,12 @@ pub enum Kind {
     Basic,
     /// The engine's one-step policy, which supposes the cards its seat cannot see.
     Lookahead,
+    /// The turn-planning policy.
+    #[serde(rename = "fable-v2.1")]
+    FableV21,
+    /// The turn-planning policy with a 456-edge think.
+    #[serde(rename = "fable-v2.1@456")]
+    FableV21At456,
 }
 
 /// The seed the strategies of the match `seed` names draw from.
@@ -49,6 +55,8 @@ impl Kind {
             Self::Random => Roster::Random,
             Self::Basic => Roster::Basic,
             Self::Lookahead => Roster::Lookahead,
+            Self::FableV21 => Roster::FableV21(Think::Standard),
+            Self::FableV21At456 => Roster::FableV21(Think::Edges456),
         }
     }
 
@@ -70,9 +78,9 @@ impl Kind {
     ) -> Box<dyn Strategy> {
         // Each supposing seat supposes on a stream of its own; a random seat's stream is
         // already its seat's.
-        let stream = match (self, seat) {
-            (Self::Lookahead, Seat::P2) => !drawn(seed),
-            (Self::Random | Self::Basic | Self::Lookahead, _) => drawn(seed),
+        let stream = match seat {
+            Seat::P2 if self.supposes() => !drawn(seed),
+            Seat::P1 | Seat::P2 => drawn(seed),
         };
         self.roster().seat(viewer_of(seat), assumed, stream)
     }
