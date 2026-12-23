@@ -1,17 +1,9 @@
 use super::union_burst_batch1::{finish, pending};
 use super::*;
 use sve_engine::EngineFailure;
-use sve_engine::game::internal::DecisionView;
 
 fn real_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "nested-ability-real",
-    )
-    .unwrap()
+    seeded(initial, "nested-ability-real")
 }
 fn ameth_position(card: &str) -> Value {
     let mut initial = draw_position();
@@ -29,23 +21,9 @@ fn ameth_position(card: &str) -> Value {
 }
 
 fn activate(game: &mut Game, holder: &str, number: &str) -> CardPlay {
-    let definition = selection().current[number]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|entry| entry.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let definition = activated(number);
     game.activate_internal_card(holder, definition, PlayerId { seat: 1 })
         .unwrap()
-}
-fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected a printed decision");
-    };
-    question
 }
 fn complete(game: &mut Game, mut play: CardPlay) -> Activation {
     while let CardPlay::Awaiting(question) = play {
@@ -117,14 +95,7 @@ fn jiemon_all_printings_pay_the_inner_gold_coins_and_keep_its_choice_order_disco
                 {"id":"rest1","card":"BP01-171"},{"id":"rest2","card":"BP01-171"},
                 {"id":"rest3","card":"BP01-171"},{"id":"tail","card":"BP01-171"}
             ]);
-            let mut game = Game::from_selected_effects(
-                selection().clone(),
-                &initial,
-                &Value::Null,
-                &Value::Null,
-                "jiemon-replay",
-            )
-            .unwrap();
+            let mut game = seeded(&initial, "jiemon-replay");
             let play = activate(&mut game, "source", &card);
             let result = complete(&mut game, play);
             let state = game.projection(View::Referee).unwrap();
@@ -323,15 +294,7 @@ fn ameth_all_printings_replay_akari_after_her_normal_limit_and_share_the_inferre
             finish_checks(&mut game);
             assert!(game.internal_pending_choice().unwrap().is_none());
             let ready = game.projection(View::Referee).unwrap();
-            let definition = selection().current["CP04-083"]
-                .program
-                .card()
-                .abilities
-                .iter()
-                .find(|entry| entry.node.kind == AbilityKind::Activated)
-                .unwrap()
-                .node
-                .id;
+            let definition = activated("CP04-083");
             // R-0016 counts the effect play even when no normal play preceded it.
             let error = game
                 .activate_internal_card("akari", definition, PlayerId { seat: 1 })

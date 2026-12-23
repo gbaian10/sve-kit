@@ -20,13 +20,6 @@ fn position(number: &str, acted: bool) -> Value {
     initial
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed decision");
-    };
-    question
-}
-
 fn fanfare(board: &mut Game, number: &str) -> DecisionView {
     assert!(
         matches!(

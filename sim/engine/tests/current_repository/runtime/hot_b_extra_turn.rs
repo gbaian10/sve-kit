@@ -24,14 +24,7 @@ fn position(number: &str, spells: u8) -> Value {
 }
 
 fn actual(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-extra-turn",
-    )
-    .unwrap()
+    seeded(initial, "printed-extra-turn")
 }
 
 #[expect(

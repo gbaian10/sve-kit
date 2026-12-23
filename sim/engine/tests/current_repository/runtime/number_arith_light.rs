@@ -77,14 +77,7 @@ fn damage_hits(activation: &Activation) -> Vec<u64> {
 
 /// Collaboration titles (ウマ娘, ヴァンガード) need the repository's rule bindings.
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "number-arith",
-    )
-    .unwrap()
+    seeded(initial, "number-arith")
 }
 
 fn enemy_position() -> Value {

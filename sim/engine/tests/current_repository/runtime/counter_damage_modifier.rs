@@ -3,14 +3,7 @@ use super::*;
 const FUSION: &str = "融合カウンター";
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "counter-damage-modifier",
-    )
-    .unwrap()
+    seeded(initial, "counter-damage-modifier")
 }
 
 /// BP20-020 stands with `counters` fusion counters and BP20-021 waits in the evolve deck.

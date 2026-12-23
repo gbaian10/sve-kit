@@ -1,14 +1,7 @@
 use super::*;
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "combos-rc",
-    )
-    .unwrap()
+    seeded(initial, "combos-rc")
 }
 
 fn settle(game: &mut Game, mut step: Option<CardPlay>, modes: &[ModeId]) {

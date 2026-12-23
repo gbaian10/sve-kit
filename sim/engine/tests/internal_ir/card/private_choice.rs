@@ -3,19 +3,6 @@ use alloc::collections::BTreeMap;
 use sve_engine::game::internal::{DecisionView, InputDomain};
 use sve_engine::game::player::{Input, Viewer};
 
-fn tree(number: &str, head: &Value) -> Value {
-    let mut tree = fanfare::expanded::tree().clone();
-    let card = &tree["cards"]["BP08-038"];
-    let meta = card["meta"].clone();
-    let mut entry = card["abilities"][0].clone();
-    entry.as_object_mut().unwrap().remove("fanfare");
-    for (key, value) in head.as_object().unwrap() {
-        entry[key] = value.clone();
-    }
-    tree["cards"] = json!({ number: {"meta":meta,"abilities":[entry]} });
-    tree
-}
-
 fn awaiting(play: CardPlay) -> DecisionView {
     let CardPlay::Awaiting(question) = play else {
         panic!("a decision must be offered");
@@ -48,12 +35,12 @@ const fn other(seat: u32) -> u32 {
 }
 
 fn fanfare(steps: &Value) -> Value {
-    tree(
-        "unit-follower",
+    ability_tree(
         &json!({"fanfare":{
             "targets":[{"bind":"picked","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
             "do":steps
         }}),
+        "unit-follower",
     )
 }
 
@@ -297,9 +284,9 @@ fn a_reused_name_or_an_inherited_pick_enters_the_field_of_its_own_selection() {
 fn a_multi_card_pick_is_capped_by_the_receiving_field() {
     // (controller field, holder field) -> how many the holder may put.
     let programs = lowerer()
-        .lower(&tree(
-            "unit-follower",
+        .lower(&ability_tree(
             &json!({"fanfare":{"do":[hand_pick("put", "opp", "opp", 2), enter("put", "entered")]}}),
+            "unit-follower",
         ))
         .unwrap();
     let fill = |prefix: &str, n: usize| {
@@ -348,27 +335,27 @@ fn a_multi_card_pick_is_capped_by_the_receiving_field() {
 
 /// BP01-111's shape: the opponent reveals their hand, the controller picks, the holder discards.
 fn revealed_discard() -> Value {
-    tree(
-        "unit-follower",
+    ability_tree(
         &json!({"fanfare":{"do":[
             {"damage":{"n":2,"to":{"leader":"self"}}},
             {"reveal":{"bind":"shown","ref":{"who":"opp","zone":"hand"}}},
             {"choose":{"bind":"picked","from":{"in":"shown"},"n":1}},
             {"discard":{"ref":"picked","who":"opp"}}
         ]}}),
+        "unit-follower",
     )
 }
 
 #[test]
 fn a_chosen_card_is_discarded_only_by_reference() {
     let discard = |value: Value| {
-        tree(
-            "unit-follower",
+        ability_tree(
             &json!({"fanfare":{"do":[
                 {"reveal":{"bind":"shown","ref":{"who":"opp","zone":"hand"}}},
                 {"choose":{"bind":"picked","from":{"in":"shown"},"n":1}},
                 {"discard":value}
             ]}}),
+            "unit-follower",
         )
     };
     lowerer()
@@ -486,7 +473,10 @@ fn an_empty_revealed_hand_still_lets_the_rest_resolve() {
 /// Plays `s` for P1 against `hand` held by P2, resolving the fanfare up to its first question.
 fn reveal_position(steps: &Value, hand: &Value, deck: &Value) -> (Game, DecisionView) {
     let programs = lowerer()
-        .lower(&tree("unit-follower", &json!({"fanfare":{"do":steps}})))
+        .lower(&ability_tree(
+            &json!({"fanfare":{"do":steps}}),
+            "unit-follower",
+        ))
         .unwrap();
     let mut initial = setup(1, deck.clone());
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
@@ -602,14 +592,14 @@ fn revealed_cards_may_be_picked_in_groups() {
 fn only_cards_still_where_they_were_revealed_are_read_or_discarded() {
     // A card drawn after the reveal is never a member.
     let programs = lowerer()
-        .lower(&tree(
-            "unit-follower",
+        .lower(&ability_tree(
             &json!({"fanfare":{"do":[
                 {"reveal":{"bind":"shown","ref":{"who":"self","zone":"hand"}}},
                 {"draw":{"n":1}},
                 {"choose":{"bind":"picked","from":{"in":"shown"},"n":1}},
                 {"discard":{"ref":"picked"}}
             ]}}),
+            "unit-follower",
         ))
         .unwrap();
     let mut initial = setup(1, json!([{"id":"d0","card":"unit-spell"}]));

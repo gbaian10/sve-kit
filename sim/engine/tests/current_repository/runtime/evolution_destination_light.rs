@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::SearchAnswer;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "evolution-destination-light",
-    )
-    .unwrap()
+    seeded(initial, "evolution-destination-light")
 }
 
 fn count(cardinality: &Cardinality, available: usize) -> usize {

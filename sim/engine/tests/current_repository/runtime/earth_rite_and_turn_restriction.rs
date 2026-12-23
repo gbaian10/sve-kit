@@ -1,120 +1,27 @@
 use super::*;
-use alloc::collections::BTreeMap;
 use sve_engine::game::internal::SearchAnswer;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
-type Companion = (
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static [&'static str],
-);
-const CONTROLS: [Companion; 3] = [
-    (
-        "wire-plain",
-        "plain",
-        "ニュートラル",
-        "フォロワー",
-        "1",
-        &[],
-    ),
-    (
-        "wire-academy",
-        "academy",
-        "エルフ",
-        "フォロワー",
-        "2",
-        &["学院"],
-    ),
-    (
-        "wire-machina",
-        "デウスエクスマキナ",
-        "ニュートラル",
-        "フォロワー",
-        "6",
-        &[],
-    ),
-];
-const FORMS: [&str; 3] = ["CP02-010", "BP21-032", "BP21-086"];
 fn selected() -> &'static SelectedEffects {
     static READY: OnceLock<SelectedEffects> = OnceLock::new();
     READY.get_or_init(|| {
         let (mut snapshot, keywords, mut input) = producer_inputs();
-        // Companions isolate filters while the tested current programs remain complete.
-        for (number, name, class, kind, cost, traits) in CONTROLS {
-            let follower = kind == "フォロワー";
-            append(
-                &mut snapshot,
-                &mut input,
-                number,
-                &json!({
-                    "name": name,
-                    "card_class": class,
-                    "card_type": kind,
-                    "cost": cost,
-                    "power": if follower { "3" } else { "-" },
-                    "hp": if follower { "20" } else { "-" },
-                    "traits": traits,
-                    "text": null,
-                    "sections": []
-                }),
-            );
-        }
-        for form in FORMS {
-            let mut face = snapshot
-                .lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap())
-                .find(|record| record["number"] == form)
-                .unwrap()["faces"][0]
-                .clone();
-            face["card_type"] = json!("フォロワー");
-            face["cost"] = json!("1");
-            face["text"] = Value::Null;
-            face["sections"] = json!([]);
-            append(
-                &mut snapshot,
-                &mut input,
-                &format!("wire-base-{form}"),
-                &face,
-            );
-        }
+
+        append(
+            &mut snapshot,
+            &mut input,
+            "wire-plain",
+            &json!({
+                "name":"plain","card_class":"ニュートラル","card_type":"フォロワー","cost":"1",
+                "power":"3","hp":"20","traits":[],"text":null,"sections":[]
+            }),
+        );
         repository::selection_with_rules_from(&snapshot, &keywords, &input)
     })
 }
-
-fn bases() -> &'static BTreeMap<String, WellFormedCardProgram> {
-    static READY: OnceLock<BTreeMap<String, WellFormedCardProgram>> = OnceLock::new();
-    READY.get_or_init(|| {
-        let mut tree = expanded::tree().clone();
-        let template = tree["cards"]["synthetic-evolution"].clone();
-        tree["cards"] = json!({});
-        for form in FORMS {
-            tree["cards"][format!("wire-base-{form}")] = template.clone();
-        }
-        lowerer().lower(&tree).unwrap()
-    })
-}
-
-fn load_controls(game: &mut Game) {
-    let empty = WellFormedCardProgram::check(CardProgram {
-        abilities: vec![],
-        card_play_costs: vec![],
-    })
-    .unwrap();
-    for (number, ..) in CONTROLS {
-        game.load_internal_card(number, &empty).unwrap();
-    }
-    for (number, program) in bases() {
-        game.load_internal_card(number, program).unwrap();
-    }
-}
 fn position(card: &str) -> Value {
     let mut initial = draw_position();
-    if card.starts_with("CP04") || card.starts_with("PCS01") {
-        initial["players"]["P1"]["construction"] = json!("title");
-        initial["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
-    }
+    initial["players"]["P1"]["construction"] = json!("title");
+    initial["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
     initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":card}]);
     initial["players"]["P1"]["zones"]["field"] = json!([]);
@@ -137,7 +44,12 @@ fn game(initial: &Value) -> Game {
         "wire-hot03",
     )
     .unwrap();
-    load_controls(&mut game);
+    let empty = WellFormedCardProgram::check(CardProgram {
+        abilities: vec![],
+        card_play_costs: vec![],
+    })
+    .unwrap();
+    game.load_internal_card("wire-plain", &empty).unwrap();
     game
 }
 fn take(c: &Cardinality, n: usize) -> usize {

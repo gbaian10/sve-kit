@@ -13,14 +13,7 @@ fn loaded(pp: u8) -> Game {
         {"id":"filler","card":"BP01-037"},
         {"id":"lisha","card":"BP12-020"}
     ]);
-    Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "combos-mode-cap-paid",
-    )
-    .unwrap()
+    seeded(&initial, "combos-mode-cap-paid")
 }
 
 /// Plays the spell, answering the +2 declaration and the modes; returns the offered mode count.

@@ -2,14 +2,7 @@ use super::event_cemetery::finish_checks;
 use super::*;
 
 fn rules(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "real-prevention-controller",
-    )
-    .unwrap()
+    seeded(initial, "real-prevention-controller")
 }
 fn cast(board: &mut Game) -> Activation {
     let mut play = board

@@ -179,22 +179,9 @@ fn ordinary_tokens_and_arbitrary_equipment_counts_remain_rejected() {
     );
 }
 
-fn lowering_tree(head: &Value, number: &str) -> Value {
-    let mut tree = fanfare::expanded::tree().clone();
-    let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
-    entry.as_object_mut().unwrap().remove("fanfare");
-    entry
-        .as_object_mut()
-        .unwrap()
-        .extend(head.as_object().unwrap().clone());
-    let meta = tree["cards"]["BP08-038"]["meta"].clone();
-    tree["cards"] = json!({number:{"meta":meta,"abilities":[entry]}});
-    tree
-}
-
 fn lowered(head: &Value, number: &str) -> WellFormedCardProgram {
     lowerer()
-        .lower(&lowering_tree(head, number))
+        .lower(&ability_tree(head, number))
         .unwrap()
         .remove(number)
         .unwrap()
@@ -358,7 +345,7 @@ fn sword_program() -> WellFormedCardProgram {
 
 #[test]
 fn equipment_damage_modifiers_do_not_open_ordinary_host_names_or_non_host_targets() {
-    let field = lowering_tree(
+    let field = ability_tree(
         &json!({"static":{"effects":[{"damage_mod":{"source":"host","delta":2}}]}}),
         "unit-spell",
     );

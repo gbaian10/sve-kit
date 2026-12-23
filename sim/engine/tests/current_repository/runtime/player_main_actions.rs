@@ -14,14 +14,7 @@ fn question(game: &Game, actor: Viewer) -> Question {
 }
 
 fn main_intents(initial: &Value) -> Vec<MainIntentKind> {
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "main-payment-availability",
-    )
-    .unwrap();
+    let mut game = seeded(initial, "main-payment-availability");
     game.advance_player_input();
     let QuestionShape::ActionWindow(actions) = question(&game, Viewer::P1).shape else {
         panic!("main actions");
@@ -145,14 +138,7 @@ fn bp13_002_plays_from_ex_for_three_pp_and_resolves_its_fanfare() {
     initial["players"]["P1"]["pp"] = json!({"current":3_u8,"max":3_u8});
     initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"secca","card":"BP13-002"}]);
     initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"resolve","card":"BP13-008"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "main-advance-from-ex",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "main-advance-from-ex");
     game.advance_player_input();
     let main = question(&game, Viewer::P1);
     let QuestionShape::ActionWindow(actions) = main.shape else {
@@ -224,14 +210,7 @@ fn player_main_actions_require_a_standing_source_for_death_declaration() {
     for acted in [false, true] {
         initial["players"]["P1"]["zones"]["field"] =
             json!([{"id":"amulet","card":"BP01-150","state":{"acted":acted}}]);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "main-self-act-cost",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "main-self-act-cost");
         game.advance_player_input();
         let QuestionShape::ActionWindow(actions) = question(&game, Viewer::P1).shape else {
             panic!("main actions");
@@ -256,14 +235,7 @@ fn player_main_actions_require_a_mode_with_legal_targets() {
         if has_target {
             initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-171"}]);
         }
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "main-mode-targets",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "main-mode-targets");
         game.advance_player_input();
         let QuestionShape::ActionWindow(actions) = question(&game, Viewer::P1).shape else {
             panic!("main actions");
@@ -291,14 +263,7 @@ fn player_main_actions_require_payable_activation_materials() {
             field.push(json!({"id":"third-amulet","card":"BP01-016"}));
         }
         initial["players"]["P1"]["zones"]["field"] = json!(field);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "main-activation-materials",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "main-activation-materials");
         game.advance_player_input();
         let QuestionShape::ActionWindow(actions) = question(&game, Viewer::P1).shape else {
             panic!("main actions");
@@ -325,14 +290,7 @@ fn player_main_actions_require_a_target_within_affordable_x() {
     ]);
     for (pp, can_pay) in [(1_u8, false), (2, true)] {
         initial["players"]["P1"]["pp"]["current"] = json!(pp);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "main-x-target-limit",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "main-x-target-limit");
         game.advance_player_input();
         let QuestionShape::ActionWindow(actions) = question(&game, Viewer::P1).shape else {
             panic!("main actions");
@@ -389,14 +347,7 @@ fn player_main_actions_real_card_attack_and_turn_end_need_only_question_capabili
     initial["players"]["P1"]["zones"]["field"] =
         json!([{"id":"private-authority-attacker","card":"BP01-037"}]);
     initial["players"]["P2"]["zones"]["deck"] = json!([{"id":"next-draw","card":"BP01-037"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "main-real",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "main-real");
     game.advance_player_input();
     let first = question(&game, Viewer::P1);
     let QuestionShape::ActionWindow(actions) = &first.shape else {
@@ -478,14 +429,7 @@ fn basic_policy_real_attack_uses_observation_and_question_without_authority_read
     initial["players"]["P1"]["zones"]["hand"] = json!([]);
     initial["players"]["P1"]["zones"]["field"] =
         json!([{"id":"authority-attacker","card":"BP01-037"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "policy-real",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "policy-real");
     game.advance_player_input();
     let mut policy = BasicPolicy::new(Viewer::P1);
     let public = question(&game, Viewer::P1);

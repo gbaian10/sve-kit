@@ -3,11 +3,9 @@ use super::*;
 use alloc::collections::BTreeMap;
 use sve_engine::game::internal::DecisionView;
 
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected targets")
-    };
-    question
+    expect_decision("expected targets", play)
 }
 
 fn answer_only(game: &mut Game, question: &DecisionView, card: &str) {

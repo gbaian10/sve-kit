@@ -17,14 +17,7 @@ fn position(number: &str) -> Value {
     initial
 }
 fn build(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "ex-class",
-    )
-    .unwrap()
+    seeded(initial, "ex-class")
 }
 
 #[test]

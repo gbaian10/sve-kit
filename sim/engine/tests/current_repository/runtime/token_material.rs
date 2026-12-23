@@ -1,12 +1,4 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected printed choice");
-    };
-    question
-}
 
 #[test]
 fn product_machine_pays_with_both_fields_including_itself_before_damage() {

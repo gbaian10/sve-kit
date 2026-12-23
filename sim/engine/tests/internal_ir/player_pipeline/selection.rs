@@ -153,18 +153,3 @@ pub(crate) fn search(question: &SearchQuestion) -> Answer {
     }
     panic!("Public search constraints must describe an answer");
 }
-
-pub(super) fn search_selected(question: &SearchQuestion, selected: &[u64]) -> Answer {
-    let result = question.groups.as_ref().map_or_else(
-        || SearchAnswer::Ungrouped(selected.to_vec()),
-        |groups| {
-            let mut rows = vec![vec![]; groups.len()];
-            assert!(
-                assign(groups, selected, &mut rows),
-                "The chosen set must admit a disjoint group assignment"
-            );
-            SearchAnswer::Grouped(rows)
-        },
-    );
-    Answer::Search(result)
-}

@@ -20,25 +20,11 @@ fn position() -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-discard-ability-source",
-    )
-    .unwrap()
+    seeded(initial, "printed-discard-ability-source")
 }
 
 fn spell_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-spell-discard-source",
-    )
-    .unwrap()
+    seeded(initial, "printed-spell-discard-source")
 }
 
 fn pending(game: &mut Game, card: &str, line: u64) -> CardPlay {

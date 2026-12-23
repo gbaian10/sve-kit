@@ -18,14 +18,7 @@ fn position(number: &str, old: usize, deck: usize) -> Value {
     initial
 }
 fn build(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "ex-repeat",
-    )
-    .unwrap()
+    seeded(initial, "ex-repeat")
 }
 fn cast(game: &mut Game) -> Activation {
     let play = game
@@ -192,15 +185,7 @@ fn an_illegal_field_entry_does_not_spend_the_shared_free_play() {
         game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
         3_u8
     );
-    let ability = selection().current["BP01-109"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|entry| entry.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let ability = activated("BP01-109");
     let reclaim = game
         .activate_internal_card("reclaim", ability, PlayerId { seat: 1 })
         .unwrap();

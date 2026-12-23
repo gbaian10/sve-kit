@@ -2,14 +2,7 @@ use super::event_cemetery::finish_checks;
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-discard-look",
-    )
-    .unwrap()
+    seeded(initial, "printed-discard-look")
 }
 
 fn position(number: &str) -> Value {

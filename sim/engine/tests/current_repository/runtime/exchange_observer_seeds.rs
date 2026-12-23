@@ -1,15 +1,9 @@
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
-#[expect(
-    clippy::panic,
-    reason = "The printed play exposes a specific decision at each stage."
-)]
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed exchange decision")
-    };
-    question
+    expect_decision("printed exchange decision", play)
 }
 
 #[expect(
@@ -242,15 +236,7 @@ fn raio_both_printings_remove_play_observers_before_playing_then_resolve_look_an
         assert_eq!(projected_zone_count(&state["P1"]["ex"]), 1);
         assert_eq!(projected_zone_count(&state["P1"]["deck"]), 2);
         assert_eq!(state["P1"]["leader"]["life"], 10_u8);
-        let ability = selection().current[printing]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|ability| ability.node.kind == AbilityKind::Activated)
-            .unwrap()
-            .node
-            .id;
+        let ability = activated(printing);
         let targets = question(
             game.activate_internal_card("source", ability, PlayerId { seat: 1 })
                 .unwrap(),

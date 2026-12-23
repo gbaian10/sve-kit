@@ -56,11 +56,9 @@ fn position(printing: &str, zone: &str, field: u8, ex: u8, pp: u8) -> Value {
     initial
 }
 
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("exchange question")
-    };
-    q
+    expect_decision("exchange question", play)
 }
 
 fn start(game: &mut Game) -> DecisionView {

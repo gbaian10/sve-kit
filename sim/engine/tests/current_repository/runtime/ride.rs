@@ -17,14 +17,7 @@ fn position(card: &str) -> Value {
     initial
 }
 fn from_position(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "ride",
-    )
-    .unwrap()
+    seeded(initial, "ride")
 }
 fn definition(card: &str) -> AbilityId {
     selection().current[card]

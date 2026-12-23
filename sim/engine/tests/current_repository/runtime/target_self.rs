@@ -52,14 +52,7 @@ fn position() -> Value {
 }
 
 fn board(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "target-self-current",
-    )
-    .unwrap()
+    seeded(initial, "target-self-current")
 }
 
 #[test]

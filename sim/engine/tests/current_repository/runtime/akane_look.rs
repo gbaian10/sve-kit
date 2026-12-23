@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "akane-look",
-    )
-    .unwrap()
+    seeded(initial, "akane-look")
 }
 
 fn position(card: &str, existing: usize) -> Value {
@@ -32,13 +25,6 @@ fn position(card: &str, existing: usize) -> Value {
         {"id":"enemy","card":"CP03-013","state":{"acted":true,"power":0_u8,"hp":20_u8,"max_hp":20_u8}}
     ]);
     initial
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed choice")
-    };
-    q
 }
 
 fn trigger(board: &mut Game, card: &str, line: u64) -> CardPlay {

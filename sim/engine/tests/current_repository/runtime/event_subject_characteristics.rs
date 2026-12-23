@@ -1,6 +1,5 @@
 use super::event_cemetery::finish_checks;
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 const WILBERT: [&str; 6] = [
     "BP06-090",
@@ -13,14 +12,7 @@ const WILBERT: [&str; 6] = [
 const LADY: [&str; 2] = ["BP21-084", "BP21-P45"];
 
 fn actual(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-event-subject-characteristics",
-    )
-    .unwrap()
+    seeded(initial, "printed-event-subject-characteristics")
 }
 
 fn initial() -> Value {
@@ -53,13 +45,6 @@ fn play(game: &mut Game, id: &str, actor: PlayerId) {
         ),
         "the real printed card must finish entry or resolution"
     );
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("a printed choice must be offered");
-    };
-    q
 }
 
 fn pending(game: &mut Game, number: &str, line: u64) -> CardPlay {

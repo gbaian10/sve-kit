@@ -21,14 +21,7 @@ fn position(count: usize) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "evolution-cemetery",
-    )
-    .unwrap()
+    seeded(initial, "evolution-cemetery")
 }
 
 fn enter(game: &mut Game) {

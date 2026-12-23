@@ -1,14 +1,7 @@
 use super::*;
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "damage-prevent-cards",
-    )
-    .unwrap()
+    seeded(initial, "damage-prevent-cards")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay, mode: usize, optional: bool) -> CardPlay {

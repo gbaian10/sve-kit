@@ -1,14 +1,6 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 const PLAYER: PlayerId = PlayerId { seat: 1 };
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed decision")
-    };
-    question
-}
 
 fn payment(game: &mut Game, accept: bool) -> CardPlay {
     let mut entry = game.play_internal_card("source", PLAYER).unwrap();

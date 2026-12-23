@@ -21,14 +21,7 @@ fn position(number: &str) -> Value {
 }
 
 fn new_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "number-count-batch1",
-    )
-    .unwrap()
+    seeded(initial, "number-count-batch1")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {

@@ -52,14 +52,7 @@ fn r7b_chloe_all_prints_resolve_ub_and_observe_a_princess_spell_after_its_body()
         initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-037"}]);
         initial["players"]["P2"]["zones"]["field"] =
             json!([{"id":"enemy","card":"BP01-171","state":{"hp":20_u8,"max_hp":20_u8}}]);
-        let mut board = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "r7b-chloe",
-        )
-        .unwrap();
+        let mut board = seeded(&initial, "r7b-chloe");
         assert!(matches!(
             board
                 .play_internal_card("chloe", PlayerId { seat: 1 })
@@ -105,14 +98,7 @@ fn r7b_chloe_without_an_enemy_cannot_activate_ub() {
     initial["players"]["P1"]["zones"]["field"] = json!([]);
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"chloe","card":"CP04-048"}]);
     initial["players"]["P2"]["zones"]["field"] = json!([]);
-    let mut board = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "r7b-chloe-no-target",
-    )
-    .unwrap();
+    let mut board = seeded(&initial, "r7b-chloe-no-target");
     assert!(matches!(
         board
             .play_internal_card("chloe", PlayerId { seat: 1 })

@@ -496,7 +496,7 @@ fn optional_can_move_an_inherited_look_receipt_but_cannot_invent_one() {
 
 #[test]
 fn player_question_may_and_resolution_alternative_keep_the_original_answers() {
-    use crate::player_pipeline::{answer, question, selected_answer};
+    use crate::player_pipeline::{answer, question};
     use sve_engine::game::player::{DecisionShape, QuestionShape, SubmissionKind, Viewer};
 
     let mut input = tree(
@@ -541,7 +541,7 @@ fn player_question_may_and_resolution_alternative_keep_the_original_answers() {
             answer(
                 &mut game,
                 Viewer::P1,
-                selected_answer(&may.shape, &[], accept)
+                Answer::Integer(Nat(u64::from(accept)))
             )
             .kind,
             SubmissionKind::Applied
@@ -556,7 +556,7 @@ fn player_question_may_and_resolution_alternative_keep_the_original_answers() {
                 answer(
                     &mut game,
                     Viewer::P1,
-                    selected_answer(&target.shape, &[domain.members[0].handle], true)
+                    Answer::Targets(vec![domain.members[0].handle])
                 )
                 .kind,
                 SubmissionKind::Applied
@@ -574,12 +574,7 @@ fn player_question_may_and_resolution_alternative_keep_the_original_answers() {
             assert_eq!(cardinality.minimum, Nat(1));
             assert_eq!(*count, Nat(1));
             assert_eq!(
-                answer(
-                    &mut game,
-                    Viewer::P1,
-                    selected_answer(&alternative.shape, &[modes[1].0], true)
-                )
-                .kind,
+                answer(&mut game, Viewer::P1, Answer::Modes(vec![modes[1]])).kind,
                 SubmissionKind::Applied
             );
         }

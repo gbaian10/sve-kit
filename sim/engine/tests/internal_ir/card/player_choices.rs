@@ -6,27 +6,14 @@ use sve_battle_contract::{
 use sve_engine::game::internal::{DecisionView, InputDomain};
 use sve_engine::game::player::Viewer;
 
-fn tree(number: &str, head: &Value) -> Value {
-    let mut tree = fanfare::expanded::tree().clone();
-    let card = &tree["cards"]["BP08-038"];
-    let meta = card["meta"].clone();
-    let mut entry = card["abilities"][0].clone();
-    entry.as_object_mut().unwrap().remove("fanfare");
-    for (key, value) in head.as_object().unwrap() {
-        entry[key] = value.clone();
-    }
-    tree["cards"] = json!({ number: {"meta":meta,"abilities":[entry]} });
-    tree
-}
-
 /// BP06-107's shape: each player keeps one own follower and sends the rest to the cemetery.
 fn keep_one() -> Value {
-    tree(
-        "unit-follower",
+    ability_tree(
         &json!({"fanfare":{"do":[{"each_player":{"as":"p","stages":[[
             {"choose":{"bind":"kept","from":{"who":"p","zone":"field","kind":"follower"},"n":1,"by":"p"}},
             {"move":{"ref":{"who":"p","zone":"field","kind":"follower","except":{"in":"kept"}},"to":"cemetery"}}
         ]]}}]}}),
+        "unit-follower",
     )
 }
 
@@ -169,7 +156,10 @@ fn a_procedure_player_is_named_only_inside_its_procedure() {
     ] {
         assert_eq!(
             lowerer()
-                .lower(&tree("unit-follower", &json!({"fanfare":{"do":steps}})))
+                .lower(&ability_tree(
+                    &json!({"fanfare":{"do":steps}}),
+                    "unit-follower"
+                ))
                 .unwrap_err()
                 .code,
             "unsupported_construct",
@@ -202,7 +192,10 @@ fn play_as(
     hands: (Value, Value),
 ) -> (Game, Option<DecisionView>) {
     let programs = lowerer()
-        .lower(&tree("unit-follower", &json!({"fanfare":{"do":steps}})))
+        .lower(&ability_tree(
+            &json!({"fanfare":{"do":steps}}),
+            "unit-follower",
+        ))
         .unwrap();
     let (me, them) = if seat == 1 {
         ("P1", "P2")
@@ -343,16 +336,13 @@ fn independent_procedures_may_reuse_a_choice_name() {
 #[test]
 fn the_turn_player_chooses_first_even_when_it_is_not_the_effect_controller() {
     let programs = lowerer()
-        .lower(&tree(
-            "unit-amulet",
-            &json!({"auto":{
+        .lower(&ability_tree(&json!({"auto":{
                 "on":{"attacked":{"who":"opp","sel":{"kind":"follower"}}},
                 "do":[{"each_player":{"as":"p","stages":[[
                     {"choose":{"bind":"kept","from":{"who":"p","zone":"field","kind":"follower"},"n":1,"by":"p"}},
                     {"move":{"ref":{"who":"p","zone":"field","kind":"follower","except":{"in":"kept"}},"to":"cemetery"}}
                 ]]}}]
-            }}),
-        ))
+            }}), "unit-amulet"))
         .unwrap();
     let mut initial = setup(1, json!([]));
     initial["turn"]["active"] = json!("P2");
@@ -484,7 +474,10 @@ fn the_effect_controller_draws_each_players_own_hand_count() {
         {"draw":{"who":"self","n":{"count":{"who":"p","zone":"hand"}}}}
     ]]}}]);
     let programs = lowerer()
-        .lower(&tree("unit-follower", &json!({"fanfare":{"do":steps}})))
+        .lower(&ability_tree(
+            &json!({"fanfare":{"do":steps}}),
+            "unit-follower",
+        ))
         .unwrap();
     let mut initial = setup(1, json!([]));
     let mut hand = vec![json!({"id":"s","card":"unit-follower"})];
@@ -543,7 +536,10 @@ fn effect_controller_actions_and_dice_inside_a_procedure_keep_their_own_actor() 
     ] {
         let procedure = json!([{"each_player":{"as":"p","stages":[steps]}}]);
         let programs = lowerer()
-            .lower(&tree("unit-follower", &json!({"fanfare":{"do":procedure}})))
+            .lower(&ability_tree(
+                &json!({"fanfare":{"do":procedure}}),
+                "unit-follower",
+            ))
             .unwrap_or_else(|error| panic!("{case}: {error:?}"));
         let body = programs["unit-follower"].card().abilities[0]
             .node
@@ -633,9 +629,7 @@ fn processing_tracks_the_real_participant_and_stage_round() {
 fn parity_program() -> WellFormedCardProgram {
     let life = json!({"leader_life":"p"});
     lowerer()
-        .lower(&tree(
-            "unit-amulet",
-            &json!({"activate":{"cost":{"pp":0},"do":[
+        .lower(&ability_tree(&json!({"activate":{"cost":{"pp":0},"do":[
                 {"each_player":{"as":"p","stages":[[
                     {"if":{
                         "cond":{"cmp":{
@@ -658,8 +652,7 @@ fn parity_program() -> WellFormedCardProgram {
                         "else":[{"life":{"who":"p","delta":1}},{"draw":{"who":"p","n":1}}]
                     }}
                 ]]}}
-            ]}}),
-        ))
+            ]}}), "unit-amulet"))
         .unwrap()
         .remove("unit-amulet")
         .unwrap()
@@ -735,11 +728,11 @@ fn each_player_reads_their_own_leader_life_for_the_parity_procedure() {
 #[test]
 fn leader_life_rejects_an_unbound_player_or_multiple_players() {
     for who in ["p", "all"] {
-        let document = tree(
-            "unit-amulet",
+        let document = ability_tree(
             &json!({"activate":{"cost":{"pp":0},"do":[
                 {"draw":{"n":{"leader_life":who}}}
             ]}}),
+            "unit-amulet",
         );
         assert!(lowerer().lower(&document).is_err(), "{who}");
     }

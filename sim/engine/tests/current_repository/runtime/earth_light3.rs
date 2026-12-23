@@ -22,14 +22,7 @@ fn position(card: &str, field: bool, stacks: u8) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "earth-light3",
-    )
-    .unwrap()
+    seeded(initial, "earth-light3")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay, accepted: bool, leader: bool) {

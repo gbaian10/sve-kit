@@ -3,21 +3,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "token-discard-binding",
-    )
-    .unwrap()
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected the printed ability's next decision");
-    };
-    question
+    seeded(initial, "token-discard-binding")
 }
 
 fn position(print: &str, occupied: usize) -> Value {

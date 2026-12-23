@@ -27,7 +27,7 @@ fn staged(
         ("P2", "P1")
     };
     let programs = lowerer()
-        .lower(&tree(source, &json!({"fanfare":{"do":steps}})))
+        .lower(&ability_tree(&json!({"fanfare":{"do":steps}}), source))
         .unwrap();
     let mut initial = setup(seat, json!([]));
     initial["turn"]["active"] = json!(me);
@@ -173,7 +173,10 @@ fn a_gift_names_a_chosen_object_and_one_recipient() {
     ] {
         assert_eq!(
             lowerer()
-                .lower(&tree("unit-follower", &json!({"fanfare":{"do":steps}})))
+                .lower(&ability_tree(
+                    &json!({"fanfare":{"do":steps}}),
+                    "unit-follower"
+                ))
                 .unwrap_err()
                 .code,
             "unsupported_construct",

@@ -2,18 +2,7 @@ use super::*;
 use alloc::collections::BTreeSet;
 use sve_engine::game::internal::{Answer, InputDomain};
 
-pub(super) fn tree(head: &Value, number: &str) -> Value {
-    let mut tree = fanfare::expanded::tree().clone();
-    let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
-    entry.as_object_mut().unwrap().remove("fanfare");
-    entry
-        .as_object_mut()
-        .unwrap()
-        .extend(head.as_object().unwrap().clone());
-    let meta = tree["cards"]["BP08-038"]["meta"].clone();
-    tree["cards"] = json!({number:{"meta":meta,"abilities":[entry]}});
-    tree
-}
+pub(super) use super::equipment_played::tree;
 fn program(head: &Value, number: &str) -> WellFormedCardProgram {
     lowerer()
         .lower(&tree(head, number))

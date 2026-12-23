@@ -15,14 +15,7 @@ fn in_hand(card: &str, library: &[(&str, &str)]) -> Value {
 
 // Collaboration cards need the registered title rules.
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "result-card-condition",
-    )
-    .unwrap()
+    seeded(initial, "result-card-condition")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) {

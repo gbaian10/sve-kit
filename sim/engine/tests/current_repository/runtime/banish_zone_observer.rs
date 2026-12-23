@@ -3,14 +3,7 @@ use super::*;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "banish-zone-observer",
-    )
-    .unwrap()
+    seeded(initial, "banish-zone-observer")
 }
 
 /// Prefers an opposing member (damage targets), otherwise the first one (hand or evolve picks).

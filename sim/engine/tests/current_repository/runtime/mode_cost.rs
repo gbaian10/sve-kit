@@ -10,14 +10,7 @@ fn position(card: &str) -> Value {
     initial
 }
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-mode-payment",
-    )
-    .unwrap()
+    seeded(initial, "printed-mode-payment")
 }
 fn answer(input: &InputDomain, modes: &[u64]) -> Answer {
     if matches!(input, InputDomain::OptionalCost) {

@@ -5,14 +5,7 @@ use sve_engine::game::internal::DistributionMember;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "combos-paid-count-discard",
-    )
-    .unwrap()
+    seeded(initial, "combos-paid-count-discard")
 }
 
 fn position() -> Value {

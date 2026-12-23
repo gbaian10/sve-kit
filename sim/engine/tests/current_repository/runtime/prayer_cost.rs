@@ -168,14 +168,7 @@ fn bp18_104_look_then_next_tokyo_discount_survives_departure_and_commits_once() 
         {"id":"named","card":"BP18-097"},{"id":"rest","card":"BP01-171"}
     ]);
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-171"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-prayer-cost",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "printed-prayer-cost");
     game.advance_player_input();
     let enemy_before = game.projection(View::Referee).unwrap()["objects"]["enemy"].clone();
     main_action(&mut game, CARD, false);

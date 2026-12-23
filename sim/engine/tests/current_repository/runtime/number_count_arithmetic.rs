@@ -18,14 +18,7 @@ fn position() -> Value {
     initial
 }
 fn new_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "number-count-arithmetic",
-    )
-    .unwrap()
+    seeded(initial, "number-count-arithmetic")
 }
 fn finish(game: &mut Game, mut play: CardPlay) {
     while let CardPlay::Awaiting(q) = play {

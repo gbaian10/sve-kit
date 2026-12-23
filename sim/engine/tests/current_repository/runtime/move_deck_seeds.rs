@@ -2,21 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(state: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        state,
-        &Value::Null,
-        &Value::Null,
-        "move-deck",
-    )
-    .unwrap()
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed target")
-    };
-    q
+    seeded(state, "move-deck")
 }
 
 fn trigger(game: &mut Game, number: &str) -> DecisionView {
@@ -25,7 +11,8 @@ fn trigger(game: &mut Game, number: &str) -> DecisionView {
         panic!("printed trigger")
     };
     let handle = options.iter().find(|o| o.card == number).unwrap().handle;
-    awaiting(
+    expect_decision(
+        "printed target",
         game.answer_internal_card(q.actor, q.token, Answer::Pending(handle))
             .unwrap(),
     )

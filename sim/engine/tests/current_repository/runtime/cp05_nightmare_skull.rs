@@ -3,13 +3,6 @@ use super::*;
 
 const P1: PlayerId = PlayerId { seat: 1 };
 
-fn waiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("the printed ability must ask its player");
-    };
-    question
-}
-
 fn choose(game: &mut Game, question: &DecisionView, answer: Answer) -> CardPlay {
     game.answer_internal_card(question.actor, question.token, answer)
         .unwrap()

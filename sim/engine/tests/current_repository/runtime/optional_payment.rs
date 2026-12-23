@@ -1,15 +1,9 @@
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
-#[expect(
-    clippy::panic,
-    reason = "Unexpected fixture questions fail the scenario."
-)]
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected declaration or target");
-    };
-    question
+    expect_decision("expected declaration or target", play)
 }
 
 #[test]

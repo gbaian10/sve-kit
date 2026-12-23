@@ -7,14 +7,7 @@ use sve_engine::game::player::{
 };
 
 fn loaded(initial: &Value) -> Game {
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "opp-decision-cards",
-    )
-    .unwrap();
+    let mut game = seeded(initial, "opp-decision-cards");
     game.advance_player_input();
     game
 }

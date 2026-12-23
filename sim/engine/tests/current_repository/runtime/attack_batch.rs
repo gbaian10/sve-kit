@@ -1,14 +1,7 @@
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "attack-batch",
-    )
-    .unwrap()
+    seeded(initial, "attack-batch")
 }
 
 fn attack(game: &mut Game, source: &str, target: &str) -> String {

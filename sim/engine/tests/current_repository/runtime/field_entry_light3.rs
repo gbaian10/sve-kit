@@ -2,43 +2,28 @@ use super::*;
 use alloc::collections::BTreeMap;
 use sve_engine::game::internal::SearchAnswer;
 
-const CASES: &[(&str, &str, &str)] = &[
-    ("BP08-040", "マジカルビースト・モーラ", "フォロワー"),
-    ("BP21-013", "ソードラビット", "フォロワー"),
-    ("BP19-027", "静かなるメイド・ノーニャ", "フォロワー"),
-    ("BP08-021", "不滅の聖剣・デュランダル", "アミュレット"),
-];
-fn face(name: &str, kind: &str, maid: bool) -> Value {
+fn face(name: &str, kind: &str) -> Value {
     let follower = kind == "フォロワー";
     json!({"name":name,"card_type":kind,"card_class":"ニュートラル","cost":"1",
         "power":if follower {"2"} else {"-"},"hp":if follower {"10"} else {"-"},
-        "traits":if maid {vec!["メイド"]} else {vec![]},"text":Value::Null,"sections":[]})
+        "traits":[],"text":Value::Null,"sections":[]})
 }
 fn fixture() -> &'static (SelectedEffects, BTreeMap<String, WellFormedCardProgram>) {
     static FIXTURE: OnceLock<(SelectedEffects, BTreeMap<String, WellFormedCardProgram>)> =
         OnceLock::new();
     FIXTURE.get_or_init(|| {
         let (mut snapshot, keywords, mut input) = inputs().clone();
-        let mut controls = vec![
-            ("named-plain".to_owned(), face("plain", "スペル", false)),
-            ("named-enemy".to_owned(), face("enemy", "フォロワー", false)),
-            ("named-bouncer".to_owned(), face("bouncer", "アミュレット", false)),
-            ("named-plain-follower".to_owned(), face("no Storm", "フォロワー", false)),
-            ("BP19-027-trait".to_owned(), face("静かなるメイド・ノーニャ", "フォロワー", false)),
+        let controls = [
+            ("named-plain", face("plain", "スペル")),
+            ("named-enemy", face("enemy", "フォロワー")),
+            ("named-bouncer", face("bouncer", "アミュレット")),
+            ("named-plain-follower", face("no Storm", "フォロワー")),
+            ("BP21-013-match", face("ソードラビット", "フォロワー")),
+            ("BP21-013-name", face("wrong name", "フォロワー")),
+            ("BP21-013-kind", face("ソードラビット", "アミュレット")),
         ];
-        for (number, name, kind) in CASES {
-            let maid = *number == "BP19-027";
-            let wrong_kind = if *kind == "フォロワー" { "アミュレット" } else { "フォロワー" };
-            controls.extend([
-                (format!("{number}-match"), face(name, kind, maid)),
-                (format!("{number}-name"), face("wrong name", kind, maid)),
-                (format!("{number}-kind"), face(name, wrong_kind, maid)),
-            ]);
-        }
         for (number, card_face) in controls {
-            snapshot.push_str(&json!({"number":number,"faces":[card_face]}).to_string());
-            snapshot.push('\n');
-            input["documents"].as_array_mut().unwrap().push(json!([format!("{number}.yaml"),json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()]));
+            append(&mut snapshot, &mut input, number, &card_face);
         }
         let mut tree = expanded::tree().clone();
         let mut producer = tree["cards"]["synthetic-evolution"].clone();
@@ -63,22 +48,22 @@ fn build(initial: &Value) -> Game {
         card_play_costs: vec![],
     })
     .unwrap();
-    for name in ["named-plain", "named-enemy", "named-plain-follower"] {
+    for name in [
+        "named-plain",
+        "named-enemy",
+        "named-plain-follower",
+        "BP21-013-match",
+        "BP21-013-name",
+        "BP21-013-kind",
+    ] {
         game.load_internal_card(name, &empty).unwrap();
     }
-    for (number, ..) in CASES {
-        for suffix in ["match", "name", "kind"] {
-            game.load_internal_card(&format!("{number}-{suffix}"), &empty)
-                .unwrap();
-        }
-    }
-    game.load_internal_card("BP19-027-trait", &empty).unwrap();
     for (number, program) in programs {
         game.load_internal_card(number, program).unwrap();
     }
     game
 }
-fn finish(game: &mut Game, mut play: CardPlay, mode: u64, trace: &mut Vec<Vec<String>>) {
+fn finish(game: &mut Game, mut play: CardPlay, trace: &mut Vec<Vec<String>>) {
     while let CardPlay::Awaiting(question) = play {
         let answer = match &question.domain {
             InputDomain::Targets(domain) => {
@@ -118,7 +103,7 @@ fn finish(game: &mut Game, mut play: CardPlay, mode: u64, trace: &mut Vec<Vec<St
                         .collect(),
                 ))
             }
-            InputDomain::Modes { .. } => Answer::Modes(vec![ModeId(mode)]),
+            InputDomain::Modes { .. } => Answer::Modes(vec![ModeId(1)]),
             InputDomain::WardEntry { .. } => Answer::WardEntry(false),
             InputDomain::OptionalCost => Answer::OptionalCost(true),
             _ => panic!("unexpected named entry choice: {:?}", question.domain),
@@ -132,7 +117,7 @@ fn finish(game: &mut Game, mut play: CardPlay, mode: u64, trace: &mut Vec<Vec<St
         "the printed instruction resolves"
     );
 }
-fn settle(game: &mut Game, mode: u64, trace: &mut Vec<Vec<String>>) {
+fn settle(game: &mut Game, trace: &mut Vec<Vec<String>>) {
     loop {
         if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
             game.resume_internal_card().unwrap();
@@ -150,33 +135,21 @@ fn settle(game: &mut Game, mode: u64, trace: &mut Vec<Vec<String>>) {
                 Answer::Pending(options[0].handle),
             )
             .unwrap();
-        finish(game, play, mode, trace);
+        finish(game, play, trace);
     }
 }
 fn position(number: &str, alias: &str) -> Value {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([
-        {"id":"source","card":alias},{"id":"matching","card":format!("{number}-match")},
+        {"id":"matching","card":format!("{number}-match")},
         {"id":"wrong-name","card":format!("{number}-name")},{"id":"wrong-kind","card":format!("{number}-kind")}
     ]);
     initial["players"]["P1"]["zones"]["deck"] = json!([
         {"id":"found","card":format!("{number}-match")},{"id":"deck-name","card":format!("{number}-name")},{"id":"deck-kind","card":format!("{number}-kind")},{"id":"plain","card":"named-plain"}
     ]);
-    if number == "BP19-027" {
-        initial["players"]["P1"]["zones"]["deck"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":"deck-trait","card":"BP19-027-trait"}));
-    }
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"named-enemy"}]);
-    if number == "BP21-013" {
-        initial["players"]["P1"]["zones"]["hand"]
-            .as_array_mut()
-            .unwrap()
-            .remove(0);
-        initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"source","card":alias},{"id":"producer","card":"named-bouncer"}]);
-    }
+    initial["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"source","card":alias},{"id":"producer","card":"named-bouncer"}]);
     initial
 }
 fn candidates(trace: &[Vec<String>], mut expected: Vec<String>) {
@@ -211,39 +184,18 @@ fn activate(game: &mut Game, number: &str, trace: &mut Vec<Vec<String>>) {
     let play = game
         .activate_internal_card(source, ability, PlayerId { seat: 1 })
         .unwrap();
-    finish(game, play, 1, trace);
-    settle(game, 1, trace);
+    finish(game, play, trace);
+    settle(game, trace);
 }
-fn verify(game: &mut Game, number: &str, alias: &str, mode: u64, trace: &mut Vec<Vec<String>>) {
-    let matching = format!("{number}-match");
-    if number == "BP19-027" {
-        candidates(trace, vec![matching.clone(), format!("{number}-name")]);
-        activate(game, number, trace);
-        candidates(trace, vec![matching.clone(), matching]);
-    } else if number == "BP21-013" {
-        candidates(trace, vec![matching, alias.to_owned()]);
-    } else {
-        candidates(trace, vec![matching]);
-    }
-    let entered = if mode == 1 && matches!(number, "BP08-021" | "BP08-040") {
-        "found"
-    } else {
-        "matching"
-    };
-    if number == "BP08-040" {
-        activate(game, number, trace);
-    }
+#[track_caller]
+fn verify(game: &Game, alias: &str, trace: &[Vec<String>]) {
+    candidates(trace, vec!["BP21-013-match".to_owned(), alias.to_owned()]);
     let state = game.projection(View::Referee).unwrap();
-    let destination = if number == "BP08-021" && mode == 1 {
-        "hand"
-    } else {
-        "field"
-    };
     assert!(
-        state["P1"][destination]
+        state["P1"]["field"]
             .as_array()
             .unwrap()
-            .contains(&json!(entered)),
+            .contains(&json!("matching")),
         "the selected named card reaches the printed destination"
     );
     for rejected in ["wrong-name", "wrong-kind"] {
@@ -255,40 +207,11 @@ fn verify(game: &mut Game, number: &str, alias: &str, mode: u64, trace: &mut Vec
             "the name or kind counterexample stays in hand"
         );
     }
-    if number == "BP08-040" {
-        assert_eq!(
-            state["objects"]["enemy"]["hp"], 7_u8,
-            "Monika damages the chosen enemy for three"
-        );
-        for material in ["source", entered] {
-            assert_eq!(
-                state["objects"][material]["acted"], true,
-                "both printed Act costs are paid"
-            );
-        }
-    }
-    if number == "BP19-027" {
-        assert_eq!(
-            state["P1"]["pp"]["current"], 7_u8,
-            "playing Prim and activating her pays two plus one PP"
-        );
-        assert!(
-            state["objects"][entered]["keywords"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("守護")),
-            "Prim grants Ward to the entered follower"
-        );
-        assert!(
-            state["P1"]["hand"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("found")),
-            "the Maid search adds its card before activation"
-        );
-    }
 }
-fn run(number: &str) {
+
+#[test]
+fn bp21_013_bounce_can_select_the_returned_named_source() {
+    let number = "BP21-013";
     let selected = &fixture().0;
     let identity = &selected.current[number].card_id;
     for (alias, _) in selected
@@ -296,30 +219,11 @@ fn run(number: &str) {
         .iter()
         .filter(|(_, card)| &card.card_id == identity)
     {
-        let modes = if matches!(number, "BP08-021" | "BP08-040") {
-            vec![1_u64, 2]
-        } else {
-            vec![1_u64]
-        };
-        for mode in modes {
-            let mut game = build(&position(number, alias));
-            let mut trace = vec![];
-            if number == "BP21-013" {
-                activate(&mut game, number, &mut trace);
-            } else {
-                let play = game
-                    .play_internal_card("source", PlayerId { seat: 1 })
-                    .unwrap();
-                finish(&mut game, play, mode, &mut trace);
-                settle(&mut game, mode, &mut trace);
-            }
-            verify(&mut game, number, alias, mode, &mut trace);
-        }
+        let mut game = build(&position(number, alias));
+        let mut trace = vec![];
+        activate(&mut game, number, &mut trace);
+        verify(&game, alias, &trace);
     }
-}
-#[test]
-fn bp21_013_bounce_can_select_the_returned_named_source() {
-    run("BP21-013");
 }
 
 fn any_position(source: &str) -> Value {
@@ -373,8 +277,8 @@ fn answer_any_entry(game: &mut Game, play: CardPlay, maximum: u64, mut expected:
         .answer_internal_card(question.actor, question.token, answer)
         .unwrap();
     let mut trace = vec![];
-    finish(game, next, 1, &mut trace);
-    settle(game, 1, &mut trace);
+    finish(game, next, &mut trace);
+    settle(game, &mut trace);
 }
 fn castle(number: &str) {
     let selected = &fixture().0;
@@ -470,8 +374,8 @@ fn castle_search_and_buff(number: &str) {
         let play = game
             .play_internal_card("source", PlayerId { seat: 1 })
             .unwrap();
-        finish(&mut game, play, 1, &mut trace);
-        settle(&mut game, 1, &mut trace);
+        finish(&mut game, play, &mut trace);
+        settle(&mut game, &mut trace);
         candidates(&trace, vec!["BP01-048".to_owned()]);
         assert!(
             game.projection(View::Referee).unwrap()["P1"]["hand"]

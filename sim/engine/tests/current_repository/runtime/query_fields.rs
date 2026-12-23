@@ -6,14 +6,7 @@ const PLAYER: PlayerId = PlayerId { seat: 1 };
 const EVOLVE_PP: u8 = 2;
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "query-fields",
-    )
-    .unwrap()
+    seeded(initial, "query-fields")
 }
 
 fn evolve(game: &mut Game, source: &str, form: &str, pp: u8) {

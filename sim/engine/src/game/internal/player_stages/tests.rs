@@ -1,9 +1,7 @@
 use super::*;
 use crate::catalog::Catalog;
-use crate::game::internal::repeated_moves;
-use crate::game::internal::{Context, DeclarationMode, RuntimeAbilitySource};
+use crate::game::internal::{Context, RuntimeAbilitySource};
 use crate::ir::*;
-use alloc::collections::{BTreeMap, VecDeque};
 use alloc::sync::Arc;
 use serde_json::{Value, json};
 
@@ -31,77 +29,31 @@ fn fixture() -> Game {
     .unwrap()
 }
 
+#[track_caller]
 fn execution(game: &mut Game) -> Execution {
-    Execution {
-        plan: None,
-        terminated: false,
-        context: Context {
+    let ids = game.internal_identities().unwrap();
+    let mut execution = game.named_card_execution(
+        Context {
             source: "s".into(),
             generation: Generation(0),
             controller: PlayerId { seat: 2 },
         },
-        id: ExecutionId(1),
-        naming: super::super::Naming::Own,
-        timestamp: 1,
-        ids: game.internal_identities().unwrap(),
-        todo: VecDeque::new(),
-        procedures: Vec::new(),
-        repeats: repeated_moves::State::default(),
-        slots: BTreeMap::new(),
-        receipts: BTreeMap::new(),
-        cost_materials: BTreeMap::new(),
-        hand_cost_groups: BTreeMap::new(),
-        movement_capacity: BTreeMap::new(),
-        material_selections: BTreeMap::new(),
-        effect_evolution_destinations: BTreeMap::new(),
-        facts: super::super::fact_log::Facts::default(),
-        fusion_material_pending: vec![],
-        waiting: None,
-        question_stage: None,
-        play_phase: None,
-        processing_disclosure: super::super::CopyOnWrite::default(),
-        number_declarations: Vec::new(),
-        play_declarations: Vec::new(),
-        pp_payments: Vec::new(),
-        cost_spec_payments: Vec::new(),
-        exchange_payments: Vec::new(),
-        target_declarations: Vec::new(),
-        destroy_guards: Vec::new(),
-        look_viewers: BTreeMap::new(),
-        player_receipt_links: BTreeMap::new(),
-        reveals: Vec::new(),
-        allocations: BTreeMap::new(),
-        origin: None,
-        ability: Some(RuntimeAbilitySource {
-            holder: ObjectRef {
-                id: ObjectId(1),
-                generation: Generation(0),
-            },
-            instance: AbilityInstanceId(1),
-            controller: PlayerId { seat: 2 },
-            definition: AbilityId(1),
-        }),
-        source_information: None,
-        trigger_occurrence: None,
-        event_reads: super::super::event_reads::EventReads::default(),
-        targets: BTreeMap::new(),
-        selected_target_names: BTreeMap::new(),
-        play: None,
-        spell: false,
-        field_entry: false,
-        declaration_mode: DeclarationMode::Live,
-        play_origin: None,
-        play_origin_object: None,
-        card_payment: None,
-        play_counts: BTreeMap::new(),
-        ward_entries: Vec::new(),
-        copied_holder: None,
-        creating: None,
-        nested: None,
-        cost_override: None,
-        play_origin_player: None,
-        began: 0,
-    }
+        ids,
+        None,
+        ExecutionId(1),
+        1,
+    );
+    execution.ability = Some(RuntimeAbilitySource {
+        holder: ObjectRef {
+            id: ObjectId(1),
+            generation: Generation(0),
+        },
+        instance: AbilityInstanceId(1),
+        controller: PlayerId { seat: 2 },
+        definition: AbilityId(1),
+    });
+    execution.began = 0;
+    execution
 }
 
 #[test]

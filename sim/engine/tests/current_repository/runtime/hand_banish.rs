@@ -1,5 +1,4 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 fn pending(game: &mut Game, printing: &str, event: Option<&str>) -> CardPlay {
     finish_checks(game);
@@ -29,13 +28,6 @@ fn pending(game: &mut Game, printing: &str, event: Option<&str>) -> CardPlay {
     }
     game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
         .unwrap()
-}
-
-fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed decision")
-    };
-    q
 }
 
 fn finish(game: &mut Game, mut play: CardPlay, selected: Option<&str>) {
@@ -84,14 +76,7 @@ fn position(printing: &str) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-hand-banish",
-    )
-    .unwrap()
+    seeded(initial, "printed-hand-banish")
 }
 
 fn produce(printing: &str, banish: bool) -> Game {

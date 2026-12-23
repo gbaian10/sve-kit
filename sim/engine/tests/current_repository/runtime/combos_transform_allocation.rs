@@ -6,14 +6,7 @@ use sve_engine::game::player::{
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "combos-transform-allocation",
-    )
-    .unwrap()
+    seeded(initial, "combos-transform-allocation")
 }
 
 fn position(puppets: usize) -> Value {

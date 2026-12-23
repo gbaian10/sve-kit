@@ -8,14 +8,7 @@ fn position(card: &str, zone: &str) -> Value {
 }
 
 fn from_position(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "variable-printed-cost",
-    )
-    .unwrap()
+    seeded(initial, "variable-printed-cost")
 }
 
 fn finish(game: &mut Game, mut result: CardPlay) {

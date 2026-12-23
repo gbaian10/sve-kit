@@ -18,26 +18,7 @@ fn position() -> Game {
     initial["players"]["P2"]["zones"]["field"] = json!([
         {"id":"enemy-a","card":"BP01-037"},{"id":"enemy-b","card":"BP01-037"}
     ]);
-    Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "layer3-io",
-    )
-    .unwrap()
-}
-
-fn ub_ability() -> AbilityId {
-    selection().current["CP04-088"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id
+    seeded(&initial, "layer3-io")
 }
 
 fn assert_io_search_result(game: &Game) {
@@ -119,7 +100,7 @@ fn io_searches_two_groups_without_their_fanfare_and_the_opponent_chooses_the_ub_
     finish_checks(&mut game);
     assert!(game.internal_pending_choice().unwrap().is_none());
     assert_io_search_result(&game);
-    let ability = ub_ability();
+    let ability = activated("CP04-088");
     let victim_choice = question(
         game.activate_internal_card("source", ability, PlayerId { seat: 1 })
             .unwrap(),

@@ -3,14 +3,7 @@ use super::*;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "target-power",
-    )
-    .unwrap()
+    seeded(initial, "target-power")
 }
 
 fn has_storm(state: &Value, id: &str) -> bool {

@@ -2,21 +2,12 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "named-effect-evolution",
-    )
-    .unwrap()
+    seeded(initial, "named-effect-evolution")
 }
 
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed private choice")
-    };
-    q
+    expect_decision("printed private choice", play)
 }
 
 fn trigger(board: &mut Game, card: &str, line: u64) -> CardPlay {

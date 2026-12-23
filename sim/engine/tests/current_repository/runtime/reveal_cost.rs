@@ -1,11 +1,9 @@
 use super::*;
 use sve_engine::game::internal::DecisionView;
 
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed payment question");
-    };
-    question
+    expect_decision("printed payment question", play)
 }
 
 fn fanfare(game: &mut Game, number: &str) -> DecisionView {
@@ -68,14 +66,7 @@ fn cp03_070_reveals_an_overlord_follower_to_draw_without_discarding_it() {
         initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-037"}]);
         initial["players"]["P1"]["construction"] = json!("title");
         initial["players"]["P1"]["title_code"] = json!("cardfight_vanguard");
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "reveal-vanguard",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "reveal-vanguard");
         assert!(matches!(
             game.play_internal_card("source", PlayerId { seat: 1 })
                 .unwrap(),

@@ -39,15 +39,9 @@ fn board(initial: &Value) -> Game {
     game
 }
 
-#[expect(
-    clippy::panic,
-    reason = "Unexpected questions invalidate the printed Quick protocol."
-)]
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected Quick parameter");
-    };
-    question
+    expect_decision("expected Quick parameter", play)
 }
 
 #[expect(

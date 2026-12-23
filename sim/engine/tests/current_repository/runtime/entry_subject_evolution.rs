@@ -19,14 +19,7 @@ fn position(erin: &str) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "entry-subject-evolution",
-    )
-    .unwrap()
+    seeded(initial, "entry-subject-evolution")
 }
 
 /// Takes the first evolved form offered when `evolve`, otherwise declines (Q2789).

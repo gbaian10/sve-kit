@@ -2,21 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(state: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        state,
-        &Value::Null,
-        &Value::Null,
-        "look-remainder",
-    )
-    .unwrap()
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed decision")
-    };
-    q
+    seeded(state, "look-remainder")
 }
 
 fn fanfare(game: &mut Game, number: &str) -> CardPlay {

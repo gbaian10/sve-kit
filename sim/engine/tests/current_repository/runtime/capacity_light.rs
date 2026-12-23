@@ -1,12 +1,4 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed seed choice")
-    };
-    question
-}
 
 fn finish(game: &mut Game, mut play: CardPlay, take: usize) -> CardPlay {
     while let CardPlay::Awaiting(question) = play {

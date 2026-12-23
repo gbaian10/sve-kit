@@ -1,14 +1,7 @@
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "end-phase-pp",
-    )
-    .unwrap()
+    seeded(initial, "end-phase-pp")
 }
 fn resolve(game: &mut Game, mut play: CardPlay) {
     while let CardPlay::Awaiting(question) = play {

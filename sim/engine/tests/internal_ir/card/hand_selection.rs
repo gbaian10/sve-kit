@@ -17,20 +17,20 @@ fn program(steps: &Value) -> WellFormedCardProgram {
 
 #[test]
 fn own_hand_selection_filters_private_candidates_and_moves_only_the_chosen_card() {
-    for seat in [1_u32, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let other_view = if seat == 1 { View::P2 } else { View::P1 };
-        for operation in ["banish", "bottom", "ex", "reveal"] {
-            let action = match operation {
-                "banish" => json!({"banish":{"ref":"selected"}}),
-                "bottom" => json!({"move":{"ref":"selected","to":"deck","position":"bottom"}}),
-                "ex" => json!({"move":{"ref":"selected","to":"ex"}}),
-                _ => json!({"reveal":{"ref":"selected","bind":"shown"}}),
-            };
-            let program = program(&json!([
-                {"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"spell","orig_cost_eq":1},"n":1}},
-                action
-            ]));
+    for operation in ["banish", "bottom", "ex", "reveal"] {
+        let action = match operation {
+            "banish" => json!({"banish":{"ref":"selected"}}),
+            "bottom" => json!({"move":{"ref":"selected","to":"deck","position":"bottom"}}),
+            "ex" => json!({"move":{"ref":"selected","to":"ex"}}),
+            _ => json!({"reveal":{"ref":"selected","bind":"shown"}}),
+        };
+        let program = program(&json!([
+            {"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"spell","orig_cost_eq":1},"n":1}},
+            action
+        ]));
+        for seat in [1_u32, 2] {
+            let actor = if seat == 1 { "P1" } else { "P2" };
+            let other_view = if seat == 1 { View::P2 } else { View::P1 };
             let mut initial = setup(seat, json!([]));
             initial["turn"]["active"] = json!(actor);
             initial["players"][actor]["pp"] = json!({"current":5,"max":5});
@@ -152,6 +152,10 @@ fn hand_selection_is_not_a_formal_target_or_a_choice_from_the_opponents_hand() {
 
 #[test]
 fn a_selected_hand_follower_enters_through_common_capacity_rules() {
+    let program = program(&json!([
+        {"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"follower"},"n":1}},
+        {"move":{"ref":"selected","to":"field","result":"entered"}}
+    ]));
     for full in [false, true] {
         let mut initial = setup(1, json!([]));
         let mut field = vec![json!({"id":"s","card":"unit-follower"})];
@@ -168,10 +172,7 @@ fn a_selected_hand_follower_enters_through_common_capacity_rules() {
             "hand-entry",
         )
         .unwrap();
-        game.load_internal_card("unit-follower", &program(&json!([
-            {"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"follower"},"n":1}},
-            {"move":{"ref":"selected","to":"field","result":"entered"}}
-        ]))).unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
         let CardPlay::Awaiting(question) = game
             .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
             .unwrap()
@@ -200,6 +201,10 @@ fn a_selected_hand_follower_enters_through_common_capacity_rules() {
 
 #[test]
 fn multi_card_hand_entry_limits_the_private_choice_to_free_field_slots() {
+    let program = program(&json!([
+        {"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"follower"},"upto":2}},
+        {"move":{"ref":"selected","to":"field","result":"entered"}}
+    ]));
     for occupied in [3_u64, 4, 5] {
         let mut initial = setup(1, json!([]));
         let mut field = vec![json!({"id":"s","card":"unit-follower"})];
@@ -216,10 +221,7 @@ fn multi_card_hand_entry_limits_the_private_choice_to_free_field_slots() {
             "hand-slots",
         )
         .unwrap();
-        game.load_internal_card("unit-follower", &program(&json!([
-            {"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"follower"},"upto":2}},
-            {"move":{"ref":"selected","to":"field","result":"entered"}}
-        ]))).unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
         let CardPlay::Awaiting(question) = game
             .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
             .unwrap()
@@ -424,22 +426,22 @@ fn own_hand_union_offers_each_matching_card_once() {
 
 #[test]
 fn hand_and_ex_union_is_one_private_choice_in_either_branch_order() {
-    for seat in [1_u32, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let opponent = if seat == 1 { View::P2 } else { View::P1 };
-        for ex_first in [false, true] {
+    for ex_first in [false, true] {
+        let mut branches = vec![
+            json!({"who":"self","zone":"hand","kind":"follower","orig_cost_le":2}),
+            json!({"who":"self","zone":"ex","kind":"amulet","orig_cost_le":2}),
+        ];
+        if ex_first {
+            branches.reverse();
+        }
+        let program = program(&json!([
+            {"choose":{"bind":"selected","from":{"any_of":branches},"upto":1}},
+            {"move":{"ref":"selected","to":"field","result":"entered"}}
+        ]));
+        for seat in [1_u32, 2] {
+            let actor = if seat == 1 { "P1" } else { "P2" };
+            let opponent = if seat == 1 { View::P2 } else { View::P1 };
             for chosen in [None, Some("h"), Some("e")] {
-                let mut branches = vec![
-                    json!({"who":"self","zone":"hand","kind":"follower","orig_cost_le":2}),
-                    json!({"who":"self","zone":"ex","kind":"amulet","orig_cost_le":2}),
-                ];
-                if ex_first {
-                    branches.reverse();
-                }
-                let program = program(&json!([
-                    {"choose":{"bind":"selected","from":{"any_of":branches},"upto":1}},
-                    {"move":{"ref":"selected","to":"field","result":"entered"}}
-                ]));
                 let mut initial = setup(seat, json!([]));
                 initial["turn"]["active"] = json!(actor);
                 initial["players"][actor]["pp"] = json!({"current":5,"max":5});

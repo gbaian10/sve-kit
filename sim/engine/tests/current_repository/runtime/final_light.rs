@@ -32,14 +32,7 @@ pub(super) fn princess(initial: &mut Value) {
     initial["players"]["P1"]["leader"]["life"] = json!(6_u8);
 }
 pub(super) fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "final-light",
-    )
-    .unwrap()
+    seeded(initial, "final-light")
 }
 pub(super) fn checks(game: &mut Game) {
     while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
@@ -126,15 +119,7 @@ fn settle(game: &mut Game, mode: u64) {
     }
 }
 fn activated(game: &mut Game, source: &str, card: &str) -> CardPlay {
-    let id = selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|entry| entry.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let id = super::activated(card);
     game.activate_internal_card(source, id, PlayerId { seat: 1 })
         .unwrap()
 }

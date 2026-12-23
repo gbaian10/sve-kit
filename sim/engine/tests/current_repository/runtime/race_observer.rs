@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn build(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "race-observer",
-    )
-    .unwrap()
+    seeded(initial, "race-observer")
 }
 fn position(source: &str, robroy: &str, trainer: &str) -> Value {
     let mut initial = draw_position();

@@ -1,13 +1,6 @@
 use super::event_cemetery::finish_checks;
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("the printed ability has its declared decision");
-    };
-    q
-}
 fn pending_card(board: &mut Game, number: &str) -> CardPlay {
     finish_checks(board);
     let q = board.internal_pending_choice().unwrap().unwrap();
@@ -195,14 +188,7 @@ fn every_yukishima_print_shares_one_next_discount_and_observes_each_dual_trait_s
         );
         initial["players"]["P2"]["zones"]["field"] =
             json!([{"id":"enemy","card":"BP01-171","state":{"hp":10_u8}}]);
-        let mut board = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "played-original-cost-real",
-        )
-        .unwrap();
+        let mut board = seeded(&initial, "played-original-cost-real");
         assert!(matches!(
             board
                 .play_internal_card("source", PlayerId { seat: 1 })

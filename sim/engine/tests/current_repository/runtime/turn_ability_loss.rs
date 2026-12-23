@@ -12,14 +12,7 @@ fn bp05_061_removes_ward_and_blocks_attacks_through_the_next_opposing_turn() {
             {"id":format!("{player}-draw2"),"card":"BP01-037"}
         ]);
     }
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "turn-ability-loss",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "turn-ability-loss");
     assert!(has_granted_keyword(
         &game.projection(View::Referee).unwrap(),
         "enemy",

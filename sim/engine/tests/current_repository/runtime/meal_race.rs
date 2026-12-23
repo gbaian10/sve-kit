@@ -13,14 +13,7 @@ fn position(card: &str, carrots: u8) -> Value {
 }
 
 fn from_position(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "meal-race",
-    )
-    .unwrap()
+    seeded(initial, "meal-race")
 }
 
 fn definition(card: &str, index: usize) -> AbilityId {

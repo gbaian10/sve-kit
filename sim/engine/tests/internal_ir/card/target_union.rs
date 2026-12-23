@@ -31,14 +31,12 @@ fn catalog() -> Arc<Catalog> {
     )
 }
 
+#[track_caller]
 fn spell(targets: &Value, steps: &Value) -> Value {
-    let mut tree = fanfare::expanded::tree().clone();
-    let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
-    entry.as_object_mut().unwrap().remove("fanfare");
-    entry["spell"] = json!({"targets":targets,"do":steps});
-    let meta = tree["cards"]["BP08-038"]["meta"].clone();
-    tree["cards"] = json!({"unit-spell":{"meta":meta,"abilities":[entry]}});
-    tree
+    ability_tree(
+        &json!({"spell":{"targets":targets,"do":steps}}),
+        "unit-spell",
+    )
 }
 
 fn lower(tree: &Value) -> Result<WellFormedCardProgram, lowering::LoweringError> {

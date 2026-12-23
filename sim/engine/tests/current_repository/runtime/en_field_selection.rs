@@ -3,14 +3,7 @@ use super::union_burst_batch1::{finish, pending, question};
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "en-field-selection",
-    )
-    .unwrap()
+    seeded(initial, "en-field-selection")
 }
 
 fn pick(game: &mut Game, question: &DecisionView, card: &str) -> CardPlay {

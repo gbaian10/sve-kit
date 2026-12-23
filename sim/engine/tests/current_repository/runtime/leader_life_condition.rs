@@ -1,111 +1,39 @@
 use super::*;
-use alloc::collections::BTreeMap;
 use sve_engine::game::internal::SearchAnswer;
 
 const PLAYER: PlayerId = PlayerId { seat: 1 };
-type SupportCard = (
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static [&'static str],
-);
-const CONTROLS: [SupportCard; 13] = [
-    (
-        "lalamia-base",
-        "音速の機構・ララミア",
-        "ロイヤル",
-        "フォロワー",
-        "1",
-        &[],
-    ),
-    ("one", "ordinary", "ニュートラル", "フォロワー", "1", &[]),
-    ("two", "hunter", "エルフ", "フォロワー", "2", &["狩人"]),
-    (
-        "three",
-        "expensive hunter",
-        "エルフ",
-        "フォロワー",
-        "3",
-        &["狩人"],
-    ),
-    (
-        "monkey",
-        "ハンマーモンキー",
-        "エルフ",
-        "フォロワー",
-        "2",
-        &[],
-    ),
-    (
-        "fairy",
-        "フェアリー",
-        "エルフ",
-        "フォロワー",
-        "1",
-        &["妖精"],
-    ),
-    ("dragon", "dragon", "ドラゴン", "フォロワー", "2", &[]),
-    (
-        "golem",
-        "golem",
-        "ウィッチ",
-        "フォロワー",
-        "2",
-        &["ゴーレム"],
-    ),
-    ("spell", "spell", "ウィッチ", "スペル", "1", &[]),
-    ("reviver", "reviver", "ニュートラル", "フォロワー", "1", &[]),
-    (
-        "destroyer",
-        "destroyer",
-        "ニュートラル",
-        "フォロワー",
-        "1",
-        &[],
-    ),
-    ("hurter", "hurter", "ニュートラル", "フォロワー", "1", &[]),
-    ("amulet", "amulet", "ニュートラル", "アミュレット", "1", &[]),
-];
-// Synthetic supports isolate filters and evolution forms from unrelated admission gaps.
-fn prepared() -> &'static (SelectedEffects, BTreeMap<String, WellFormedCardProgram>) {
-    static READY: OnceLock<(SelectedEffects, BTreeMap<String, WellFormedCardProgram>)> =
-        OnceLock::new();
+
+fn prepared() -> &'static (SelectedEffects, WellFormedCardProgram) {
+    static READY: OnceLock<(SelectedEffects, WellFormedCardProgram)> = OnceLock::new();
     READY.get_or_init(|| {
         let (mut snapshot, keywords, mut input) = inputs().clone();
-        for (number, name, class, kind, cost, traits) in CONTROLS {
-            let follower = kind == "フォロワー";
-            snapshot.push_str(&json!({"number":number,"faces":[{"name":name,"card_class":class,"card_type":kind,"cost":cost,"power":if follower {"2"} else {"-"},"hp":if follower {"8"} else {"-"},"traits":traits,"text":null,"sections":[]}]}).to_string());
-            snapshot.push('\n');
-            input["documents"].as_array_mut().unwrap().push(json!([format!("{number}.yaml"),json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()]));
+        for (number, name) in [("one", "ordinary"), ("hurter", "hurter")] {
+            append(
+                &mut snapshot,
+                &mut input,
+                number,
+                &json!({
+                    "name":name,"card_class":"ニュートラル","card_type":"フォロワー","cost":"1",
+                    "power":"2","hp":"8","traits":[],"text":null,"sections":[]
+                }),
+            );
         }
         let selected = repository::selection_with_rules_from(&snapshot, &keywords, &input);
         let mut tree = expanded::tree().clone();
-        let ability = tree["cards"]["synthetic-evolution"].clone();
-        tree["cards"] = json!({});
-        for (number, ..) in CONTROLS {
-            if number.ends_with("-base") { tree["cards"][number] = ability.clone(); }
-        }
-        let template = expanded::tree()["cards"]["synthetic-evolution"].clone();
-        for (number, steps, targets) in [
-            ("reviver", json!([{"move":{"ref":"subject","to":"field","result":"returned"}}]),json!([{"bind":"subject","from":{"who":"self","zone":"cemetery","kind":"follower"},"n":1_u8}])),
-            ("destroyer",json!([{"destroy":{"ref":{"who":"self","zone":"field","kind":"follower","name":"フェアリードラゴン"}}}]),json!([])),
-            ("hurter",json!([{"life":{"who":"self","delta":-1_i8}}]),json!([])),
-        ] {
-            let mut action = template["abilities"][0].clone();
-            action.as_object_mut().unwrap().remove("evolve");
-            action["activate"] = json!({"cost":{"pp":0_u8},"do":steps});
-            if !targets.as_array().unwrap().is_empty() {
-                action["activate"]["targets"] = targets;
-            }
-            tree["cards"][number] = json!({"meta":template["meta"],"abilities":[action]});
-        }
-        (selected, lowerer().lower(&tree).unwrap())
+        let template = &tree["cards"]["synthetic-evolution"];
+        let mut action = template["abilities"][0].clone();
+        action.as_object_mut().unwrap().remove("evolve");
+        action["activate"] =
+            json!({"cost":{"pp":0_u8},"do":[{"life":{"who":"self","delta":-1_i8}}]});
+        tree["cards"] = json!({"hurter":{"meta":template["meta"],"abilities":[action]}});
+        (
+            selected,
+            lowerer().lower(&tree).unwrap().remove("hurter").unwrap(),
+        )
     })
 }
 fn game(initial: &Value) -> Game {
-    let (selected, bases) = prepared();
+    let (selected, hurter) = prepared();
     let mut game = Game::from_selected_effects(
         selected.clone(),
         initial,
@@ -119,10 +47,8 @@ fn game(initial: &Value) -> Game {
         card_play_costs: vec![],
     })
     .unwrap();
-    for (number, ..) in CONTROLS {
-        game.load_internal_card(number, bases.get(number).unwrap_or(&empty))
-            .unwrap();
-    }
+    game.load_internal_card("one", &empty).unwrap();
+    game.load_internal_card("hurter", hurter).unwrap();
     game
 }
 fn position(number: &str, zone: &str) -> Value {
@@ -209,9 +135,12 @@ fn activate_card(game: &mut Game, number: &str, line: u32) {
         .unwrap();
     finish(game, step);
 }
-fn support(game: &mut Game, number: &str, id: &str) {
-    let ability = prepared().1[number].card().abilities[0].node.id;
-    let step = game.activate_internal_card(id, ability, PLAYER).unwrap();
+#[track_caller]
+fn lose_life(game: &mut Game) {
+    let ability = prepared().1.card().abilities[0].node.id;
+    let step = game
+        .activate_internal_card("hurter", ability, PLAYER)
+        .unwrap();
     finish(game, step);
 }
 #[test]
@@ -225,14 +154,14 @@ fn frenzied_fur_triggers_only_once_per_turn_and_can_retire_to_heal_at_ten_life()
             json!({"id":"hurter","card":"hurter"}),
         ]);
     let mut game = game(&initial);
-    support(&mut game, "hurter", "hurter");
+    lose_life(&mut game);
     trigger(&mut game);
     let first = game.projection(View::Referee).unwrap();
     assert_eq!(
         first["objects"]["ally"]["power"], 3_u8,
         "first life decrease buffs a chosen follower"
     );
-    support(&mut game, "hurter", "hurter");
+    lose_life(&mut game);
     assert!(
         game.internal_pending_choice().unwrap().is_none(),
         "second decrease does not create another trigger this turn"

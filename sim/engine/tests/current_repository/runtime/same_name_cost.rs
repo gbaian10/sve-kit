@@ -1,14 +1,7 @@
 use super::*;
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "same-name-cost",
-    )
-    .unwrap()
+    seeded(initial, "same-name-cost")
 }
 
 fn main_phase(field: Value) -> Game {

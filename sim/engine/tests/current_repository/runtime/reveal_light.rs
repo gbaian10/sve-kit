@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn position(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "reveal-light",
-    )
-    .unwrap()
+    seeded(initial, "reveal-light")
 }
 fn pending(game: &mut Game, number: &str) -> CardPlay {
     if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {

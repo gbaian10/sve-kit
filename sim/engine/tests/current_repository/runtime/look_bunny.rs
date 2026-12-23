@@ -94,14 +94,7 @@ fn midnight_bunny_takes_one_privately_and_banishes_only_the_other_looked_card() 
             .take(count)
             .collect::<Vec<_>>()
         );
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "look-bunny",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "look-bunny");
         let (result, choices) = ride(&mut game);
         let view = game.projection(View::Referee).unwrap();
         assert_eq!(view["P1"]["pp"]["current"], 9_u8);

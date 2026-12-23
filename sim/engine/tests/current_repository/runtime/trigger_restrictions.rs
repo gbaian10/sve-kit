@@ -17,14 +17,7 @@ const FORM: [&str; 6] = [
 ];
 
 fn position(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "gentildonna-trigger-permission",
-    )
-    .unwrap()
+    seeded(initial, "gentildonna-trigger-permission")
 }
 
 #[test]

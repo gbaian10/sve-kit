@@ -2,14 +2,7 @@ use super::event_cemetery::finish_checks;
 use super::*;
 
 fn board(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "pilot-real",
-    )
-    .unwrap()
+    seeded(initial, "pilot-real")
 }
 
 fn instance(board: &mut Game, vehicle: &str, line: u64) -> AbilityInstanceId {

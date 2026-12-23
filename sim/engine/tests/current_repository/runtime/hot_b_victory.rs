@@ -3,14 +3,7 @@ use super::event_cemetery::finish_checks;
 use super::*;
 
 fn actual(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-victory",
-    )
-    .unwrap()
+    seeded(initial, "printed-victory")
 }
 
 fn attack_leader(board: &mut Game) {

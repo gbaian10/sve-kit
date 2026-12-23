@@ -23,14 +23,7 @@ fn position() -> Value {
 }
 
 fn loaded(value: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        value,
-        &Value::Null,
-        &Value::Null,
-        "nea",
-    )
-    .unwrap()
+    seeded(value, "nea")
 }
 
 fn activate(board: &mut Game, holder: &str) {

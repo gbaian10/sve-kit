@@ -18,11 +18,9 @@ fn trigger(board: &mut Game, number: &str) -> CardPlay {
         .unwrap()
 }
 
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed payment or resolution choice")
-    };
-    question
+    expect_decision("printed payment or resolution choice", play)
 }
 
 fn accept(board: &mut Game, play: CardPlay) -> CardPlay {

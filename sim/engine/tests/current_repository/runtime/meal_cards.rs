@@ -19,14 +19,7 @@ fn position(card: &str, zone: &str) -> Value {
     initial
 }
 fn from_position(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "meal-cards",
-    )
-    .unwrap()
+    seeded(initial, "meal-cards")
 }
 fn finish(game: &mut Game, play: CardPlay) {
     finish_with_cost(game, play, true);

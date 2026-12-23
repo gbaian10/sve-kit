@@ -61,13 +61,6 @@ fn answer(game: &mut Game, question: &DecisionView, answer: Answer) -> CardPlay 
         .unwrap()
 }
 
-fn choose(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected a selection")
-    };
-    question
-}
-
 #[test]
 fn funf_excludes_its_reprint_keeps_look_private_and_orders_the_remainder() {
     let card = "CP05-090";
@@ -86,7 +79,7 @@ fn funf_excludes_its_reprint_keeps_look_private_and_orders_the_remainder() {
     let action = game
         .activate_internal_card("material", activated("CP05-T15"), actor())
         .unwrap();
-    let material_target = choose(action);
+    let material_target = awaiting(action);
     let InputDomain::Targets(material_choices) = &material_target.domain else {
         panic!("material target")
     };
@@ -97,11 +90,11 @@ fn funf_excludes_its_reprint_keeps_look_private_and_orders_the_remainder() {
     ));
     game.resume_internal_card().unwrap();
 
-    let normal_break = choose(resolve_pending_card(&mut game, card));
+    let normal_break = awaiting(resolve_pending_card(&mut game, card));
     let ordinary = answer(&mut game, &normal_break, Answer::Targets(vec![]));
     resolved(ordinary);
     game.resume_internal_card().unwrap();
-    let look = choose(resolve_pending_card(&mut game, card));
+    let look = awaiting(resolve_pending_card(&mut game, card));
     let InputDomain::Targets(candidates) = &look.domain else {
         panic!("Look selection")
     };
@@ -113,7 +106,7 @@ fn funf_excludes_its_reprint_keeps_look_private_and_orders_the_remainder() {
         &look,
         Answer::Targets(vec![candidates.members[0].handle]),
     );
-    let order = choose(accept(&mut game, picked));
+    let order = awaiting(accept(&mut game, picked));
     let InputDomain::Order(cards) = &order.domain else {
         panic!("Look remainder order")
     };
@@ -145,11 +138,11 @@ fn affection_oath_only_searches_after_the_private_discard_succeeds() {
         ]);
         let mut game = game(&initial);
 
-        let target = choose(game.play_internal_card("source", actor()).unwrap());
+        let target = awaiting(game.play_internal_card("source", actor()).unwrap());
         let InputDomain::Targets(formal_targets) = &target.domain else {
             panic!("formal spell target")
         };
-        let discard_choice = choose(answer(
+        let discard_choice = awaiting(answer(
             &mut game,
             &target,
             Answer::Targets(vec![formal_targets.members[0].handle]),
@@ -172,7 +165,7 @@ fn affection_oath_only_searches_after_the_private_discard_succeeds() {
         };
         let paid = answer(&mut game, &discard_choice, Answer::Targets(chosen));
         if discard {
-            let search = choose(paid);
+            let search = awaiting(paid);
             let InputDomain::Search(domain) = &search.domain else {
                 panic!("search after discard")
             };

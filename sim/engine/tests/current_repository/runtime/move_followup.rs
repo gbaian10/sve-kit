@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::DecisionView;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-move-followup",
-    )
-    .unwrap()
+    seeded(initial, "printed-move-followup")
 }
 
 fn position(card: &str, pp: u8) -> Value {
@@ -22,11 +15,9 @@ fn position(card: &str, pp: u8) -> Value {
     initial
 }
 
+#[track_caller]
 fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed movement choice");
-    };
-    q
+    expect_decision("printed movement choice", play)
 }
 
 fn trigger(board: &mut Game, card: &str, line: u64) -> CardPlay {

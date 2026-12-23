@@ -237,7 +237,7 @@ fn target_roles_runtime_rejects_nonfield_formal_target_domains() {
 
 #[test]
 fn player_question_roles_accept_one_complete_partition_without_authority_reads() {
-    use crate::player_pipeline::{choose_selection, question, selected_answer};
+    use crate::player_pipeline::{choose_selection, question};
     use sve_engine::game::player::{Command, DecisionShape, QuestionShape, SubmissionKind, Viewer};
     let (mut game, _) = position();
     let public = question(&game, Viewer::P1);
@@ -245,10 +245,10 @@ fn player_question_roles_accept_one_complete_partition_without_authority_reads()
         panic!("public roles");
     };
     assert_eq!(targets.roles.len(), 2);
-    assert!(matches!(
-        targets.roles[0].cardinality,
-        RoleCardinality::IfNonempty { count: Nat(1) }
-    ));
+    let RoleCardinality::IfNonempty { count } = &targets.roles[0].cardinality else {
+        panic!("expected one primary target when the selection is nonempty");
+    };
+    assert_eq!(*count, Nat(1));
     assert!(matches!(
         targets.roles[1].cardinality,
         RoleCardinality::Remainder {}
@@ -257,7 +257,20 @@ fn player_question_roles_accept_one_complete_partition_without_authority_reads()
     if selected.is_empty() {
         selected.push(targets.members[0].handle);
     }
-    let complete = selected_answer(&public.shape, &selected, true);
+    let (primary, rest) = selected.split_at(usize::try_from(count.0).unwrap());
+    let complete = Answer::TargetsWithRoles {
+        roles: vec![
+            TargetRoleAssignment {
+                role: targets.roles[0].role,
+                targets: primary.to_vec(),
+            },
+            TargetRoleAssignment {
+                role: targets.roles[1].role,
+                targets: rest.to_vec(),
+            },
+        ],
+        targets: selected,
+    };
     assert_eq!(
         game.submit_player(
             Viewer::P1,

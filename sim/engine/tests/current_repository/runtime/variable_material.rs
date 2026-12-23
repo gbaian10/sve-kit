@@ -1,5 +1,4 @@
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 const COMPANIONS: [&str; 4] = [
     "variable-idol",
@@ -39,12 +38,6 @@ fn game(initial: &Value) -> Game {
         game.load_internal_card(number, &blank).unwrap();
     }
     game
-}
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected a question")
-    };
-    question
 }
 #[test]
 fn solo_token_pays_zero_or_two_idols_and_reads_that_payment_for_double_damage() {

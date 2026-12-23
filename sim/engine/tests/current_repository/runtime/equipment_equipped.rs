@@ -12,14 +12,7 @@ fn initial_equipment_associations_do_not_create_an_equipped_event_for_any_printi
         initial["players"]["P1"]["zones"]["equipment"] =
             json!([{"id":"sword","card":printing,"state":{"equipped_to":"shefi"}}]);
         initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-        let mut board = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "initial-equipment-event",
-        )
-        .unwrap();
+        let mut board = seeded(&initial, "initial-equipment-event");
         finish_checks(&mut board);
         let after = board.projection(View::Referee).unwrap();
         assert_eq!(after["objects"]["sword"]["equipped_to"], "shefi");
@@ -111,14 +104,7 @@ fn q2539_a_sword_without_a_legal_enemy_target_cannot_buff_its_host() {
     initial["players"]["P1"]["leader"]["class"] = json!("ドラゴン");
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"shefi","card":"CP04-055"}]);
     initial["players"]["P2"]["zones"]["field"] = json!([]);
-    let mut board = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "equipment-no-target",
-    )
-    .unwrap();
+    let mut board = seeded(&initial, "equipment-no-target");
     assert!(matches!(
         board
             .play_internal_card("shefi", PlayerId { seat: 1 })
@@ -233,14 +219,7 @@ fn shefi_position(printing: &str, maximum: u8, title: bool) -> Value {
 }
 
 fn actual(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "shefi-complete",
-    )
-    .unwrap()
+    seeded(initial, "shefi-complete")
 }
 
 fn resolve_first(board: &mut Game, printing: &str) -> Activation {

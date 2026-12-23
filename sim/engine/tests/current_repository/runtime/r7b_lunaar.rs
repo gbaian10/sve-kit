@@ -19,14 +19,7 @@ fn r7b_lunaar_all_prints_evolve_place_a_low_cost_ward_follower_and_heal() {
             {"id":"spell","card":"BP01-024"},{"id":"plain","card":"BP01-043"},
             {"id":"tail","card":"BP13-091"}
         ]);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "r7b-lunaar",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "r7b-lunaar");
         game.internal_rule_action(
             &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
         )

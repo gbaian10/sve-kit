@@ -81,15 +81,7 @@ fn bp15_001_installed_token_creation_survives_its_source_leaving() {
             move_named(ZoneKind::Field, OwnerZone::Cemetery, "movement enemy"),
         ]),
     );
-    let activated = selection().current["BP15-001"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let activated = activated("BP15-001");
     let play = board
         .activate_internal_card("source", activated, PlayerId { seat: 1 })
         .unwrap();

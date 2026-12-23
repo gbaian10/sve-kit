@@ -1,11 +1,9 @@
 use super::*;
 use sve_engine::game::internal::{DecisionView, SearchAnswer};
 
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed exchange decision")
-    };
-    question
+    expect_decision("printed exchange decision", play)
 }
 
 fn finish(game: &mut Game, mut play: CardPlay, exchange: bool) {

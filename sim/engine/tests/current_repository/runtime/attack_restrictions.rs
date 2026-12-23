@@ -1,14 +1,7 @@
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "attack-restrictions",
-    )
-    .unwrap()
+    seeded(initial, "attack-restrictions")
 }
 
 fn position(number: &str, foes: u8) -> Value {

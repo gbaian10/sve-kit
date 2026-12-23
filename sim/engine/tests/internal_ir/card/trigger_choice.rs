@@ -11,14 +11,11 @@ fn body() -> Value {
     })
 }
 
+#[track_caller]
 fn tree(head: &str, body: Value) -> Value {
-    let mut tree = fanfare::expanded::tree().clone();
-    let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
-    entry.as_object_mut().unwrap().remove("fanfare");
+    let mut entry = json!({});
     entry[head] = body;
-    let meta = tree["cards"]["BP08-038"]["meta"].clone();
-    tree["cards"] = json!({"unit-follower":{"meta":meta,"abilities":[entry]}});
-    tree
+    ability_tree(&entry, "unit-follower")
 }
 
 fn position(typed: &WellFormedCardProgram, maximum: u8, available: bool) -> Game {

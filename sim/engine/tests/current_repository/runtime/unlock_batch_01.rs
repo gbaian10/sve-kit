@@ -2,14 +2,7 @@ use super::event_combat_life::life;
 use super::*;
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "unlock-batch-01",
-    )
-    .unwrap()
+    seeded(initial, "unlock-batch-01")
 }
 
 fn on_field(card: &str) -> Value {

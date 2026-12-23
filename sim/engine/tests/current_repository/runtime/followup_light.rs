@@ -29,14 +29,7 @@ fn princess(initial: &mut Value) {
     initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
 }
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "followup-light",
-    )
-    .unwrap()
+    seeded(initial, "followup-light")
 }
 fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {
     while let CardPlay::Awaiting(question) = play {

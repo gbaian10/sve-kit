@@ -24,14 +24,7 @@ fn position() -> Value {
 }
 
 fn board(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-hand-banish-cost",
-    )
-    .unwrap()
+    seeded(initial, "printed-hand-banish-cost")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay, mode: ModeId, accept_fee: bool, seen: &mut Seen) {

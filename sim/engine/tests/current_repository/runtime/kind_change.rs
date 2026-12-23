@@ -5,14 +5,7 @@ use sve_engine::game::player::Viewer;
 use sve_engine::game::player::observation::{CardState, ObservedZone};
 
 fn build(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "kind-change",
-    )
-    .unwrap()
+    seeded(initial, "kind-change")
 }
 fn next_turn(game: &mut Game) {
     game.internal_rule_action(&json!({"do":"end-phase"}))

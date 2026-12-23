@@ -37,14 +37,7 @@ fn play(card: &str, looked: &str, take: bool) -> Value {
         {"id":"fourth","card":"BP01-037"},
         {"id":"tail","card":"CP03-052"}
     ]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "resolving-source-return",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "resolving-source-return");
     let step = game.play_internal_card("source", PLAYER).unwrap();
     finish(&mut game, step, take);
     let public = game.projection(View::P2).unwrap();

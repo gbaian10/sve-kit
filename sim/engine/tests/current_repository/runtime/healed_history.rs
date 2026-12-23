@@ -1,7 +1,6 @@
 use super::event_cemetery::finish_checks;
 use super::event_combat_life::life;
 use super::*;
-use sve_engine::game::internal::DecisionView;
 
 fn with_changes(initial: &Value, changes: &[(bool, i64)]) -> Game {
     let mut initial = initial.clone();
@@ -51,12 +50,6 @@ fn with_changes(initial: &Value, changes: &[(bool, i64)]) -> Game {
     finish_checks(&mut board);
     board
 }
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("the real printed target or material choice");
-    };
-    question
-}
 fn ability(number: &str, ordinal: usize) -> AbilityId {
     producer_selection().current[number]
         .program
@@ -96,7 +89,7 @@ fn both_orchid_prints_require_own_healing_before_paying_act_and_buff_only_the_ch
                 );
                 continue;
             }
-            let q = awaiting(play.unwrap());
+            let q = expect_decision("the real printed target or material choice", play.unwrap());
             let InputDomain::Targets(domain) = q.domain else {
                 panic!("the academy follower target");
             };

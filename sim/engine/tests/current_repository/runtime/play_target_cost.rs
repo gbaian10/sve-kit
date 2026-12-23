@@ -16,20 +16,11 @@ fn position(pp: u8) -> Value {
     initial
 }
 fn build(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "play-target-cost",
-    )
-    .unwrap()
+    seeded(initial, "play-target-cost")
 }
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("formal target question")
-    };
-    question
+    expect_decision("formal target question", play)
 }
 fn choose(game: &mut Game, question: &DecisionView, card: &str) -> sve_engine::Result<CardPlay> {
     let InputDomain::Targets(domain) = &question.domain else {

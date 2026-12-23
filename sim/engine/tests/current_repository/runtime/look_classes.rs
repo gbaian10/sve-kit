@@ -181,14 +181,7 @@ fn summoner_handles_one_class_empty_deck_and_field_capacity_without_exposing_rem
                 .unwrap()
                 .push(json!({"id":format!("old{n}"),"card":"BP01-042"}));
         }
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "look-class-limits",
-        )
-        .unwrap();
+        let mut game = seeded(&initial, "look-class-limits");
         let CardPlay::Awaiting(question) = evolve(&mut game) else {
             panic!("bounded Look selection")
         };

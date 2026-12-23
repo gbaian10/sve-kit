@@ -4,14 +4,7 @@ use sve_engine::game::internal::DistributionMember;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "combos-source-bottom-cost",
-    )
-    .unwrap()
+    seeded(initial, "combos-source-bottom-cost")
 }
 
 fn position() -> Value {

@@ -52,13 +52,6 @@ fn fixture(state: &Value) -> Game {
     game
 }
 
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed decision")
-    };
-    question
-}
-
 fn settle_entry(game: &mut Game, play: CardPlay) -> CardPlay {
     if let CardPlay::Awaiting(q) = &play
         && matches!(q.domain, InputDomain::WardEntry { .. })

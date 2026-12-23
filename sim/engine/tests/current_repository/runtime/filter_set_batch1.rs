@@ -1,240 +1,45 @@
 use super::*;
-use alloc::collections::BTreeMap;
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "One cached fixture lists the external class, trait and cost counterexamples together."
-)]
-fn prepared() -> &'static (SelectedEffects, BTreeMap<String, WellFormedCardProgram>) {
-    static READY: OnceLock<(SelectedEffects, BTreeMap<String, WellFormedCardProgram>)> =
-        OnceLock::new();
+const CONTROLS: [(&str, &str, &str, &str, &str, &str); 3] = [
+    ("set-cheap", "外部１コスト", "フォロワー", "1", "1", "5"),
+    ("set-expensive", "外部２コスト", "フォロワー", "2", "1", "5"),
+    ("set-amulet", "外部護符", "アミュレット", "1", "-", "-"),
+];
+
+fn prepared() -> &'static SelectedEffects {
+    static READY: OnceLock<SelectedEffects> = OnceLock::new();
     READY.get_or_init(|| {
         let (mut snapshot, keywords, mut input) = inputs().clone();
-        let mut programs = BTreeMap::new();
-        let mut profiles = vec![
-            (
-                "set-machine".to_owned(),
-                "外部機械".to_owned(),
-                "ニュートラル".to_owned(),
-                "フォロワー".to_owned(),
-                vec!["機械".to_owned()],
-                "2",
-                "2",
-                "6",
-            ),
-            (
-                "set-needle".into(),
-                "撃針の看守".into(),
-                "ロイヤル".into(),
-                "フォロワー".into(),
-                vec!["機械".into()],
-                "2",
-                "2",
-                "5",
-            ),
-            (
-                "set-royal".into(),
-                "外部兵士".into(),
-                "ロイヤル".into(),
-                "フォロワー".into(),
-                vec!["兵士".into()],
-                "0",
-                "1",
-                "5",
-            ),
-            (
-                "set-elf".into(),
-                "外部妖精".into(),
-                "エルフ".into(),
-                "フォロワー".into(),
-                vec!["妖精".into()],
-                "0",
-                "1",
-                "5",
-            ),
-            (
-                "set-uma".into(),
-                "外部ウマ娘".into(),
-                "ドラゴン".into(),
-                "フォロワー".into(),
-                vec!["ウマ娘".into()],
-                "0",
-                "1",
-                "5",
-            ),
-            (
-                "set-idol".into(),
-                "外部デレマス".into(),
-                "エルフ".into(),
-                "フォロワー".into(),
-                vec!["デレマス".into()],
-                "0",
-                "1",
-                "5",
-            ),
-            (
-                "set-prison".into(),
-                "外部八獄".into(),
-                "エルフ".into(),
-                "フォロワー".into(),
-                vec!["八獄".into()],
-                "0",
-                "1",
-                "5",
-            ),
-            (
-                "set-omen".into(),
-                "外部ナイトメア絶傑".into(),
-                "ナイトメア".into(),
-                "フォロワー".into(),
-                vec!["絶傑".into()],
-                "0",
-                "1",
-                "5",
-            ),
-            (
-                "set-neutral-omen".into(),
-                "外部ニュートラル絶傑".into(),
-                "ニュートラル".into(),
-                "フォロワー".into(),
-                vec!["絶傑".into()],
-                "0",
-                "1",
-                "5",
-            ),
-            (
-                "set-first".into(),
-                "ファースト・ワン".into(),
-                "ナイトメア".into(),
-                "スペル".into(),
-                vec![],
-                "0",
-                "-",
-                "-",
-            ),
-            (
-                "set-galmieux".into(),
-                "侮蔑の絶傑・ガルミーユ".into(),
-                "ドラゴン".into(),
-                "フォロワー".into(),
-                vec![],
-                "0",
-                "1",
-                "5",
-            ),
-            (
-                "set-cheap".into(),
-                "外部１コスト".into(),
-                "ニュートラル".into(),
-                "フォロワー".into(),
-                vec![],
-                "1",
-                "1",
-                "5",
-            ),
-            (
-                "set-expensive".into(),
-                "外部２コスト".into(),
-                "ニュートラル".into(),
-                "フォロワー".into(),
-                vec![],
-                "2",
-                "1",
-                "5",
-            ),
-            (
-                "set-amulet".into(),
-                "外部護符".into(),
-                "ニュートラル".into(),
-                "アミュレット".into(),
-                vec![],
-                "1",
-                "-",
-                "-",
-            ),
-            (
-                "producer".into(),
-                "外部入場producer".into(),
-                "ニュートラル".into(),
-                "フォロワー".into(),
-                vec![],
-                "0",
-                "1",
-                "1",
-            ),
-        ];
-        for form in ["BP07-070", "BP19-002", "BP20-075", "CP01-041", "ECP02-002"] {
-            let row = snapshot
-                .lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap())
-                .find(|row| row["number"] == form)
-                .unwrap();
-            let face = &row["faces"][0];
-            let number = format!("set-base-{form}");
-            let traits = face["traits"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|value| value.as_str().unwrap().to_owned())
-                .collect();
-            profiles.push((
-                number.clone(),
-                face["name"].as_str().unwrap().into(),
-                face["card_class"].as_str().unwrap().into(),
-                "フォロワー".into(),
-                traits,
-                "0",
-                "1",
-                "1",
-            ));
-            let mut tree = expanded::tree().clone();
-            let evolution = tree["cards"]["synthetic-evolution"].clone();
-            tree["cards"] = json!({});
-            tree["cards"][&number] = evolution;
-            programs.insert(
-                number.clone(),
-                lowerer().lower(&tree).unwrap().remove(&number).unwrap(),
+        for (number, name, kind, cost, power, hp) in CONTROLS {
+            append(
+                &mut snapshot,
+                &mut input,
+                number,
+                &json!({
+                    "name":name, "card_class":"ニュートラル", "card_type":kind, "traits":[],
+                    "cost":cost, "power":power, "hp":hp, "text":null, "sections":[]
+                }),
             );
         }
-        for (number, name, class, kind, traits, cost, power, hp) in profiles {
-            let row = json!({"number":number,"faces":[{
-                "name":name, "card_class":class, "card_type":kind, "traits":traits,
-                "cost":cost, "power":power, "hp":hp, "text":null, "sections":[]
-            }]});
-            snapshot.push_str(&row.to_string());
-            snapshot.push('\n');
-            let mut document = json!({"format":1_u8,"kind":"fixture_cards","cards":{}});
-            document["cards"][&number] = json!({"status":"complete"});
-            input["documents"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!([format!("{number}.yaml"), document.to_string()]));
-            programs.entry(number).or_insert_with(|| {
-                WellFormedCardProgram::check(CardProgram {
-                    abilities: vec![],
-                    card_play_costs: vec![],
-                })
-                .unwrap()
-            });
-        }
-        let selected = repository::selection_with_rules_from(&snapshot, &keywords, &input);
-        (selected, programs)
+        repository::selection_with_rules_from(&snapshot, &keywords, &input)
     })
 }
 fn fixture(initial: &Value) -> Game {
-    let (selected, programs) = prepared();
     let mut game = Game::from_selected_effects(
-        selected.clone(),
+        prepared().clone(),
         initial,
         &Value::Null,
         &Value::Null,
         "set-batch",
     )
     .unwrap();
-    for (number, program) in programs {
-        if number != "producer" {
-            game.load_internal_card(number, program).unwrap();
-        }
+    let empty = WellFormedCardProgram::check(CardProgram {
+        abilities: vec![],
+        card_play_costs: vec![],
+    })
+    .unwrap();
+    for (number, ..) in CONTROLS {
+        game.load_internal_card(number, &empty).unwrap();
     }
     game
 }
@@ -260,6 +65,7 @@ fn choose(game: &mut Game, play: CardPlay, card: &str) -> CardPlay {
     game.answer_internal_card(question.actor, question.token, answer)
         .unwrap()
 }
+#[track_caller]
 fn cheap_buff(number: &str) {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);

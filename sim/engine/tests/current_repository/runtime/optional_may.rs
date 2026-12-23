@@ -16,14 +16,7 @@ fn begin(number: &str, seat: &str, empty: bool) -> (Game, DecisionView) {
     if evolution {
         initial["players"][seat]["zones"]["evolve_deck"] = json!([{"id":"form","card":number}]);
     }
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "optional-may",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "optional-may");
     if evolution {
         assert_eq!(
             game.internal_rule_action(&json!({

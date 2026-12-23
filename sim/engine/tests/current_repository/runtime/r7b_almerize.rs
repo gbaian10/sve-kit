@@ -30,15 +30,7 @@ fn settle(game: &mut Game) -> usize {
 }
 
 fn activate(game: &mut Game, number: &str, mode: u64, super_evolution: bool) {
-    let id = selection().current[number]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|entry| entry.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let id = activated(number);
     let mut step = game
         .activate_internal_card("source", id, PlayerId { seat: 1 })
         .unwrap();
@@ -148,14 +140,7 @@ fn position(number: &str) -> Value {
 
 fn evolved(number: &str, super_evolution: bool) -> Game {
     let initial = position(number);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "r7b-almerize",
-    )
-    .unwrap();
+    let mut game = seeded(&initial, "r7b-almerize");
     assert!(
         matches!(
             game.play_internal_card("source", PlayerId { seat: 1 })

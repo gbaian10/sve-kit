@@ -4,14 +4,7 @@ use sve_engine::game::internal::SearchAnswer;
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
 fn loaded(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "combos-search-cost",
-    )
-    .unwrap()
+    seeded(initial, "combos-search-cost")
 }
 
 fn position() -> Value {

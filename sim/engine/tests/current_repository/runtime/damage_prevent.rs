@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::{InstructionOutcome, Progress};
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "damage-prevention",
-    )
-    .unwrap()
+    seeded(initial, "damage-prevention")
 }
 
 pub(super) fn pass_quick(game: &mut Game) {

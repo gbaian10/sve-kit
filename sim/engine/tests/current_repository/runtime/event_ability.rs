@@ -2,15 +2,7 @@ use super::union_burst_batch1::{build, enter, finish, pending, position, ub};
 use super::*;
 
 fn activate(game: &mut Game, source: &str, card: &str) -> CardPlay {
-    let definition = selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
+    let definition = activated(card);
     game.activate_internal_card(source, definition, PlayerId { seat: 1 })
         .unwrap()
 }

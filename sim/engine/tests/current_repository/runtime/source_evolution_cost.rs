@@ -10,14 +10,7 @@ fn position(card: &str, form: &str) -> Value {
 }
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "source-evolution-cost",
-    )
-    .unwrap()
+    seeded(initial, "source-evolution-cost")
 }
 
 fn finish(game: &mut Game, mut play: CardPlay) {

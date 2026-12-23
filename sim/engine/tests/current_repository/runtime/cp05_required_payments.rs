@@ -3,11 +3,9 @@ use super::*;
 
 const P1: PlayerId = PlayerId { seat: 1 };
 
+#[track_caller]
 fn waiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected the printed payment scenario's next decision");
-    };
-    question
+    expect_decision("expected the printed payment scenario's next decision", play)
 }
 
 fn choose(game: &mut Game, question: &DecisionView, answer: Answer) -> CardPlay {

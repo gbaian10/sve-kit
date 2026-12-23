@@ -839,15 +839,9 @@ fn projected_zone_count(zone: &Value) -> u64 {
         .sum()
 }
 
-#[expect(
-    clippy::panic,
-    reason = "An unexpected decision invalidates the scenario."
-)]
+#[track_caller]
 fn await_card_choice(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("expected choice")
-    };
-    question
+    expect_decision("expected choice", play)
 }
 
 #[expect(
@@ -941,19 +935,8 @@ fn activate_printed(game: &mut Game, card: &str) -> CardPlay {
         .unwrap()
 }
 
+#[track_caller]
 fn activated(number: &str) -> AbilityId {
-    selection().current[number]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id
-}
-
-fn activation(number: &str) -> AbilityId {
     selection().current[number]
         .program
         .card()
@@ -1016,15 +999,21 @@ fn append(snapshot: &mut String, input: &mut Value, number: &str, face: &Value) 
     ]));
 }
 
+#[track_caller]
 #[expect(
     clippy::panic,
     reason = "An unexpected decision invalidates the scenario."
 )]
-fn awaiting(play: CardPlay) -> DecisionView {
+fn expect_decision(expected: &str, play: CardPlay) -> DecisionView {
     let CardPlay::Awaiting(question) = play else {
-        panic!("expected question")
+        panic!("{expected}")
     };
     question
+}
+
+#[track_caller]
+fn awaiting(play: CardPlay) -> DecisionView {
+    expect_decision("expected question", play)
 }
 
 fn cards(prefix: &str, card: &str, count: usize) -> Vec<Value> {
@@ -1427,6 +1416,7 @@ fn opposite(seat: &str) -> &str {
     clippy::panic,
     reason = "An unexpected decision invalidates the scenario."
 )]
+#[track_caller]
 fn order(game: &mut Game, question: &DecisionView, remaining: usize) {
     let InputDomain::Order(cards) = &question.domain else {
         panic!("only the looked remainder is ordered")
@@ -1544,15 +1534,9 @@ fn printings(number: &str) -> Vec<String> {
         .collect()
 }
 
-#[expect(
-    clippy::panic,
-    reason = "An unexpected decision invalidates the scenario."
-)]
+#[track_caller]
 fn question(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(q) = play else {
-        panic!("printed question")
-    };
-    q
+    expect_decision("printed question", play)
 }
 
 /// Rejected answers must leave the same question open.
@@ -1568,14 +1552,7 @@ fn rejects(game: &mut Game, question: &DecisionView, handles: Vec<u64>) {
 }
 
 fn rules_game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "light-grants",
-    )
-    .unwrap()
+    seeded(initial, "light-grants")
 }
 
 /// Takes the first legal cards, one per printed name, group by group.
@@ -1611,6 +1588,7 @@ fn search(domain: &SearchDomain) -> SearchAnswer {
     }
 }
 
+#[track_caller]
 fn seeded(initial: &Value, seed: &str) -> Game {
     Game::from_selected_effects(
         selection().clone(),
@@ -1652,13 +1630,7 @@ fn titled(mut initial: Value) -> Value {
     initial
 }
 
-#[expect(
-    clippy::panic,
-    reason = "An unexpected decision invalidates the scenario."
-)]
+#[track_caller]
 fn waiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed choice")
-    };
-    question
+    expect_decision("printed choice", play)
 }

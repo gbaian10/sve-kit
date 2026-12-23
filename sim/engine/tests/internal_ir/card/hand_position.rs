@@ -20,16 +20,14 @@ fn program() -> WellFormedCardProgram {
         .unwrap()
 }
 
-fn board(seat: u32, empty: bool) -> Game {
+#[track_caller]
+fn board(seat: u32) -> (Game, DecisionView) {
     let actor = if seat == 1 { "P1" } else { "P2" };
     let mut initial = setup(seat, json!([]));
     initial["turn"]["active"] = json!(actor);
     initial["players"][actor]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
-    initial["players"][actor]["zones"]["hand"] = if empty {
-        json!([])
-    } else {
-        json!([{"id":"h","card":"unit-spell"},{"id":"other","card":"unit-amulet"}])
-    };
+    initial["players"][actor]["zones"]["hand"] =
+        json!([{"id":"h","card":"unit-spell"},{"id":"other","card":"unit-amulet"}]);
     initial["players"][actor]["zones"]["deck"] = json!([
         {"id":"first","card":"unit-follower"},{"id":"last","card":"unit-follower"}
     ]);
@@ -47,21 +45,15 @@ fn board(seat: u32, empty: bool) -> Game {
     board
         .load_internal_card("unit-amulet", &card(vec![]))
         .unwrap();
-    board
-        .load_internal_card("unit-follower", &program())
-        .unwrap();
-    board
-}
-
-fn question(board: &mut Game, seat: u32) -> DecisionView {
     let program = program();
+    board.load_internal_card("unit-follower", &program).unwrap();
     let CardPlay::Awaiting(question) = board
         .activate_internal_card("s", program.card().abilities[0].node.id, PlayerId { seat })
         .unwrap()
     else {
         panic!("combined card and edge");
     };
-    question
+    (board, question)
 }
 
 fn answer(question: &DecisionView, selected: &[u64], top: bool) -> Answer {
@@ -96,8 +88,7 @@ fn hand_position_chooses_one_private_card_and_edge_in_the_same_answer_both_seats
         let actor = if seat == 1 { "P1" } else { "P2" };
         let other = if seat == 1 { View::P2 } else { View::P1 };
         for top in [true, false] {
-            let mut board = board(seat, false);
-            let question = question(&mut board, seat);
+            let (mut board, question) = board(seat);
             let InputDomain::Targets(domain) = &question.domain else {
                 panic!("private targets");
             };
@@ -179,8 +170,7 @@ fn hand_position_chooses_one_private_card_and_edge_in_the_same_answer_both_seats
 
 #[test]
 fn hand_position_rejects_missing_edges_foreign_or_duplicate_assignments_atomically() {
-    let mut board = board(1, false);
-    let question = question(&mut board, 1);
+    let (mut board, question) = board(1);
     let before = exact_authority(&board);
     let invalid_roles = [
         vec![],

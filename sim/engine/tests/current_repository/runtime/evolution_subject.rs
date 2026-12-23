@@ -2,14 +2,7 @@ use super::*;
 use sve_engine::game::internal::{DecisionView, InstructionOutcome, SearchAnswer};
 
 fn game(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "printed-subject-evolution",
-    )
-    .unwrap()
+    seeded(initial, "printed-subject-evolution")
 }
 
 fn position(base: &str, form: &str, current: u8, maximum: u8) -> Value {
@@ -18,13 +11,6 @@ fn position(base: &str, form: &str, current: u8, maximum: u8) -> Value {
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":base}]);
     initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"source-form","card":form}]);
     initial
-}
-
-fn awaiting(play: CardPlay) -> DecisionView {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("printed choice");
-    };
-    question
 }
 
 fn evolve_source(board: &mut Game) {
