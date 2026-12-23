@@ -1,17 +1,20 @@
 """Source coordinates and typed context wiring shared by the P2 producers."""
 
 import re
-from dataclasses import replace
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from sve_carddb.contracts.four_layer import (
     ContextExpression,
     Expression,
+    FaceRevisionOwner,
     LeafSchema,
     OccurrenceKey,
     Port,
     PortEvidence,
     PredicateExpr,
+    PrintingFaceOwner,
     Projection,
     QuantitySpec,
     Scope,
@@ -25,6 +28,7 @@ from sve_carddb.domains.translations.four_layer_ability import (
 )
 from sve_carddb.domains.translations.four_layer_n1_leaves import Leaf
 from sve_carddb.domains.translations.four_layer_n1_transform import transform
+from sve_carddb.domains.translations.four_layer_normalizer import SourceField
 from sve_carddb.domains.translations.recognition.provenance import merged
 
 if TYPE_CHECKING:
@@ -38,6 +42,7 @@ if TYPE_CHECKING:
         Classifier,
         Recognized,
     )
+    from sve_carddb.domains.translations.four_layer_derivation import DerivedField
     from sve_carddb.domains.translations.four_layer_normalizer import SourcePart
 
 
@@ -282,3 +287,77 @@ def _expression_schema(
             else slot
         )
     return LeafSchema(format=2, slots=tuple(slots))
+
+
+@dataclass
+class EventSources(ABC):
+    raw: str
+    part: SourcePart
+    classifier: Classifier
+    source: OccurrenceKey
+    additions: list[Leaf] = field(default_factory=list)
+    ports: list[Port] = field(default_factory=list)
+    scopes: list[str] = field(default_factory=list)
+    issues: set[str] = field(default_factory=set)
+
+    @abstractmethod
+    def scan(self) -> None:
+        """Collect this occurrence's additions, context ports and issues."""
+
+
+def prepare_sources(
+    raw: str,
+    prepared: DerivedField,
+    classifier: Classifier,
+    scanner: type[EventSources],
+    *,
+    include_reminders: bool = False,
+) -> DerivedField:
+    """Apply each family to original coordinates while preserving earlier annotations."""
+    derived = prepared.derived
+    if not isinstance(
+        derived.field.source.owner, (FaceRevisionOwner, PrintingFaceOwner)
+    ) or derived.field.source.field not in {"effect", "section"}:
+        return prepared
+    parts, recognized, rows, interfaces = (
+        list(derived.field.parts),
+        list(derived.recognized),
+        list(derived.registry_rows),
+        list(prepared.interfaces),
+    )
+    for index, original in enumerate(derived.original.parts):
+        role = original.source_span.role
+        if role != "body" and not (include_reminders and role == "reminder"):
+            continue
+        found = scanner(
+            raw, original, classifier, occurrence(derived.field.source, original)
+        )
+        found.scan()
+        if found.additions:
+            parts[index], recognized[index], rows[index], _ = update_source(
+                raw,
+                original,
+                parts[index],
+                recognized[index],
+                found.additions,
+                classifier,
+            )
+            interfaces[index] = interface(
+                interfaces[index], tuple(found.scopes), tuple(found.ports)
+            )
+        if found.issues:
+            recognized[index] = replace(
+                recognized[index],
+                issues=tuple(sorted({*recognized[index].issues, *found.issues})),
+                semantics=None,
+            )
+    return replace(
+        prepared,
+        derived=replace(
+            derived,
+            field=SourceField(derived.field.source, tuple(parts)),
+            recognized=tuple(recognized),
+            registry_rows=tuple(rows),
+        ),
+        interfaces=tuple(interfaces),
+    )

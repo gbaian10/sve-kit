@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 from sve_carddb.build import Json
+from sve_carddb.build.rows import insert_exact
 from sve_carddb.contracts.annotations import AnnotationSet
 from sve_carddb.contracts.four_layer import (
     CardNameReference,
@@ -11,7 +12,7 @@ from sve_carddb.contracts.four_layer import (
     OwnerField,
     VocabularyReference,
 )
-from sve_carddb.core.json import canonical, string
+from sve_carddb.core.json import canonical, digest, string
 from sve_carddb.domains.translations.four_layer_authored import (
     FormRecord,
     FrameRecord,
@@ -29,6 +30,28 @@ if TYPE_CHECKING:
 
     from sve_carddb.build import Database, Row, Value
     from sve_carddb.contracts.source_binding import SourceBinding
+
+
+def write_authored_source(db: Database, revision: str, path: str, exact: bytes) -> str:
+    """Record provenance for both definition files and authored shards."""
+    sha256 = digest(exact)
+    identifier = (
+        "authored:translations:" + digest(canonical([revision, path, sha256]))[7:]
+    )
+    insert_exact(
+        db,
+        "source_record",
+        {
+            "id": identifier,
+            "kind": "authored",
+            "sha256": sha256,
+            "authored_path": "authored/" + path,
+            "authored_revision": revision,
+            "parser_version": "translation-authored-current-v3",
+        },
+        ("id",),
+    )
+    return identifier
 
 
 def write_frame(

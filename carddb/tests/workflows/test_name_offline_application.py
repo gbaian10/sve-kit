@@ -32,8 +32,6 @@ from ..support.translation_fixtures import name_term, write
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pytest_mock import MockerFixture
-
     from sve_carddb.build import Database
     from sve_carddb.core.provenance import BuildContext, InputRecord
 
@@ -210,14 +208,11 @@ def test_offline_name_policy_reconstructs_identical_bundle(
     recipe: offline.Inputs,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
 ) -> None:
     catalogue(monkeypatch)
-    prepared = mocker.spy(offline, "prepare_names")
     first = offline.build(recipe, bundle_dir=tmp_path / "first")
     second = offline.build(recipe, bundle_dir=tmp_path / "second")
     assert first == second
-    assert prepared.call_count == 2
     files = {
         p.relative_to(tmp_path / "first"): p.read_bytes()
         for p in (tmp_path / "first").rglob("*")

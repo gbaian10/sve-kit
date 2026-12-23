@@ -1,4 +1,4 @@
-"""Read-only JP evidence from a verified immutable archive batch."""
+"""Read-only card evidence from a verified immutable archive batch."""
 
 from typing import TYPE_CHECKING
 
@@ -12,12 +12,13 @@ from sve_carddb.parse.pages.official_jp import card_url
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from sve_carddb.core.provenance import Source
     from sve_carddb.core.regions import Region
     from sve_carddb.domains.registry.preview.review_inputs import RegistryReviewInputs
     from sve_carddb.domains.registry.records import MappingReviewData
 
 
-class FrozenJP:
+class FrozenCards:
     """Pin current entries in one sealed batch and share verified page projections."""
 
     review_inputs: RegistryReviewInputs | None = None
@@ -44,11 +45,9 @@ class FrozenJP:
         """An HTML inventory hash is not the historic complete JSONL input hash."""
         return False
 
-    def card(self, region: Region, card_no: str) -> CardEvidence | None:
-        """Extract one exact archived JP source and retain its first receipt."""
-        if region != "jp":
-            return None
-        url = card_url(card_no)
+    def _page(
+        self, region: Region, url: str
+    ) -> tuple[Source, physical_sources.PhysicalPage] | None:
         version = self._current.get(url)
         if version is None:
             return None
@@ -56,15 +55,29 @@ class FrozenJP:
             version, parser_version=self._parser_version
         )
         if (descriptor.provider, descriptor.kind, descriptor.url, source.kind) != (
-            "jp",
+            region,
             "card",
             url,
             "official_page",
         ):
+            if region == "en":
+                raise ArchiveError("Frozen EN evidence source identity mismatch")
             raise ArchiveError("Frozen evidence source identity mismatch")
         page = physical_sources.page(
-            self._sources, version, region="jp", parser_version=self._parser_version
+            self._sources, version, region=region, parser_version=self._parser_version
         )
+        return source, page
+
+
+class FrozenJP(FrozenCards):
+    def card(self, region: Region, card_no: str) -> CardEvidence | None:
+        """Extract one exact archived JP source and retain its first receipt."""
+        if region != "jp":
+            return None
+        result = self._page(region, card_url(card_no))
+        if result is None:
+            return None
+        source, page = result
         record = page.record.get()
         assert isinstance(record, extract_jp.CardRecord)
         return CardEvidence(
