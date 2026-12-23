@@ -13,7 +13,8 @@ import { CardText } from "./CardText"
 const boundary = vi.hoisted(() => ({ state: null as AnnotatedTextState | null }))
 vi.mock("../../app/snapshot", () => ({
   useAnnotatedText: () => boundary.state,
-  useAnnotatedTexts: () => [],
+  useAnnotatedTexts: (_client: unknown, pointers: readonly unknown[]) =>
+    pointers.map(() => boundary.state),
 }))
 const owner = { kind: "face_revision", id: "revision" }
 const { client } = await annotatedOrigin(fixture)
