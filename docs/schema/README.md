@@ -79,7 +79,7 @@
 | [容量與記憶體預算](export/size-budget.md) | 卡表快照的容量門檻、量測方法與目前結論 |
 | [機器契約](export/snapshot-contract.md) | Schema 資源、候選格式配置、Python reader 與 TS 驗收清單 |
 | [快照匯出流程](export/snapshot-export.md) | 凍結輸入、建置配方、公開投影、媒體與傳輸產出 |
-| [卡表快照格式](export/snapshot-format.md) | 4.0.0 的 43 個文字集合與 3 個影像集合的欄位白名單、快照清單、分片與更新規則 |
+| [卡表快照格式](export/snapshot-format.md) | 4.0.0 全部文字與影像集合的欄位白名單、快照清單、分片與更新規則 |
 | [快照傳輸契約](export/snapshot-transport.md) | manifest、config、tuple descriptor、fragment 身分與欄序、版本及變動摘要 |
 
 ## 文件之間的關係
@@ -88,7 +88,7 @@
 flowchart LR
     A["authored/ 人寫資料<br/>＋爬取的原始來源"] --> B["建置資料庫<br/>來源、審核、雜湊與驗證"]
     B --> P["欄位白名單投影<br/>與引用閉包驗證"]
-    P --> S["卡表快照（4.0.0）<br/>43 個文字集合"]
+    P --> S["卡表快照（4.0.0）<br/>公開文字集合"]
     P --> I["影像清單<br/>DSL 程式包"]
     S --> C["離線快取<br/>三語全文"]
     C --> U["逐片解析<br/>查卡、建牌、對戰"]

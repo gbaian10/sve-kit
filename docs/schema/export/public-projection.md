@@ -1,7 +1,7 @@
 # 公開邏輯投影
 
 `project(db, regions=..., settings=..., decisions=...)` 讀已驗證的建置 DB，
-回傳 `Projection.tables/config/metadata`。`tables` 恰有 43 個文字集合與 3 個影像集合，
+回傳 `Projection.tables/config/metadata`。`tables` 恰有[卡表快照格式 §2](snapshot-format.md#2-公開表完整欄位與玩家用途) 表列的文字集合與 3 個影像集合，
 即使未啟用也保留空陣列。這是 join 後的公開邏輯物件，不是分片、tuple 快照或發布器；
 輸入批次／採納／freshness 的 domain 驗證仍由建置器負責。
 
