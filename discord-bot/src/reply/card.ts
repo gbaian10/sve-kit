@@ -185,8 +185,7 @@ async function effectOf(
   const owner: JsonObject = { kind: "face_revision", id: revisionId }
   const translation = { shown: false, machine: false, lowConfidence: false }
   const mentioned: Mention[] = []
-  const read = async (field: string, ordinal: number | null): Promise<string> => {
-    const selected = await resolver.resolve({ owner, field, ordinal }, lang)
+  const read = (field: "effect" | "section", selected: SelectedText | null): string => {
     if (!selected) return ""
     for (const concept of selected.concepts) {
       const conceptId = concept["id"]
@@ -212,9 +211,12 @@ async function effectOf(
   try {
     const selected = await resolver.resolve({ owner, field: "effect", ordinal: null }, lang)
     if (!selected) return null
-    const parts = [await read("effect", null)]
+    const parts = [read("effect", selected)]
     for (const section of selected.originalSections ?? []) {
-      const text = await read("section", section.ordinal)
+      const text = read(
+        "section",
+        await resolver.resolve({ owner, field: "section", ordinal: section.ordinal }, lang),
+      )
       parts.push(section.label === undefined ? text : `${section.label}\n${text}`)
     }
     const { shown, machine, lowConfidence } = translation
