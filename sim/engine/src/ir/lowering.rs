@@ -188,7 +188,31 @@ impl ExpandedLowerer {
         tree: &Value,
         printed_costs: &BTreeMap<String, Nat>,
     ) -> Result<BTreeMap<String, WellFormedCardProgram>, LoweringError> {
-        self.lower_coordinates(tree, printed_costs, None)
+        self.validator
+            .validate(tree)
+            .map_err(|failure| error("invalid_expanded", &failure.instance_path().to_string()))?;
+        let document = shared_document(tree)?;
+        let mut cards = BTreeMap::new();
+        for (key, card) in document.cards {
+            let path = format!("/cards/{}", pointer_key(&key));
+            let card: ast::Card = decode(card, &path)?;
+            if !card.faces.is_empty() || card.deck_rule.is_some() {
+                return Err(unsupported(&path));
+            }
+            let coordinates = CardCoordinates {
+                key: &key,
+                identity: None,
+            };
+            let entries = ability_entries(card, &path)?;
+            let checked = lower_entries(
+                &coordinates,
+                &entries,
+                printed_costs.get(&key).copied(),
+                &path,
+            )?;
+            cards.insert(key, checked);
+        }
+        Ok(cards)
     }
 
     /// Consume only `CardAccepted.lowering_input()` from the current Python reader.
@@ -202,42 +226,14 @@ impl ExpandedLowerer {
     pub fn lower_current(&self, input: &Value) -> Result<CurrentCardProgram, LoweringError> {
         current::direct::lower(self, input)
     }
+}
 
-    fn lower_coordinates(
-        &self,
-        tree: &Value,
-        printed_costs: &BTreeMap<String, Nat>,
-        identity: Option<&current::CurrentIdentity>,
-    ) -> Result<BTreeMap<String, WellFormedCardProgram>, LoweringError> {
-        self.validator
-            .validate(tree)
-            .map_err(|failure| error("invalid_expanded", &failure.instance_path().to_string()))?;
-        let document: ast::Document = decode(tree.clone(), "")?;
-        if document.scope != "shared" {
-            return Err(unsupported("/scope"));
-        }
-        let mut cards = BTreeMap::new();
-        for (key, card) in document.cards {
-            let path = format!("/cards/{}", pointer_key(&key));
-            let card: ast::Card = decode(card, &path)?;
-            if identity.is_none() && (!card.faces.is_empty() || card.deck_rule.is_some()) {
-                return Err(unsupported(&path));
-            }
-            let coordinates = CardCoordinates {
-                key: &key,
-                identity,
-            };
-            let entries = ability_entries(card, &path)?;
-            let checked = lower_entries(
-                &coordinates,
-                &entries,
-                printed_costs.get(&key).copied(),
-                &path,
-            )?;
-            cards.insert(key, checked);
-        }
-        Ok(cards)
+fn shared_document(tree: &Value) -> Result<ast::Document, LoweringError> {
+    let document: ast::Document = decode(tree.clone(), "")?;
+    if document.scope != "shared" {
+        return Err(unsupported("/scope"));
     }
+    Ok(document)
 }
 
 fn lower_entries(
