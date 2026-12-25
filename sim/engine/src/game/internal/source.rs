@@ -3,7 +3,7 @@
 use super::observation::{EffectOrigin, SourceIdentity};
 use super::{Execution, Game, Result, Slot, invalid, unsupported};
 use crate::game::limit_break::TREASURE;
-use crate::game::object_state::{ObjectNumber, ObjectText};
+use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::game::object_table::Locate;
 use crate::game::player::Viewer;
 use crate::game::{Frame, Object};
@@ -11,9 +11,9 @@ use crate::ir::events::numbers;
 use crate::ir::events::subject::SubjectInformation;
 use crate::ir::{
     Binding, Bool, CardKind, CardName, CharacteristicView, ClassId, CounterKind, ExecutionId, Expr,
-    LkiReason, NameOperation, Nat, NumberRead, ObjectOperand, ObjectRef, ObjectView, PostureRead,
-    Predicate, Requirement, Requirements, RuntimeAbilitySource, RuntimeObjectView, Selector,
-    SnapshotId, Stat, TraitId, ZoneKind,
+    LkiReason, NameOperation, Nat, NumberRead, ObjectOperand, ObjectRef, ObjectView, Posture,
+    PostureRead, Predicate, Requirement, Requirements, RuntimeAbilitySource, RuntimeObjectView,
+    Selector, SnapshotId, Stat, TraitId, ZoneKind,
 };
 use alloc::collections::BTreeMap;
 
@@ -43,6 +43,7 @@ pub(in crate::game) struct SourceSnapshot {
     original: [i64; 3],
     effective: [i64; 3],
     pub(super) zone: String,
+    field_posture: Option<Posture>,
     pub(super) subject: PublicCharacteristics,
     counters: BTreeMap<String, Nat>,
     pub(super) limit_broken: bool,
@@ -173,6 +174,13 @@ impl Execution {
                 self.ability
                     .ok_or_else(|| invalid("missing ability source"))?,
             )
+    }
+
+    pub(super) fn departed_source_posture(&self, reference: ObjectRef) -> Option<Posture> {
+        let departed = self.source_information.as_ref()?.departed.as_ref()?;
+        (departed.view.object == reference)
+            .then_some(departed.field_posture)
+            .flatten()
     }
 
     pub(super) fn source_traits(&self, game: &Game) -> Result<Vec<TraitId>> {
@@ -703,6 +711,11 @@ impl Game {
             original,
             effective,
             zone: current.zone.clone(),
+            field_posture: (current.zone == "field").then_some(if current.state.is(Flag::Acted) {
+                Posture::Acted
+            } else {
+                Posture::Standing
+            }),
             subject: self.public_characteristics(
                 id,
                 self.card_names(id)?.into_iter().map(CardName).collect(),
@@ -726,7 +739,7 @@ impl Game {
     }
 }
 
-// The value reader exposes posture only for the current source generation on the field.
+// Continuous effects handle the live provider's posture separately.
 pub(super) fn mask_holder_posture(condition: &Expr<Bool>) -> Expr<Bool> {
     let Expr::Compute(operation) = condition else {
         return condition.clone();
