@@ -676,6 +676,25 @@ pub(in crate::game::internal) fn check_control(control: &Control) -> Result<()> 
 }
 
 impl Game {
+    pub(super) fn resolution_payment_available(
+        &self,
+        execution: &Execution,
+        costs: &CostSpec,
+    ) -> Result<bool> {
+        let mut candidate = execution.clone();
+        if super::hand_payment::resolution_cost(costs) {
+            // One unusable selection would not rule out the other hand materials.
+            return match self.internal_probe_hand_costs(&mut candidate, costs) {
+                Ok(()) => Ok(true),
+                Err(crate::EngineFailure::IllegalPlay(_)) => Ok(false),
+                Err(error) => Err(error),
+            };
+        }
+        let mut probe = self.declaration_probe();
+        probe.card_runtime.control_mut().active_source = execution.ability;
+        probe.internal_payment_probe(&mut candidate, costs, false)
+    }
+
     pub(in crate::game::internal) fn begin_internal_payment(
         &mut self,
         execution: &mut Execution,
@@ -698,6 +717,9 @@ impl Game {
                 .objects(self, &Selector::Bound { reference })?
                 .is_empty();
             return self.resolve_internal_payment(execution, &costs, on_paid, receipt, accepted);
+        }
+        if !self.resolution_payment_available(execution, &costs)? {
+            return self.resolve_internal_payment(execution, &costs, on_paid, receipt, false);
         }
         // The payer answers its own payment; source costs stay with the effect controller.
         let payer = match player_pp(&costs) {

@@ -157,6 +157,33 @@ fn resolution_tree(body: Value) -> Value {
     tree
 }
 
+fn start_resolution_cost_trigger(tree: &Value) -> (Game, CardPlay) {
+    let program = lowerer().lower(tree).unwrap();
+    let mut initial = setup(1, json!([{"id":"d","card":"unit-spell"}]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "resolution-cost",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program["unit-follower"])
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    game.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    let q = game.internal_pending_choice().unwrap().unwrap();
+    let play = game
+        .answer_internal_card(q.actor, q.token, Answer::Pending(1))
+        .unwrap();
+    (game, play)
+}
+
 #[test]
 fn resolution_source_payment_preserves_prior_effects_and_ability_play_on_failure() {
     for failure in ["none", "late", "gone"] {
@@ -176,39 +203,23 @@ fn resolution_source_payment_preserves_prior_effects_and_ability_play_on_failure
                 .unwrap()
                 .insert(1, json!({"move":{"ref":"this","to":"cemetery"}}));
         }
-        let program = lowerer().lower(&tree).unwrap();
-        let mut initial = setup(1, json!([{"id":"d","card":"unit-spell"}]));
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([]);
-        let mut game = Game::new(
-            catalog(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "resolution-cost",
-        )
-        .unwrap();
-        game.load_internal_card("unit-follower", &program["unit-follower"])
-            .unwrap();
-        game.load_internal_card("unit-spell", &card(vec![]))
-            .unwrap();
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        let q = game.internal_pending_choice().unwrap().unwrap();
-        let CardPlay::Awaiting(cost) = game
-            .answer_internal_card(q.actor, q.token, Answer::Pending(1))
-            .unwrap()
-        else {
-            panic!("resolution cost")
+        let (mut game, play) = start_resolution_cost_trigger(&tree);
+        let result = if failure == "none" {
+            let CardPlay::Awaiting(cost) = play else {
+                panic!("resolution cost");
+            };
+            assert_eq!(cost.domain, InputDomain::OptionalCost);
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+                21
+            );
+            resolved(
+                game.answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(true))
+                    .unwrap(),
+            )
+        } else {
+            resolved(play)
         };
-        assert_eq!(cost.domain, InputDomain::OptionalCost);
-        let before = game.projection(View::Referee).unwrap();
-        assert_eq!(before["P1"]["leader"]["life"], 21);
-        let result = resolved(
-            game.answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(true))
-                .unwrap(),
-        );
         assert!(
             result
                 .progress
@@ -216,12 +227,21 @@ fn resolution_source_payment_preserves_prior_effects_and_ability_play_on_failure
                 .iter()
                 .any(|fact| matches!(fact, Fact::AbilityPlayed { .. }))
         );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["leader"]["life"], 21);
         if failure == "none" {
-            let state = game.projection(View::Referee).unwrap();
             assert_eq!(state["P1"]["cemetery"], json!(["s"]));
             assert_eq!(state["P1"]["hand"], json!(["d"]));
         } else {
-            assert_payment_state(&game.projection(View::Referee).unwrap(), &before);
+            drop(
+                tree["cards"]["unit-follower"]["abilities"][0]["auto"]["do"]
+                    .as_array_mut()
+                    .unwrap()
+                    .pop(),
+            );
+            let (unpaid, play) = start_resolution_cost_trigger(&tree);
+            resolved(play);
+            assert_payment_state(&state, &unpaid.projection(View::Referee).unwrap());
         }
     }
 }

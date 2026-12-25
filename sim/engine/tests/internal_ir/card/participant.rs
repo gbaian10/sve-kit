@@ -130,29 +130,34 @@ fn opponent_pays_or_declines_and_the_receipt_drives_the_unpaid_branch() {
                 .outcome,
                 "resolved"
             );
-            let payment = awaiting(pending(&mut game));
-            assert_eq!(payment.domain, InputDomain::OptionalCost);
-            assert_eq!(payment.actor, PlayerId { seat: 3 - seat });
-            let before = exact_authority(&game);
-            game.answer_internal_card(
-                PlayerId { seat },
-                payment.token,
-                Answer::OptionalCost(accept),
-            )
-            .unwrap_err();
-            assert_eq!(
-                exact_authority(&game),
-                before,
-                "the controller cannot pay for them"
-            );
-            resolved(
+            let play = pending(&mut game);
+            if pp >= 2 {
+                let payment = awaiting(play);
+                assert_eq!(payment.domain, InputDomain::OptionalCost);
+                assert_eq!(payment.actor, PlayerId { seat: 3 - seat });
+                let before = exact_authority(&game);
                 game.answer_internal_card(
-                    payment.actor,
+                    PlayerId { seat },
                     payment.token,
                     Answer::OptionalCost(accept),
                 )
-                .unwrap(),
-            );
+                .unwrap_err();
+                assert_eq!(
+                    exact_authority(&game),
+                    before,
+                    "the controller cannot pay for them"
+                );
+                resolved(
+                    game.answer_internal_card(
+                        payment.actor,
+                        payment.token,
+                        Answer::OptionalCost(accept),
+                    )
+                    .unwrap(),
+                );
+            } else {
+                resolved(play);
+            }
             let state = game.projection(View::Referee).unwrap();
             let paid = accept && pp >= 2;
             assert_eq!(
@@ -277,7 +282,7 @@ fn play_time_declarations_keep_the_controller_as_payer_at_load() {
 
 #[test]
 fn each_named_payment_result_reads_its_own_receipt() {
-    // (first accepted, second accepted) with one opponent PP -> exactly one payment succeeds.
+    // With one opponent PP exactly one payment succeeds, whichever the payer accepts.
     let programs = lowerer()
         .lower(&on_attack(&json!([
             opponent_pp("paid0", 1),
@@ -289,8 +294,13 @@ fn each_named_payment_result_reads_its_own_receipt() {
     for (first, damage) in [(true, 2), (false, 1)] {
         let mut game = attacked(&programs, 1, 2);
         let question = awaiting(pending(&mut game));
-        let second = awaiting(pay(&mut game, &question, first));
-        resolved(pay(&mut game, &second, true));
+        let next = pay(&mut game, &question, first);
+        if first {
+            resolved(next);
+        } else {
+            let second = awaiting(next);
+            resolved(pay(&mut game, &second, true));
+        }
         let state = game.projection(View::Referee).unwrap();
         assert_eq!(state["P2"]["pp"]["current"], 0, "first={first}");
         assert_eq!(state["P1"]["leader"]["life"], 21);
