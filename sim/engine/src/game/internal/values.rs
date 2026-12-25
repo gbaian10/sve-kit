@@ -1436,6 +1436,11 @@ impl Execution {
             return Err(unsupported("posture view"));
         };
         let reference = self.object(game, object)?;
+        if matches!(object.as_ref(), ObjectOperand::SourceHolder {})
+            && let Some(last_posture) = self.departed_source_posture(reference)
+        {
+            return Ok(last_posture == posture);
+        }
         let current = self.physical_object(game, reference)?;
         Ok(current.generation == reference.generation.0
             && current.zone == "field"

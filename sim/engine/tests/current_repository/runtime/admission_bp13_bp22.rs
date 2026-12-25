@@ -157,6 +157,59 @@ fn bp15_103_evolution_destroys_when_marwynn_is_in_the_cemetery() {
 }
 
 #[test]
+fn despair_worshippers_pending_ability_reads_its_last_field_posture() {
+    for (evolved, acted) in [(false, true), (false, false), (true, false)] {
+        let mut initial = draw_position();
+        initial["turn"]["active"] = json!("P2");
+        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"draw","card":"BP01-171"}]);
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"champion","card":"CP01-044"},
+            {"id":"attacker","card":"BP01-037"}
+        ]);
+        initial["players"]["P2"]["zones"]["field"] = json!([
+            {"id":"source","card":"BP15-102","state":{"acted":acted}}
+        ]);
+        if evolved {
+            initial["players"]["P2"]["zones"]["evolve_deck"] =
+                json!([{"id":"form","card":"BP15-103"}]);
+        }
+        let mut board = game(&initial);
+        if evolved {
+            evolve(&mut board, "form", 1);
+        }
+        board
+            .internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap();
+        if board.internal_quick_choice().unwrap().is_none() {
+            board
+                .internal_rule_action(&json!({"do":"guard-act","select":[]}))
+                .unwrap();
+        }
+        let quick = board.internal_quick_choice().unwrap().unwrap();
+        board
+            .answer_internal_card(quick.actor, quick.token, Answer::Quick(None))
+            .unwrap();
+        finish_checks(&mut board);
+
+        let cultist = if evolved { "BP15-103" } else { "BP15-102" };
+        let damage = resolve_pending_card(&mut board, "CP01-044");
+        resolved(choose_card_by_number(&mut board, damage, "BP15-102"));
+        finish_checks(&mut board);
+        assert_eq!(state(&board)["P2"]["cemetery"], json!(["source"]));
+        let restriction = resolve_pending_card(&mut board, cultist);
+        resolved(choose_card_by_number(&mut board, restriction, "BP01-037"));
+        finish_checks(&mut board);
+        let outcome = board
+            .internal_rule_action(
+                &json!({"do":"attack","attacker":"attacker","target":"P2.leader"}),
+            )
+            .unwrap()
+            .outcome;
+        assert_eq!(outcome, if acted { "resolved" } else { "cannot-attack" });
+    }
+}
+
+#[test]
 fn bp13_024_returns_from_the_cemetery_at_end_with_a_commander_amulet() {
     let mut initial = position("BP13-024");
     initial["players"]["P1"]["zones"]["hand"] = json!([]);

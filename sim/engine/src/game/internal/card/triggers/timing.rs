@@ -328,7 +328,7 @@ impl Game {
         before: SnapshotId,
     ) -> Result<()> {
         use crate::ir::events::attack::filter;
-        self.internal_record_subject_event(attacker, HistoryEvent::Attack)?;
+        self.internal_record_subject_event(attacker, HistoryEvent::Attack, None)?;
         if !self.internal_has_granted_definitions()
             && !self.card_runtime.definitions.cards.values().any(|program| {
                 if program.compound() {

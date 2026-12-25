@@ -35,7 +35,7 @@ fn input() -> Value {
 }
 
 #[test]
-fn evolution_keeps_box_but_gains_the_new_printed_abilities_after_its_cutoff() {
+fn box_suppresses_the_evolved_print_until_it_expires() {
     let input = input();
     let (mut game, card) = board_in_zones(
         &input,
@@ -77,25 +77,10 @@ fn evolution_keeps_box_but_gains_the_new_printed_abilities_after_its_cutoff() {
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["objects"]["enemy"]["boxed"], true);
     assert_eq!(state["objects"]["enemy"]["generation"], 0);
-    assert_eq!(state["objects"]["enemy"]["keywords"], json!(["guard"]));
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else {
-        panic!("newly gained evolution trigger")
-    };
-    assert_eq!(options.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        21
-    );
-    game.resume_internal_card().unwrap();
+    // Q1967: the evolved print is the base value, and Box then removes its abilities too.
+    assert_eq!(state["objects"]["enemy"]["keywords"], json!([]));
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    assert_eq!(state["P2"]["leader"]["life"], 20);
     let alias = card
         .card()
         .abilities
@@ -104,26 +89,18 @@ fn evolution_keeps_box_but_gains_the_new_printed_abilities_after_its_cutoff() {
         .unwrap()
         .node
         .id;
-    let CardPlay::Awaiting(question) = game
-        .activate_internal_card("helper", alias, PlayerId { seat: 2 })
-        .unwrap()
-    else {
-        panic!("new printed alias")
-    };
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("alias target")
-    };
-    assert_eq!(domain.members.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        22
-    );
+    assert!(matches!(
+        game.activate_internal_card("helper", alias, PlayerId { seat: 2 }),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+    // The unboxed helper still has Ward, so the turn asks which Ward followers to act.
+    for action in [
+        json!({"do":"end-phase"}),
+        json!({"do":"guard-act","select":[]}),
+    ] {
+        game.internal_rule_action(&action).unwrap();
+    }
+    quick::pass(&mut game);
+    // Expiry restores the evolved print and the Storm granted before Box.
+    assert_eq!(keywords(&game), json!(["guard", "storm"]));
 }

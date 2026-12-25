@@ -93,6 +93,127 @@ fn ezdia_keeps_a_converted_cards_lastword_and_resets_its_kind_on_reentry() {
 }
 
 #[test]
+fn ezdia_ends_cinderellas_battle_when_the_bane_defender_becomes_an_amulet() {
+    for convert in [false, true] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"cinderella","card":"BP03-018","state":{"counters":{"童話カウンター":1_u8}}}
+        ]);
+        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"ezdia","card":"BP05-001"}]);
+        initial["players"]["P1"]["zones"]["cemetery"] = json!([
+            {"id":"hunter-1","card":"BP01-018"},
+            {"id":"hunter-2","card":"BP01-018"},
+            {"id":"hunter-3","card":if convert { "BP01-018" } else { "BP01-171" }}
+        ]);
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"defender","card":"BP06-001","state":{"acted":true}}]);
+        let mut board = game(&initial);
+        assert_eq!(
+            board
+                .internal_rule_action(
+                    &json!({"do":"attack","attacker":"cinderella","target":"defender"})
+                )
+                .unwrap()
+                .outcome,
+            "resolved"
+        );
+        let summon = pending(&mut board, "BP03-018");
+        finish_grant_play(&mut board, summon, Some("BP05-001"));
+        let change = pending(&mut board, "BP05-001");
+        finish_grant_play(&mut board, change, Some("BP06-001"));
+        finish_checks(&mut board);
+        assert_eq!(
+            field_stats(&board, Viewer::P2, "BP06-001"),
+            if convert { None } else { Some((4, 4)) }
+        );
+        let quick = board.internal_quick_choice().unwrap().unwrap();
+        board
+            .answer_internal_card(quick.actor, quick.token, Answer::Quick(None))
+            .unwrap();
+        finish_checks(&mut board);
+        let after = state(&board);
+        assert_eq!(
+            after["P1"]["field"],
+            if convert {
+                json!(["cinderella", "ezdia"])
+            } else {
+                json!(["ezdia"])
+            }
+        );
+        assert_eq!(
+            after["P2"]["field"],
+            if convert {
+                json!(["defender"])
+            } else {
+                json!([])
+            }
+        );
+        if convert {
+            assert_eq!(after["objects"]["cinderella"]["damage"], 0_u8);
+        }
+        assert!(board.internal_quick_choice().unwrap().is_none());
+    }
+}
+
+#[test]
+fn an_attacker_turned_into_an_amulet_cannot_damage_the_leader() {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"attacker","card":"BP01-037"}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"producer","card":"producer"}]);
+    initial["players"]["P2"]["zones"]["ex"] = json!([{"id":"ezdia","card":"BP05-001"}]);
+    initial["players"]["P2"]["zones"]["cemetery"] = json!([
+        {"id":"hunter-1","card":"BP01-018"},
+        {"id":"hunter-2","card":"BP01-018"},
+        {"id":"hunter-3","card":"BP01-018"}
+    ]);
+    let mut tree = expanded::tree().clone();
+    let mut card = tree["cards"]["BP01-041"].clone();
+    // The Quick entry lets Ezdia's printed Fanfare run on the defending side.
+    card["abilities"][0]["activate"] = json!({
+        "quick":true,
+        "cost":{"pp":0_u8},
+        "targets":[{"bind":"arriving","from":{"who":"self","zone":"ex","kind":"follower"},"n":1_u8}],
+        "do":[{"move":{"ref":"arriving","to":"field","result":"entered"}}]
+    });
+    tree["cards"] = json!({"producer":card});
+    let program = lowerer().lower(&tree).unwrap().remove("producer").unwrap();
+    let mut board = game_from_selection(&initial, producer_selection());
+    board.load_internal_card("producer", &program).unwrap();
+    assert_eq!(
+        board
+            .internal_rule_action(
+                &json!({"do":"attack","attacker":"attacker","target":"P2.leader"})
+            )
+            .unwrap()
+            .outcome,
+        "resolved"
+    );
+
+    let mut control = board.clone();
+    pass_quick(&mut control);
+    assert_eq!(state(&control)["P2"]["leader"]["life"], 15_u8);
+
+    let quick = board.internal_quick_choice().unwrap().unwrap();
+    let InputDomain::Quick { options, .. } = &quick.domain else {
+        panic!("defending Quick window");
+    };
+    let option = options
+        .iter()
+        .find(|option| option.card == "producer")
+        .unwrap();
+    let summon = board
+        .answer_internal_card(quick.actor, quick.token, Answer::Quick(Some(option.handle)))
+        .unwrap();
+    resolved(choose_card_by_number(&mut board, summon, "BP05-001"));
+    let change = pending(&mut board, "BP05-001");
+    finish_grant_play(&mut board, change, Some("BP01-037"));
+    finish_checks(&mut board);
+    assert_eq!(field_stats(&board, Viewer::P1, "BP01-037"), None);
+    pass_quick(&mut board);
+    assert_eq!(state(&board)["P2"]["leader"]["life"], 20_u8);
+}
+
+#[test]
 fn lapis_kind_is_live_at_the_printed_four_counter_threshold() {
     for prayers in [2_u8, 3, 4, 5] {
         let mut position = initial();

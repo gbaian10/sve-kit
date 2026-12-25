@@ -279,3 +279,153 @@ fn two_vehicle_ex_entries_admit_two_independent_damage_occurrences() {
     assert_eq!(after["objects"]["enemy"]["damage"], 6_u8);
     assert_eq!(after["P1"]["ex"], json!(["material", "second"]));
 }
+
+fn paula_to_ex(board: &mut Game, cards: &[&str]) {
+    assert_eq!(
+        board
+            .internal_rule_action(&json!({
+                "do":"evolve","source":"paula","evolve_card":"form","face":1_u8,"pay":{"pp":1_u8}
+            }))
+            .unwrap()
+            .outcome,
+        "resolved",
+        "Paula must evolve to the face that sends cards to EX"
+    );
+    finish_checks(board);
+    let pending = resolve_pending_card(board, "BP09-005");
+    let question = await_card_choice(pending);
+    let InputDomain::Targets(domain) = &question.domain else {
+        panic!("Paula chooses cards for EX");
+    };
+    let targets = cards
+        .iter()
+        .map(|card| {
+            domain
+                .members
+                .iter()
+                .find(|member| member.card.as_deref() == Some(*card))
+                .unwrap()
+                .handle
+        })
+        .collect();
+    resolved(
+        board
+            .answer_internal_card(question.actor, question.token, Answer::Targets(targets))
+            .unwrap(),
+    );
+    finish_checks(board);
+}
+
+#[test]
+fn vermin_hunter_sees_the_vehicle_even_when_paula_moves_both_to_ex() {
+    for both in [false, true] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"paula","card":"BP09-004"},
+            {"id":"hunter","card":"BP11-008"},
+            {"id":"vehicle","card":"BP11-T03"}
+        ]);
+        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP09-005"}]);
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"enemy","card":"BP01-037","state":{"hp":5_u8,"max_hp":5_u8}}]);
+        let mut board = game(&initial);
+
+        let cards: &[&str] = if both {
+            &["BP11-008", "BP11-T03"]
+        } else {
+            &["BP11-T03"]
+        };
+        paula_to_ex(&mut board, cards);
+        assert_eq!(
+            state(&board)["P1"]["ex"],
+            if both {
+                json!(["hunter", "vehicle"])
+            } else {
+                json!(["vehicle"])
+            }
+        );
+        let damage = resolve_pending_card(&mut board, "BP11-008");
+        resolved(choose_card_by_number(&mut board, damage, "BP01-037"));
+        finish_checks(&mut board);
+        assert!(board.internal_pending_choice().unwrap().is_none());
+        assert_eq!(state(&board)["objects"]["enemy"]["damage"], 3_u8);
+    }
+}
+
+#[test]
+fn tia_sees_her_own_move_to_ex_only_if_her_turn_limit_is_available() {
+    for (already_used, granted) in [(false, false), (true, false), (true, true)] {
+        let mut initial = draw_position();
+        let zones = &mut initial["players"]["P1"]["zones"];
+        zones["field"] = json!([{"id":"paula","card":"BP09-004"}]);
+        zones["evolve_deck"] = json!([{"id":"form","card":"BP09-005"}]);
+        zones["deck"] = json!([{"id":"first","card":"BP01-171"},{"id":"second","card":"BP01-171"}]);
+        if already_used {
+            zones["hand"] = json!([{"id":"tia","card":"BP18-004"}]);
+        } else {
+            zones["field"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":"tia","card":"BP18-004"}));
+        }
+        let mut board = if granted {
+            let mut tree = expanded::tree().clone();
+            let mut card = tree["cards"]["BP01-041"].clone();
+            card["abilities"][0]["activate"] = json!({
+                "cost":{"pp":0_u8},
+                "targets":[{"bind":"tia","from":{"who":"self","zone":"field","kind":"follower"},"n":1_u8}],
+                "do":[{"grant":{
+                    "on":"tia",
+                    "abilities":[{"auto":{
+                        "on":{"placed_ex":{"who":"self","sel":{"name":"ロイヤルクリスタリア・ティア"}}},
+                        "do":[{"life":{"who":"self","delta":1_u8}}]
+                    }}]
+                }}]
+            });
+            tree["cards"] = json!({"producer":card});
+            let program = lowerer().lower(&tree).unwrap().remove("producer").unwrap();
+            with_selected_producer_program(&initial, &program, producer_selection())
+        } else {
+            game(&initial)
+        };
+        if already_used {
+            let entered = board.play_internal_card("tia", actor()).unwrap();
+            assert!(matches!(entered, CardPlay::Entered(_)));
+            finish_checks(&mut board);
+            resolved(resolve_pending_card(&mut board, "BP18-004"));
+            finish_checks(&mut board);
+            resolved(resolve_pending_card(&mut board, "BP18-004"));
+            finish_checks(&mut board);
+            assert_eq!(state(&board)["P1"]["hand"], json!(["first"]));
+        }
+        if granted {
+            let grant = board
+                .activate_internal_card("producer", AbilityId(1), actor())
+                .unwrap();
+            resolved(choose_card_by_number(&mut board, grant, "BP18-004"));
+            finish_checks(&mut board);
+        }
+
+        paula_to_ex(&mut board, &["BP18-004"]);
+        if !already_used {
+            resolved(resolve_pending_card(&mut board, "BP18-004"));
+            finish_checks(&mut board);
+        }
+        if granted {
+            resolved(resolve_pending_card(&mut board, "producer"));
+            finish_checks(&mut board);
+        }
+        assert!(board.internal_pending_choice().unwrap().is_none());
+        assert_eq!(state(&board)["P1"]["hand"], json!(["first"]));
+        assert_eq!(
+            state(&board)["P1"]["leader"]["life"],
+            if granted { 21_u8 } else { 20_u8 }
+        );
+        assert!(
+            state(&board)["P1"]["ex"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("tia"))
+        );
+    }
+}

@@ -155,3 +155,81 @@ fn bp11_024_with_no_boxed_target_still_searches_a_wilderness_follower() {
     assert_eq!(state["P2"]["field"], json!(["enemy", "unboxed"]));
     assert_eq!(state["P1"]["hand"], json!(["wilderness"]));
 }
+
+#[test]
+fn boxed_mcqueen_evolves_without_ward_or_an_evolution_trigger() {
+    for boxed in [false, true] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"nacht","card":"BP11-018"}]);
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"removal","card":"CP01-065"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([
+            {"id":"mcqueen","card":"CP01-066","state":{"acted":true}},
+            {"id":"amulet","card":"ECP01-054"}
+        ]);
+        initial["players"]["P2"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"CP01-067"}]);
+        for seat in ["P1", "P2"] {
+            initial["players"][seat]["zones"]["deck"] =
+                json!([{"id":format!("{seat}-draw"),"card":"BP01-171"}]);
+        }
+        let mut board = game(&initial);
+
+        if boxed {
+            let boxing = board
+                .activate_internal_card("nacht", activated("BP11-018"), actor())
+                .unwrap();
+            resolved(choose_card_by_number(&mut board, boxing, "CP01-066"));
+            finish_checks(&mut board);
+        }
+        let entered = board.play_internal_card("removal", actor()).unwrap();
+        let entered = accept(&mut board, entered);
+        assert!(matches!(entered, CardPlay::Entered(_)));
+        finish_checks(&mut board);
+        let destroy = resolve_pending_card(&mut board, "CP01-065");
+        resolved(choose_card_by_number(&mut board, destroy, "ECP01-054"));
+        finish_checks(&mut board);
+        let lastword = resolve_pending_card(&mut board, "ECP01-054");
+        let evolution = choose_card_by_number(&mut board, lastword, "CP01-066");
+        resolved(choose_card_by_number(&mut board, evolution, "CP01-067"));
+        finish_checks(&mut board);
+
+        assert_eq!(state(&board)["objects"]["mcqueen"]["evolved_with"], "form");
+        assert_eq!(
+            board.internal_pending_choice().unwrap().is_some(),
+            !boxed,
+            "Q1967: the new face's printed trigger is suppressed while boxed"
+        );
+        if !boxed {
+            let recovery = resolve_pending_card(&mut board, "CP01-067");
+            resolved(choose_card_by_number(&mut board, recovery, "ECP01-054"));
+            finish_checks(&mut board);
+        }
+        assert_eq!(
+            state(&board)["P2"]["hand"],
+            if boxed { json!([]) } else { json!(["amulet"]) }
+        );
+        assert_eq!(
+            has_granted_keyword(&state(&board), "mcqueen", "守護"),
+            !boxed
+        );
+        let attack = board
+            .internal_rule_action(&json!({"do":"attack","attacker":"nacht","target":"P2.leader"}))
+            .unwrap();
+        assert_eq!(
+            attack.outcome,
+            if boxed { "resolved" } else { "cannot-attack" }
+        );
+        if boxed {
+            pass_quick(&mut board);
+            finish_checks(&mut board);
+            next_turn(&mut board);
+            assert!(
+                state(&board)["objects"]["mcqueen"]["boxed"]
+                    .as_bool()
+                    .unwrap()
+            );
+            next_turn(&mut board);
+            assert!(has_granted_keyword(&state(&board), "mcqueen", "守護"));
+            assert!(board.internal_pending_choice().unwrap().is_none());
+        }
+    }
+}

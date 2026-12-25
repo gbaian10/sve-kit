@@ -4,9 +4,10 @@ use crate::game::EventCause;
 use crate::game::Frame;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
+use crate::game::internal::source::public_card_kind;
 use crate::ir::events::subject::SubjectInformation;
 use crate::ir::events::subject::{SubjectFields, SubjectFilter};
-use crate::ir::{Ability, AbilityOrigin, KeywordId};
+use crate::ir::{Ability, AbilityOrigin, CardKind, KeywordId};
 use crate::ir::{
     Characteristics, EventPattern, EventPayload, EvolutionState, EvolveEvent, TriggerCondition,
     ZoneKind,
@@ -37,7 +38,8 @@ pub(in crate::game::internal) fn ex_evolution(ability: &Ability) -> bool {
 }
 
 pub(in crate::game) struct EvolutionPlan {
-    before: Characteristics,
+    kind_before: Option<CardKind>,
+    before: Option<Characteristics>,
     original_cost: Option<i64>,
     at: SnapshotId,
 }
@@ -77,7 +79,17 @@ impl Game {
         holder: &str,
         form: &str,
         face: usize,
-    ) -> Result<Option<EvolutionPlan>> {
+    ) -> Result<EvolutionPlan> {
+        let mut plan = EvolutionPlan {
+            kind_before: if self.card_runtime.is_empty() {
+                None
+            } else {
+                public_card_kind(self.object_type(holder)?)
+            },
+            before: None,
+            original_cost: None,
+            at: SnapshotId(self.state.ir_epoch.value()),
+        };
         let form = self.object(form)?;
         let interested = self.card_runtime.definitions.cards.get(&form.card).is_some_and(|program| program.card().abilities.iter().any(|a| {
             matches!(&a.node.trigger, Some(trigger) if matches!(&trigger.on, TriggerCondition::Event {pattern:EventPattern::Evolve {..}}))
@@ -100,7 +112,7 @@ impl Game {
                     })
                 }));
         if !interested {
-            return Ok(None);
+            return Ok(plan);
         }
         let reads_original_cost = self.evolution_observers()?.iter().any(|(_, abilities)| {
             abilities.iter().any(|ability| {
@@ -124,16 +136,11 @@ impl Game {
                         )
                 })
             });
-        let original_cost = if reads_original_cost || form_reads_original_cost {
-            Some(self.internal_printed_cost(holder)?.amount()?)
-        } else {
-            None
-        };
-        Ok(Some(EvolutionPlan {
-            before: self.internal_characteristics(holder)?,
-            original_cost,
-            at: SnapshotId(self.state.ir_epoch.value()),
-        }))
+        if reads_original_cost || form_reads_original_cost {
+            plan.original_cost = Some(self.internal_printed_cost(holder)?.amount()?);
+        }
+        plan.before = Some(self.internal_characteristics(holder)?);
+        Ok(plan)
     }
 
     pub(in crate::game) fn internal_evolve_event(
@@ -141,12 +148,14 @@ impl Game {
         holder: &str,
         form: &str,
         super_evolved: bool,
-        plan: Option<EvolutionPlan>,
+        plan: EvolutionPlan,
         original_cause: &EventCause,
         frame: &Frame,
     ) -> Result<()> {
-        self.internal_record_subject_event(holder, HistoryEvent::Evolve)?;
-        let Some(plan) = plan else { return Ok(()) };
+        self.internal_record_subject_event(holder, HistoryEvent::Evolve, plan.kind_before)?;
+        let Some(before) = plan.before else {
+            return Ok(());
+        };
         let observers = self.evolution_observers()?;
         let subject_controller = player_id(&self.object(holder)?.controller)?;
         let cause = if let Some(execution) = original_cause.execution() {
@@ -166,7 +175,7 @@ impl Game {
             } else {
                 EvolutionState::Evolved
             },
-            before: plan.before,
+            before,
             after: self.internal_characteristics(holder)?,
         };
         let source = if matches!(cause, Cause::Effect { .. }) {
@@ -175,6 +184,11 @@ impl Game {
             None
         };
         let header = self.pending_header(subject_controller, cause, source, plan.at)?;
+        // Q1225 classifies the evolution by the kind that began it.
+        let subject = SubjectInformation {
+            kind: Some(event.before.kind),
+            ..SubjectInformation::from_characters(&event.after, plan.original_cost)
+        };
         let mut pending = Vec::new();
         let active = player_id(self.active())?;
         for (observer, abilities) in observers {
@@ -183,7 +197,7 @@ impl Game {
                 let eligible = if let Some(filter) = observer_filter(&ability.node) {
                     subject_condition::matches(
                         &filter,
-                        &SubjectInformation::from_characters(&event.after, plan.original_cost),
+                        &subject,
                         observer == holder,
                         controller,
                         subject_controller,

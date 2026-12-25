@@ -330,20 +330,28 @@ impl Game {
                 self.state.flow = Flow::MAIN;
                 let source = battle.attacker();
                 let target = battle.target();
+                let leader_attack = target.ends_with(".leader");
                 let attacker = self.object(source)?;
                 if attacker.zone != "field"
                     || battle
                         .attacker_generation
                         .value()
                         .is_some_and(|generation| attacker.generation != *generation)
-                    || (!target.ends_with(".leader")
-                        && (self.object(target)?.zone != "field"
-                            || battle.target_generation.value().is_some_and(|generation| {
-                                self.object(target)
-                                    .is_ok_and(|object| object.generation != *generation)
-                            })))
+                    || !self.object_type(source)?.contains("フォロワー")
                 {
                     return Ok(());
+                }
+                if !leader_attack {
+                    let defender = self.object(target)?;
+                    if defender.zone != "field"
+                        || battle
+                            .target_generation
+                            .value()
+                            .is_some_and(|generation| defender.generation != *generation)
+                        || !self.object_type(target)?.contains("フォロワー")
+                    {
+                        return Ok(());
+                    }
                 }
                 let mut frame = self.start_frame(
                     source,
@@ -354,7 +362,7 @@ impl Game {
                 let mut hits = vec![
                     json!({"source":source,"source_generation":self.object(source)?.generation,"target":target,"amount":self.internal_combat_damage(source)?,"battle":true,"attack":true}),
                 ];
-                if !target.ends_with(".leader") {
+                if !leader_attack {
                     hits.push(json!({"source":target,"source_generation":self.object(target)?.generation,"target":source,"amount":self.internal_combat_damage(target)?,"battle":true}));
                     if self.keywords(source)?.contains("bane") {
                         self.object_mut(target)?
