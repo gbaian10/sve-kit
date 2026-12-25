@@ -1,13 +1,13 @@
 //! Card counters share the object's authoritative counter map.
 
 use super::number_plan::NaturalAmountPlan;
-use super::{Execution, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
+use super::{Execution, Fact, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
 use crate::game::rule_event::NumberChange;
 use crate::ir::{
-    Action, Binding, ChoiceDomain, Control, CounterChangeEvent, CounterKind, CounterOperation,
-    Expr, FollowPermission, Holder, Instruction, Int, IntOperation, Nat, NatRead, ObjectOperand,
-    ObjectRef, PlaySpec, PlayerRef, PlayerRelation, Quantity, QuantityUnit, RuntimeHolder,
-    Selector, ZoneKind,
+    Action, Binding, Cause, ChoiceDomain, Control, CounterChangeEvent, CounterKind,
+    CounterOperation, Expr, FollowPermission, Holder, Instruction, Int, IntOperation, Nat, NatRead,
+    ObjectOperand, ObjectRef, PlaySpec, PlayerRef, PlayerRelation, Quantity, QuantityUnit,
+    RuntimeHolder, Selector, ZoneKind,
 };
 use crate::ir::{counter_caps, x_pp};
 
@@ -258,27 +258,35 @@ impl Game {
             return Err(unsupported("object counter holder"));
         };
         let reference = execution.object(self, object)?;
-        let id = execution.object_id(reference)?.to_owned();
-        if payment {
-            let current = self.object(&id)?;
-            if current.generation != reference.generation.0
-                || !matches!(current.zone.as_str(), "field" | "ex")
-                || current.controller != seat_name(execution.context.controller)?
-            {
-                return Err(crate::EngineFailure::IllegalPlay(
-                    "counter cost material changed".into(),
-                ));
-            }
-        }
-        let current = self.object(&id)?;
-        if !payment
-            && !matches!(object, ObjectOperand::SourceHolder {})
-            && current.generation != reference.generation.0
-            && !matches!(current.zone.as_str(), "field" | "ex")
+        let id = execution.object_id(reference)?;
+        let current = self.object(id)?;
+        let stale = current.generation != reference.generation.0;
+        let counter_zone = matches!(current.zone.as_str(), "field" | "ex");
+        if payment
+            && (stale
+                || !counter_zone
+                || current.controller != seat_name(execution.context.controller)?)
         {
-            // A chosen holder now outside Field and EX, such as a source paid to the deck, cannot
-            // hold counters, so the instruction does nothing. A new Field or EX object still
-            // rejects: following it needs an explicit `follow`, and the source rolls back.
+            return Err(crate::EngineFailure::IllegalPlay(
+                "counter cost material changed".into(),
+            ));
+        }
+        if stale
+            && match object {
+                ObjectOperand::SourceHolder {} => {
+                    // A nested ability can contribute movement facts with a different cause.
+                    let cause = Cause::Effect {
+                        execution: execution.id,
+                    };
+                    !execution.facts.iter().any(|fact| {
+                        matches!(fact, Fact::Movement(moved)
+                            if moved.movement.before == reference && moved.cause == cause)
+                    })
+                }
+                // Following a selected card into Field or EX requires an explicit move reference.
+                _ => !counter_zone,
+            }
+        {
             execution.receipts.insert(
                 instruction.receipt,
                 InstructionOutcome::Counter(CounterChangeEvent {
@@ -295,7 +303,7 @@ impl Game {
             });
         }
         let before = execution.counter(self, holder, kind)?;
-        if !matches!(self.object(&id)?.zone.as_str(), "field" | "ex") {
+        if !counter_zone {
             return Err(unsupported("counter holder must be in Field or EX"));
         }
         if payment && before.0 < amount.0 {
@@ -307,7 +315,7 @@ impl Game {
             CounterOperation::Add {} => before
                 .0
                 .checked_add(
-                    self.counter_headroom(&id, kind, before)?
+                    self.counter_headroom(id, kind, before)?
                         .map_or(amount.0, |room| amount.0.min(room)),
                 )
                 .filter(|value| i64::try_from(*value).is_ok())
