@@ -75,6 +75,80 @@ fn fairy_fanfare_resolves_with_or_without_its_original_field_object() {
     }
 }
 
+#[test]
+fn pending_croche_fanfare_does_not_put_counters_on_the_returned_follower() {
+    let mut initial = position_with_source("BP17-066", "hand");
+    initial["players"]["P1"]["construction"] = json!("title");
+    initial["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"keeper","card":"BP01-171"}, {"id":"prince","card":"BP18-094"}
+    ]);
+    initial["players"]["P1"]["zones"]["deck"] = json!([
+        {"id":"mammoth","card":"BP06-107"}, {"id":"croche","card":"CP04-115"}
+    ]);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
+    let mut game = game(&initial);
+    let choice = await_card_choice(game.play_internal_card("source", PLAYER).unwrap());
+    let InputDomain::Targets(domain) = &choice.domain else {
+        panic!("the spell chooses followers from the deck");
+    };
+    assert_eq!(domain.members.len(), 2);
+    let play = game
+        .answer_internal_card(
+            choice.actor,
+            choice.token,
+            Answer::Targets(domain.members.iter().map(|member| member.handle).collect()),
+        )
+        .unwrap();
+    resolved(accept(&mut game, play));
+    finish_checks(&mut game);
+
+    let mammoth = resolve_pending_card(&mut game, "BP06-107");
+    let opponent = choose_card_by_number(&mut game, mammoth, "BP01-171");
+    resolved(choose_card_by_number(&mut game, opponent, "BP01-037"));
+    finish_checks(&mut game);
+    let departed = game.projection(View::Referee).unwrap();
+    assert!(
+        departed["P1"]["cemetery"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("croche"))
+    );
+
+    let prince = resolve_pending_card(&mut game, "BP18-094");
+    resolved(choose_card_by_number(&mut game, prince, "CP04-115"));
+    finish_checks(&mut game);
+    let returned = game.projection(View::Referee).unwrap();
+    assert_eq!(returned["P1"]["field"], json!(["keeper", "croche"]));
+    assert_ne!(
+        returned["objects"]["croche"]["generation"],
+        departed["objects"]["croche"]["generation"]
+    );
+
+    resolved(resolve_pending_card(&mut game, "CP04-115"));
+    finish_checks(&mut game);
+    let after_original = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        after_original["objects"]["croche"]["counters"]["バッテリーカウンター"]
+            .as_u64()
+            .unwrap_or(0),
+        0
+    );
+
+    resolved(resolve_pending_card(&mut game, "CP04-115"));
+    finish_checks(&mut game);
+    let lastword = resolve_pending_card(&mut game, "BP06-107");
+    admission_fixture::finish(&mut game, lastword);
+    finish_checks(&mut game);
+    let settled = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        settled["objects"]["croche"]["counters"]["バッテリーカウンター"],
+        7_u8
+    );
+    assert_eq!(settled["turn"]["phase"], "main");
+    assert!(game.internal_pending_choice().unwrap().is_none());
+}
+
 fn definition(number: &str, line: u32) -> AbilityId {
     selection().current[number]
         .program

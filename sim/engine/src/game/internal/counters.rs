@@ -1,13 +1,13 @@
 //! Card counters share the object's authoritative counter map.
 
 use super::number_plan::NaturalAmountPlan;
-use super::{Execution, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
+use super::{Execution, Fact, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
 use crate::game::rule_event::NumberChange;
 use crate::ir::{
-    Action, Binding, ChoiceDomain, Control, CounterChangeEvent, CounterKind, CounterOperation,
-    Expr, FollowPermission, Holder, Instruction, Int, IntOperation, Nat, NatRead, ObjectOperand,
-    ObjectRef, PlaySpec, PlayerRef, PlayerRelation, Quantity, QuantityUnit, RuntimeHolder,
-    Selector, ZoneKind,
+    Action, Binding, Cause, ChoiceDomain, Control, CounterChangeEvent, CounterKind,
+    CounterOperation, Expr, FollowPermission, Holder, Instruction, Int, IntOperation, Nat, NatRead,
+    ObjectOperand, ObjectRef, PlaySpec, PlayerRef, PlayerRelation, Quantity, QuantityUnit,
+    RuntimeHolder, Selector, ZoneKind,
 };
 use crate::ir::{counter_caps, x_pp};
 
@@ -271,9 +271,22 @@ impl Game {
                 "counter cost material changed".into(),
             ));
         }
-        if stale && (matches!(object, ObjectOperand::SourceHolder {}) || !counter_zone) {
-            // A pending ability retains its source generation. Following a selected card into
-            // a new Field or EX object requires an explicit move reference.
+        if stale
+            && match object {
+                ObjectOperand::SourceHolder {} => {
+                    // A nested ability can contribute movement facts with a different cause.
+                    let cause = Cause::Effect {
+                        execution: execution.id,
+                    };
+                    !execution.facts.iter().any(|fact| {
+                        matches!(fact, Fact::Movement(moved)
+                            if moved.movement.before == reference && moved.cause == cause)
+                    })
+                }
+                // Following a selected card into Field or EX requires an explicit move reference.
+                _ => !counter_zone,
+            }
+        {
             execution.receipts.insert(
                 instruction.receipt,
                 InstructionOutcome::Counter(CounterChangeEvent {
