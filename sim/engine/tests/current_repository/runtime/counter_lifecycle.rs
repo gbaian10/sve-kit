@@ -2,6 +2,80 @@ use super::*;
 
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
+#[test]
+fn fairy_fanfare_resolves_with_or_without_its_original_field_object() {
+    for fairy in ["BP03-018", "BP03-022"] {
+        for remains in [true, false] {
+            let mut initial = position_with_source("BP17-066", "hand");
+            initial["players"]["P1"]["zones"]["field"] = json!([{"id":"keeper","card":"BP03-033"}]);
+            initial["players"]["P1"]["zones"]["deck"] = json!([
+                {"id":"mammoth","card":"BP06-107"}, {"id":"fairy","card":fairy}
+            ]);
+            initial["players"]["P2"]["zones"]["field"] = json!([
+                {"id":"enemy","card":"BP01-037"}, {"id":"other-enemy","card":"BP01-006"}
+            ]);
+            let mut game = game(&initial);
+            let play = game.play_internal_card("source", PLAYER).unwrap();
+            let choice = await_card_choice(play);
+            let InputDomain::Targets(domain) = &choice.domain else {
+                panic!("the spell chooses followers from the deck");
+            };
+            assert_eq!(domain.members.len(), 2);
+            let play = game
+                .answer_internal_card(
+                    choice.actor,
+                    choice.token,
+                    Answer::Targets(domain.members.iter().map(|member| member.handle).collect()),
+                )
+                .unwrap();
+            resolved(accept(&mut game, play));
+            finish_checks(&mut game);
+
+            if remains {
+                resolved(resolve_pending_card(&mut game, fairy));
+                finish_checks(&mut game);
+            }
+            let mammoth = resolve_pending_card(&mut game, "BP06-107");
+            let keep = if remains { fairy } else { "BP03-033" };
+            let opponent = choose_card_by_number(&mut game, mammoth, keep);
+            resolved(choose_card_by_number(&mut game, opponent, "BP01-037"));
+            finish_checks(&mut game);
+            if !remains {
+                resolved(resolve_pending_card(&mut game, fairy));
+                finish_checks(&mut game);
+            }
+            let lastword = resolve_pending_card(&mut game, "BP06-107");
+            admission_fixture::finish(&mut game, lastword);
+            finish_checks(&mut game);
+
+            let state = game.projection(View::Referee).unwrap();
+            assert_eq!(game.internal_card_stage(), None);
+            assert_eq!(state["turn"]["phase"], "main");
+            assert_eq!(
+                state["P1"]["field"],
+                if remains {
+                    json!(["fairy"])
+                } else {
+                    json!(["keeper"])
+                }
+            );
+            assert_eq!(
+                state["P1"]["cemetery"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("fairy")),
+                !remains
+            );
+            assert_eq!(
+                state["objects"]["fairy"]["counters"]["童話カウンター"]
+                    .as_u64()
+                    .unwrap_or(0),
+                u64::from(remains)
+            );
+        }
+    }
+}
+
 fn definition(number: &str, line: u32) -> AbilityId {
     selection().current[number]
         .program
