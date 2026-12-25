@@ -27,7 +27,7 @@ fn belphomet_creates_a_tentacle_only_if_mechagod_reaches_the_cemetery() {
             assert_eq!(field.len(), 2);
             assert_eq!(field[0], "source");
             let tentacle = &state["objects"][field[1].as_str().unwrap()];
-            assert!(tentacle["name"].as_str() == Some("蹂躙の触手"));
+            assert_eq!(tentacle["name"], "蹂躙の触手");
         }
     }
 }

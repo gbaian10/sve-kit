@@ -15,8 +15,7 @@ fn fairy_fanfare_resolves_with_or_without_its_original_field_object() {
                 {"id":"enemy","card":"BP01-037"}, {"id":"other-enemy","card":"BP01-006"}
             ]);
             let mut game = game(&initial);
-            let play = game.play_internal_card("source", PLAYER).unwrap();
-            let choice = await_card_choice(play);
+            let choice = await_card_choice(game.play_internal_card("source", PLAYER).unwrap());
             let InputDomain::Targets(domain) = &choice.domain else {
                 panic!("the spell chooses followers from the deck");
             };
