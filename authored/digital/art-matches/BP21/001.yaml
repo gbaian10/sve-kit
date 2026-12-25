@@ -832,26 +832,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10933110"
-        phase: evolved
+      - official_id: "11134110"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/7947e814b6dc4b55909e320364e1dfed.png
-        image_sha256: sha256:f4b40fa310aadceb89cd7f6c78a4359e5af428319158db00f3192007fa1255de
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/007d6e64389a4711adbe62a7b265e149.png
+        image_sha256: sha256:a1278acd0f5fe4ce532b7e320b86b343c21ed05da6ec8ed77c125d2d0e906207
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 6
   - art_id: a:20b14a917cc951b5870be86179e728a0
     card_id: c:cf19921280e65e6f8a249ab86dcb902b
     face_id: f:263a164696f95d439422fcc5b9d0e18a

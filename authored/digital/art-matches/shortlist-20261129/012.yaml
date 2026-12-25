@@ -33,10 +33,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 285
       max_inliers: 7
   - art_id: a:5822bb04e3725d41b001635535de04d2
     card_id: c:e378a74ab3165f15958b8cd8a3ee2ab5
@@ -55,26 +55,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10521310"
-        phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/985dfe83cb01447fbf609beb22bda763.png
-        image_sha256: sha256:76b9506ae954fd86143027ef7391973633f6789fbbe346ab03054003b8ae683c
+      - official_id: "11154110"
+        phase: evolved
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/1b30dc6cea8345479be989fda8732dd7.png
+        image_sha256: sha256:ee463f08ee86f6605924f890706c02a77e29c01566fd8276f7c9df3a787e7637
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:585e49fe19db5b70af512f18b0e456aa
     card_id: c:e10beffd7d125e21afd48826fd4e8cb7
     face_id: f:ce893d435dcd5e43bdb6ad13553894ec
@@ -107,10 +107,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:585ee56639025ae2bb785c826d7c0cf8
     card_id: c:04711eaddaec5b33bb1bfa6bf85beae4
@@ -206,10 +206,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 7
   - art_id: a:5865bd03e43457d5980acc199e8a5f73
     card_id: c:470776f73c6b5e3e97b7a8dc6e6e7547
@@ -279,10 +279,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 285
       max_inliers: 6
   - art_id: a:586f0a1f4945581da7155f227fa7a2d3
     card_id: c:a0dea82ca814590ba6e694e378f7cb67
@@ -301,26 +301,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10814120"
+      - official_id: "11144110"
         phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/1ec5f8900f7648aaafa34d8a13121f31.png
-        image_sha256: sha256:9a974ff1fd650f5e9eb236fdf58da15fdfb5dc18c733579ad630eba4e7af20da
+        style_key: alternate-002
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/7762c2708efe4ce583392273f36cce4e.png
+        image_sha256: sha256:6e15fce22f4da26c462d59b928e743fe425992adf737f8371b21f364568757bd
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5877e775e9ce57a3be3d9de552597a21
     card_id: c:3e32c07eeda95d44b294e285bf2b3d78
     face_id: f:96553dde43cc55009be445dc4105fe33
@@ -353,10 +353,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 8
   - art_id: a:58b3acca76245e108780f709afeea08d
     card_id: c:1660bc8839665480a162ff006e01720c
@@ -452,10 +452,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 8
   - art_id: a:58bb6e2f0c55574f8b290f517d3e952e
     card_id: c:09c94f039f275c23b909aff07adb8616
@@ -485,36 +485,36 @@ records:
           - 495
           - 475
         inliers: 10
-      - official_id: "10304110"
+      - official_id: "11101110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/fb94b4000d3b4036b1bf3bf58ec7a38d.png
-        image_sha256: sha256:f89ce4387e5a5206058b8731400e44e73e6adfa924a0a585e973bf3d87c0ae94
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a1407db5867c42c9a16ef7eac8508f95.png
+        image_sha256: sha256:4788f915a078981f4f3499d1800fa2c367cacd87e9bd1e793b7ef94fba83a1e0
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
-      - official_id: "10543310"
-        phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a00eec22fa7145e6a1fb60fad0230ff4.png
-        image_sha256: sha256:820f518e850afce4860e57fa6efe36abb487f3c8cd809771dac649707caf8168
+        inliers: 9
+      - official_id: "11141120"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/aa5fa6c049e24d188976ff48b999c263.png
+        image_sha256: sha256:bd605948133305b75a63b747098aefd3408de3776da84ca8b1722fc1ec0b7b4f
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 10
     complete: true
-    review_level: sampled
-    reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆非同圖
+    review_level: model_reviewed
+    reason: 圖庫短名單與 2026-12 新增圖片仍有灰區分數，新增候選尚未目視。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 283
       max_inliers: 10
   - art_id: a:58f6ec589ccd56768fbd37fef055a329
     card_id: c:8f4b3d82fb285ef9897b3ecb0c3fcfcf
@@ -533,26 +533,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10832110"
+      - official_id: "11103110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9617d66a749c4940b031b07a53bfeaff.png
-        image_sha256: sha256:0699a8fc2e37d2cbd660bd5ac7ca8a5f2181a29ba1381e45b1af191d7fd81f3a
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/53e49ecb9dd04106a4da86775bb2767d.png
+        image_sha256: sha256:61b6492fe7394ec352a82b17deb0142c3d4ffc2ba78ebd2d20751083cd7084d2
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
+      max_inliers: 7
   - art_id: a:590453c3060151c38fc327585defa77a
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
     face_id: f:31c7d998836b5d858f4c4510c849dcfe
@@ -606,26 +606,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10662110"
+      - official_id: "11103110"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/64ae01d960d242afa535b1efb2436d4b.png
-        image_sha256: sha256:660ea5b0c471fcf0546a952f42cde1f9cbc706b75cec23c1483881d50dfc6698
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f1a537cd4df34cfe9ad0d26567175c16.png
+        image_sha256: sha256:254ca8eb936e77f8df9310ee5235986e42f265498618330eb1432727b160b3e6
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5911c9730fb85a74956aaecf3c4c0ccb
     card_id: c:14a94b84fa665bbc8c586e46ddb53277
     face_id: f:1d4b6459fd49590f9a6918962ad8efae
@@ -643,26 +643,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10873110"
+      - official_id: "11151310"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/e6531321efed4de188c948ac0945780f.png
-        image_sha256: sha256:d271a004d1f34fe066db0f5fe2f48afa7237ac956181d319cb4c96545a7988a6
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/1bd4feb6dfe040eba685fa8654024e75.png
+        image_sha256: sha256:5f28c9f2261c5df93ba114160847a1f989d971d8001d7737b0b9f25b0b9188d6
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 6
   - art_id: a:59314d79b8a45725adf27bd9450126a5
     card_id: c:dfca85e124925b0e9aa7034a47c4af2a
     face_id: f:096cd821e8895d4da8d2d930e5040494
@@ -702,26 +702,26 @@ records:
           - 495
           - 475
         inliers: 13
-      - official_id: "10863110"
+      - official_id: "10804110"
         phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/e031fed87c5d4b0d9b3a1b2b35044cae.png
-        image_sha256: sha256:cc4a15e917302ac9f78f2d8dba86c8571f7df9d3e8d8f12b146d6a6e38947d10
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9d78100273b44b879cfaef7be88523d7.png
+        image_sha256: sha256:f7fd8e78a48a8d386c8a2e378dc003a968b807b20846c521f453467ad45e227f
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 8
+        inliers: 28
     complete: true
-    review_level: sampled
-    reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆非同圖
+    review_level: model_reviewed
+    reason: 圖庫短名單與 2026-12 新增圖片仍有灰區分數，新增候選尚未目視。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 13
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 28
   - art_id: a:5948086028925188bbb03573283b02cc
     card_id: c:f586a106c5385866a9713f99323b5edc
     face_id: f:8879b55a070252499e85fc60dc1ecfef
@@ -816,10 +816,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 283
       max_inliers: 6
   - art_id: a:597d46fb5be95f9e96c47138e3b15dae
     card_id: c:5f4ab849768d511d94cbc26137706d8f
@@ -853,10 +853,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 285
       max_inliers: 9
   - art_id: a:59902833a22f56da88bb0deee529b9fa
     card_id: c:2d4610e9ad085f11a66a0941ec86145d
@@ -915,26 +915,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10231120"
-        phase: evolved
+      - official_id: "10734110"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/c311e0a35bfe489b902ead90eaf1ad3e.png
-        image_sha256: sha256:7c0d10c4cc552e59df319947f75576158101a186f0650f6b62c8cb43cb821228
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3ac93b50011a4830aaf1db4a9c61701b.png
+        image_sha256: sha256:2fd0131c11ec6fa5379203262951c173cd6f6eef389e4c83bd9cd93f3d946820
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 8
   - art_id: a:599a3772606354dc89262176268470cb
     card_id: c:7750b15652245bbaa85672df65906ced
     face_id: f:e134871ba24c58e1947692d150c617df
@@ -967,10 +967,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:59a127b3646e5203b27db13fb9cee2cf
     card_id: c:6d32a09bfe4d5131b136a4a21439ef04
@@ -1004,10 +1004,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:59b7211c39e45341acf2d6d7b2216b06
     card_id: c:140ec25e2f255cf3a8298eff4093e3ec
@@ -1077,10 +1077,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:59d49d2f8d575272aa7237748bf0baa3
     card_id: c:776562bf7efc5294963c1b3c991347ce
@@ -1114,10 +1114,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:59d5bd396d7550e29f0b5021d4d6994e
     card_id: c:06c0b4cb4d5d5dc88fd01f5bafe724b5
@@ -1191,10 +1191,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:59f27e75b42c53d7806de08afdcfa0ad
     card_id: c:7fd2f9e2b9b55355b367253488797481
@@ -1290,10 +1290,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 7
   - art_id: a:5a16834e3b9951bfb88a879c777711d6
     card_id: c:5115971c4c0b548f8a86edbc38f38b1b
@@ -1363,10 +1363,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 284
       max_inliers: 6
   - art_id: a:5a24b71cbec55796864a8c41620a20cf
     card_id: c:a399ebbe14d75a74b4cbc96f3d58ec9f
@@ -1436,10 +1436,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 6
   - art_id: a:5a258a230ba354ce857700848edb6b44
     card_id: c:655b252cd7ef5d5abb7c1db505cc3338
@@ -1473,10 +1473,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 7
   - art_id: a:5a2e058cf41a5a20a279d34bbc914d05
     card_id: c:61b5b02452d6506fb4138e8fc38403c4
@@ -1557,26 +1557,53 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10942110"
-        phase: evolved
+      - official_id: "11043310"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/7d0cabca777147009f56a15353127273.png
-        image_sha256: sha256:bb5f77b6e410796a56e951f5f48f4ff19d05be82d71d4e465789aabd2b99fc60
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/d5405a7c37614cdcbe10181a5006b41a.png
+        image_sha256: sha256:14c5fc55f516b34fd7cb9429334b3b8042b9ecb817fa04c3a219541f00e0a843
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 7
+        inliers: 10
+      - official_id: "11141120"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/aa5fa6c049e24d188976ff48b999c263.png
+        image_sha256: sha256:bd605948133305b75a63b747098aefd3408de3776da84ca8b1722fc1ec0b7b4f
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 11
+      - official_id: "90071210"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/89cd1083101e439ea34ff5d2464893a7.png
+        image_sha256: sha256:fa430833a466cb5348851aa2f87ad6cedb8b8bbb33682e767fbee6b162f8e08d
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 13
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 7
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 13
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5a43798792a351c4a3a2b3646eabf91f
     card_id: c:60364481769757aba3ec4bd855a40913
     face_id: f:9185085c68ce5bbd911b91ddca02bffb
@@ -1630,26 +1657,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10701110"
+      - official_id: "11173110"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/dd8005e8bb8b4dda815ff6c15c3e0672.png
-        image_sha256: sha256:96b3ec5fa922353ee1dc2c8779f6c67ea185596b79d1567a18ef9f92f2f8cc13
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/554cd670c0fd461e89cc5ac66f650e5b.png
+        image_sha256: sha256:faa1734d2d4e355d328bc11c2cdc258a94ce82d3e4fe2106f7b77504b03dd32f
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 9
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 9
   - art_id: a:5a54e7c524c5577995066b2f9e586627
     card_id: c:f0c2069db16c553b8c9f68d84353da42
     face_id: f:b5b7f99b7309517d86fd605fcb325bc1
@@ -1718,10 +1745,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5a56e7dcbc7958fe81a3cc52ed33d859
     card_id: c:f68f25d49e395222a855be6ecfbfad75
@@ -1755,10 +1782,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 285
       max_inliers: 6
   - art_id: a:5a644b61dd945948ab6f2a80b4b8eac5
     card_id: c:f8c06510ce375d5cb4aaafbd82c41870
@@ -1792,10 +1819,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5a7728740baf53ab96df20c1e21291a8
     card_id: c:a86cd9d0f6a85124b3850ec71df3c70f
@@ -1829,10 +1856,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5a7b2b5ed3ef52f2aad176bd74b87c2a
     card_id: c:82c5a1b77c565624b088e6f9233b8559
@@ -1866,10 +1893,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5a89aa4fb9b458938dc32a5c06b23d5d
     card_id: c:9d7344da5a4b532285f7ee9cb2057166
@@ -1910,25 +1937,25 @@ records:
           - 495
           - 475
         inliers: 11
-      - official_id: "10914110"
+      - official_id: "11154110"
         phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a962436e83a14be2bc7e4cc1c561efea.png
-        image_sha256: sha256:8fc7f1bb17457ef14cced238d188407abe150c6050de89ea4e2154f51edb719b
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/1b30dc6cea8345479be989fda8732dd7.png
+        image_sha256: sha256:ee463f08ee86f6605924f890706c02a77e29c01566fd8276f7c9df3a787e7637
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 10
     complete: true
-    review_level: sampled
-    reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆為不同畫作
+    review_level: model_reviewed
+    reason: 圖庫短名單與 2026-12 新增圖片仍有灰區分數，新增候選尚未目視。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 11
   - art_id: a:5a99edfe5ff4589dadcd23169eb15d24
     card_id: c:168a6bcd7c4950ea9c41232c47ceea11
@@ -2024,10 +2051,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5abb3a5a8aa25f4c9ec407abd6fc8642
     card_id: c:f9fd3f16ca435ae383b752dc64f1bae7
@@ -2046,26 +2073,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10264120"
-        phase: evolved
+      - official_id: "11123310"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a8a656352efa4d2d81d414bedba247af.png
-        image_sha256: sha256:6049ea7d7b6b1aa2db50ad0b51fc467fa38473bc6a84b46da2b55459346aebbb
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/22a07575011f40399368ebe88e1dd2ce.png
+        image_sha256: sha256:6a2310d296fa5dbb9e8894d76b8795b4e888dbb3066d3f3966f502af53842c9a
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5ac2940a27cf5d7a8581479c94bdf422
     card_id: c:4a6b275da59f55bd973a79af7d28f54d
     face_id: f:13eac9c8a70a50c785c7acb5213236f4
@@ -2098,10 +2125,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5ad5d09051e75c2d989a4d435cb61580
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
@@ -2156,26 +2183,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10131310"
-        phase: normal
+      - official_id: "11103110"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/766fd25ee6d0426eac42522f0960ac6b.png
-        image_sha256: sha256:949471404cbfa92053b91efe05f4184389d574c1c2e5da9e940e9c69e66aacbd
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f1a537cd4df34cfe9ad0d26567175c16.png
+        image_sha256: sha256:254ca8eb936e77f8df9310ee5235986e42f265498618330eb1432727b160b3e6
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5ae0ce7e8b23534683654fd472628359
     card_id: c:5b201c37d7b451aaa11f5fca4091bb74
     face_id: f:bbef63880b57523498e92a8e47d0f82a
@@ -2193,26 +2220,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "90054320"
+      - official_id: "11163110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/6d1d4876a3ff4bfcb1713feb4509c079.png
-        image_sha256: sha256:e2f6404a882a100a38f6661a0a0e1932710492f287ca8705595de85df18a12c4
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9e3c8e8811544576928f822eff750ee7.png
+        image_sha256: sha256:16c2529477482c53d729e2bc418aa82aa5d4471fc39de1d69711366c2ed4cdcd
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 6
   - art_id: a:5af8a59430ee553db5b07f0a2a0614c3
     card_id: c:e25e4fa9c3fd5cd2b6c436e8c25fff4c
     face_id: f:ea145bef0adf5d46af3c863fc0ad7808
@@ -2245,10 +2272,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 6
   - art_id: a:5b003fbfb1625bbb88aa8e6bf995a0d0
     card_id: c:720ee99a6f6f5d91b35fb0b2304d5988
@@ -2303,26 +2330,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10342120"
+      - official_id: "11121110"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/c40712738a9a41faa6e156040b3c3353.png
-        image_sha256: sha256:a2815cc864551f059e16bc7e54755188f0dc3520dcaf2453706aebe3006c843b
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/03aa3b6a20504ce99f6e9d99b9f15409.png
+        image_sha256: sha256:4d798c46a6cca9eea7e1a81f5a684681f5cd20721cb6fa65580ac24e8976e6b6
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 0
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 0
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 6
   - art_id: a:5b1109a66b905fd2becc0180f728217a
     card_id: c:0354bd9a205250be958580f4b74b9c44
     face_id: f:52514f7234215c8b8721679092b102b6
@@ -2340,26 +2367,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10031210"
+      - official_id: "11163110"
         phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/72f67692a3934e2c8c8c9e03e727d607.png
-        image_sha256: sha256:4b06f34d9a85d478c47422b3212526d8b4fc5e793d0dbdd7a773b27c164ad492
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9e3c8e8811544576928f822eff750ee7.png
+        image_sha256: sha256:16c2529477482c53d729e2bc418aa82aa5d4471fc39de1d69711366c2ed4cdcd
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
+      max_inliers: 7
   - art_id: a:5b2b015c144058d88be53a0ff8789ce1
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
     face_id: f:31c7d998836b5d858f4c4510c849dcfe
@@ -2428,26 +2455,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10852110"
-        phase: normal
+      - official_id: "11103110"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/c01dc6294d7f4b0798d44842a365c8e9.png
-        image_sha256: sha256:d647052cc7e60254db386381318d58eb504e338f41a83c17b46fe0487475434b
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f1a537cd4df34cfe9ad0d26567175c16.png
+        image_sha256: sha256:254ca8eb936e77f8df9310ee5235986e42f265498618330eb1432727b160b3e6
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5b3ab4aa8e775e68a7f4ab992b166ded
     card_id: c:cfb29305d23450f88f726ac5fe8fc7f2
     face_id: f:ca995ccabaeb5744bb76d5df3598c9f2
@@ -2465,26 +2492,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10462110"
+      - official_id: "11104110"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/1412ac66dc814801838519f8d6458b9d.png
-        image_sha256: sha256:db73fbcb190b7f809338fb544dcd18d548b24eed50812b224e55133beea6f2b2
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/8509eba7c90a4dd79d7af16c5fd63ef9.png
+        image_sha256: sha256:2a461c9b10ae3478e359f53cfad23e6f37ec04d58d177a0481ecd91af2d9b1db
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 9
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 9
   - art_id: a:5b44451e8fcf5636a629eb6a4de99afb
     card_id: c:f743df0c7cac56bc91cd088958695ae5
     face_id: f:f1209ccedbbd5894bdf411d359aa3866
@@ -2517,10 +2544,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 8
   - art_id: a:5b4520990e7d55dfa330a28709e7c71f
     card_id: c:2335c897a6d95cf893a8ece901bde32e
@@ -2554,10 +2581,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 6
   - art_id: a:5b6e5009dd795efa9a6b2958829c7554
     card_id: c:92e21479a0bd5648808396ff0e4aa211
@@ -2576,26 +2603,53 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10224110"
-        phase: evolved
+      - official_id: "10934120"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/73d3ffed51d6461981cc354d3bcd452f.png
-        image_sha256: sha256:0d8ec4c1f23f31ab978e0ddc290390eca76f4604368874572caed5f52238554a
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/efac252b9b8d45abb315f64cdb761f78.png
+        image_sha256: sha256:f074fc860904c9a31e0abf470d6563657fca1f5878eba818da81c8a4cd7eb492
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 10
+      - official_id: "11101110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a1407db5867c42c9a16ef7eac8508f95.png
+        image_sha256: sha256:4788f915a078981f4f3499d1800fa2c367cacd87e9bd1e793b7ef94fba83a1e0
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
+      - official_id: "90071210"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/89cd1083101e439ea34ff5d2464893a7.png
+        image_sha256: sha256:fa430833a466cb5348851aa2f87ad6cedb8b8bbb33682e767fbee6b162f8e08d
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 10
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5b798014ebe25a6b9d1b1b5b5ae9e479
     card_id: c:1734cf3daa43579d967aa60528492835
     face_id: f:799286e530d85fe8b97f514246a60cf9
@@ -2628,10 +2682,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5b7cb8a2b28f54519f9a3bad3e37e036
     card_id: c:a9a26557862057a19b71d207fec7c936
@@ -2665,10 +2719,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 6
   - art_id: a:5b841e28ecc759879a61548c432bb0e7
     card_id: c:8366ad768e675b97809b2c3f472f0fd1
@@ -2702,10 +2756,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 7
   - art_id: a:5b977154c5f8531583c6a02f7f6b5e06
     card_id: c:1b9d5423e0cb5410891c5d574e54e81f
@@ -2739,10 +2793,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5ba49d17c6965d6d86139cc3ec230a9e
     card_id: c:14311eaa733358d8880098650a243b22
@@ -2761,26 +2815,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "90021330"
+      - official_id: "11143110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/296542eb9ad740d398397acb276f1e00.png
-        image_sha256: sha256:2bfcad49b395232ee5acbcbdf6ef69d9cab50c2199feeca4aea6f2a603375816
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/7a9dbbaefb1b4ea9acc05b7768c24254.png
+        image_sha256: sha256:2b9578354ea6e776bd7472093c3bd52dc4ab0336c0deb813df725a4f8c9b6d4e
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 7
+        inliers: 8
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 7
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 8
   - art_id: a:5ba8acb6d6335b518d61ca582ad1da8d
     card_id: c:ec76890f8ec05a1a95b1a582ba40adbc
     face_id: f:a1cbcbfd43fe5d21b8f1acc465683cc5
@@ -2798,26 +2852,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10663210"
+      - official_id: "11144122"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/20e1d264de854a31b0967c3e195ea45e.png
-        image_sha256: sha256:22ffc7500ac2bcc373126688d7f3bbb52143994dbc4eff3b681bba82bb9bbefc
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/e89f1abe6f854e0cb59ef41a80753193.png
+        image_sha256: sha256:665cd8f7ed61697fa9dabc6da3a7d00f3f2fb723f17cd0095a944dc1f32903e5
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
+      max_inliers: 7
   - art_id: a:5bac93be3d915c738e1b9f482286f69f
     card_id: c:8fe8e94b40b55e7d9235afeaf45c1d5d
     face_id: f:e36450a8d724571582c04e294ed778e5
@@ -2835,26 +2889,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10212310"
+      - official_id: "11174110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/c2d184a83b8f44148f2aed4a89bad892.png
-        image_sha256: sha256:bc521b0881f4fb925f5853c4cee3012df9fa1615bd954443604040e6b0fc5833
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/0878d97c1c4044d78960cf48757261bf.png
+        image_sha256: sha256:061e1d96c09dce40022e2012e2d85f30cd84c31422eb76caef347bca813ad41e
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5bb9ea43ca0d54af8dfdbeaaffe6603b
     card_id: c:ebca52afd7495f4ba5b1f70c12305170
     face_id: f:72d82a8abee354ab8a4b0874d4f36e0a
@@ -2872,26 +2926,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10852310"
-        phase: normal
+      - official_id: "11124120"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/686b2323848e4b3990a812097329a098.png
-        image_sha256: sha256:40dd2bf708e76961e2b97ce92bbb582a2a2e8c762ad0b72bf110e7117de377d2
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/95f38ca71dc4472b8d794aadcb822f82.png
+        image_sha256: sha256:d7d365920ab65f9e91348c2fda4f652a622153cf13d7dad5174b1a2971f011a9
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5be1c4182f6b58e08282e022bc3659ae
     card_id: c:871cf3b2a71f58a8bad9542a491655fe
     face_id: f:b4bcf68fab785a8b9f49e87e60c8e224
@@ -2960,10 +3014,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5bed4afbd68c51ada852242a7a0243ce
     card_id: c:e5c633d8a41750c7bd5290e04283b5c6
@@ -2997,10 +3051,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 7
   - art_id: a:5bf54a62c7fc503495180da5ec2ad9f9
     card_id: c:88dca6c875295900941e97d78406e016
@@ -3019,26 +3073,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10134110"
+      - official_id: "11104110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a56a7d5df3954d7da62810d4af34cd38.png
-        image_sha256: sha256:0f440e527c7e15e155ac1a5643d3eb395feb39cf4de452da4017bf894a634645
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3175725cbf4442c58c23013377d9d1c4.png
+        image_sha256: sha256:d6055c8a087605a30b2d947ad6229c39de28b70b825d41d9c0dd60eb6f061f2f
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 7
+        inliers: 8
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 7
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 8
   - art_id: a:5bff1cd2170f525b99c18f0d6407974f
     card_id: c:d02a73be8dbf5e299aa31866a41b0178
     face_id: f:104b2807b5615cf0a10eab6ab741c525
@@ -3111,10 +3165,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5c00f930b68a5927aa24a3a09b325fda
     card_id: c:c05e272729c15e228cdbcda80725c3a7
@@ -3133,26 +3187,31 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "11012120"
-        phase: evolved
+      - official_id: "11104110"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f2f09afddbea463b9ddf3e59f16fe11d.png
-        image_sha256: sha256:e1886517326f25c988f52475a44d930621cd8779725c199f451cdbacd0215bae
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3175725cbf4442c58c23013377d9d1c4.png
+        image_sha256: sha256:d6055c8a087605a30b2d947ad6229c39de28b70b825d41d9c0dd60eb6f061f2f
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 13
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 13
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5c0855e2397e5263b610f9a52d783bc0
     card_id: c:ff9e645c2a2351abb12d4f355dd74977
     face_id: f:7df5113cc768565896b5383553810dda
@@ -3206,26 +3265,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10811130"
-        phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/b0ebff57ca3849669c97e02179e9f9de.png
-        image_sha256: sha256:03c23bee603a4de49ed321a25b8b70167bbf07b4ff3a0ea171b7c5513a96023f
+      - official_id: "90001120"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3a1cfd03ea6246c499edb5ae703ee032.png
+        image_sha256: sha256:e7273564049bef93fd70c8e0fb71dc4559f0b30912ea944206823d9e52fbf4cb
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 0
+        inliers: 4
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 0
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 4
   - art_id: a:5c1b681ab5345d8a81f724b1c3167901
     card_id: c:ebdd091a3741546cacb8aa1066042b76
     face_id: f:fc260a47cb06514bac9fa2691751f2d5
@@ -3243,26 +3302,64 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10543310"
-        phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a00eec22fa7145e6a1fb60fad0230ff4.png
-        image_sha256: sha256:820f518e850afce4860e57fa6efe36abb487f3c8cd809771dac649707caf8168
+      - official_id: "10252110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/65bf35b4b3b44b68a95d44b0cac757be.png
+        image_sha256: sha256:b45799877c1fd3e79b299124294bde0dc44a4c0143ec18ad7eb7b72f77e3fdf3
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 7
+        inliers: 11
+      - official_id: "10742120"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/25a535e19e67448b8aef18c6c76ee8c7.png
+        image_sha256: sha256:41ffb2ae1c2a81037a28d85e07fd841d9226933bbbeda756f239b2d0261f2613
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
+      - official_id: "90061140"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/2023470667e74e809357599925c02450.png
+        image_sha256: sha256:0ea27181f3c4ab55696c89bd58c681158433171ba299c940870996f9b2d2b076
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
+      - official_id: "90074210"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/935a06ea99224bc5a235c1dde6ea2f9f.png
+        image_sha256: sha256:d6ff0dddd4825ddb0ae885de2f7589f9402b3273aae5c82ef84addfe8740fd8a
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 12
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 7
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 12
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5c1bc7b6ba2856d29edbb34486771f57
     card_id: c:ed62524c0dca5838bb61091c106164ad
     face_id: f:c0efaa9c42ed520d9e7a6e2492b33c8c
@@ -3295,10 +3392,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5c1c4d6748fd5f1eadca419d821626ab
     card_id: c:5ffa95849f0f53688966c0af7791a9bb
@@ -3328,17 +3425,6 @@ records:
           - 495
           - 475
         inliers: 10
-      - official_id: "10851130"
-        phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/2c52601fdc7b46b2b31573fbb65c2168.png
-        image_sha256: sha256:5d6d9ecf75338321490982384685e3cbe20053a4e5c234dfef7f99abe674d68a
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 5
       - official_id: "11042110"
         phase: normal
         style_key: base
@@ -3350,14 +3436,25 @@ records:
           - 495
           - 475
         inliers: 6
+      - official_id: "11112110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a11e57c54704459992e6a3095830e3af.png
+        image_sha256: sha256:15e76fe03e6ab27e6470486de2042ac1631e2b43ebe9e5bce29111a7b793b70c
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 7
     complete: true
-    review_level: sampled
-    reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆為不同插畫
+    review_level: model_reviewed
+    reason: 圖庫短名單與 2026-12 新增圖片仍有灰區分數，新增候選尚未目視。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 283
       max_inliers: 10
   - art_id: a:5c36b93be7a25dc1bc7916c114afba17
     card_id: c:2a843f36e3d35021b0d0bd9ee85b5e44
@@ -3427,10 +3524,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 0
   - art_id: a:5c4a85798be8536db91085aef7a605cd
     card_id: c:a44a442dcdfb5eb18c181443f169cecc
@@ -3464,10 +3561,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5c5bb6fc4dcc5e3097ddd71a86fb0f6e
     card_id: c:39450400f47a57168a937119288d70eb
@@ -3501,10 +3598,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 4
   - art_id: a:5c5c1667ec7d5aadbe299778e052ec96
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
@@ -3559,26 +3656,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10833110"
-        phase: normal
+      - official_id: "11103110"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/981871168ea34975b02e32bb67f22355.png
-        image_sha256: sha256:cdb667a7c6b8197ce5027fe6f2e2bcf07ecb1160beba9aa80471281575c4a31d
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f1a537cd4df34cfe9ad0d26567175c16.png
+        image_sha256: sha256:254ca8eb936e77f8df9310ee5235986e42f265498618330eb1432727b160b3e6
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5c69593cb7dd50619c4f4f3a8406846e
     card_id: c:38f17394be5152ad844cb98e28e6588a
     face_id: f:1600c256db255346bddacecae4a40d51
@@ -3596,26 +3693,64 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10001120"
-        phase: evolved
-        style_key: alternate-002
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a45c37a7804f4a65b65e142581d7210e.png
-        image_sha256: sha256:c5a34d21e557a96424ee943167d3733c5050b56245ab94c62f3222ba83b7a9dc
+      - official_id: "10141150"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f9737a1fbb0e462dbc97cd8df2f37997.png
+        image_sha256: sha256:f29725722e60a50b5bc09848b624326a427aa6da1bdc47fa246fc359239ca897
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 7
+        inliers: 11
+      - official_id: "10572120"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/7dbbb2acd1ef434693f227ce59b2bfe7.png
+        image_sha256: sha256:1cdd2b0891a0b98a00088265f08c4eaf46baa3ad2a0077c48842d1ab6b51257a
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 13
+      - official_id: "11162110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f79eb8f1182e4c22bc81f859efe7ae46.png
+        image_sha256: sha256:40646a1478607f9859173c17054653cc8c46f81c1d756bdbb02a60030d7bc14f
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 11
+      - official_id: "90074210"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/935a06ea99224bc5a235c1dde6ea2f9f.png
+        image_sha256: sha256:d6ff0dddd4825ddb0ae885de2f7589f9402b3273aae5c82ef84addfe8740fd8a
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 7
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 13
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5c7736348a3a54ef86abbdb890e9a72d
     card_id: c:f060fa5b23e4544eaf54f2d7af9bf0af
     face_id: f:6108dce7663654e4850e9e64324b026c
@@ -3743,10 +3878,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 7
   - art_id: a:5cb79180b602598fb255c7ae057a0075
     card_id: c:ff02cab6927b55f1b6f77b3cca4d8502
@@ -3816,26 +3951,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "90021110"
-        phase: evolved
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/27c96a9db7c3477bbbbf1df7fab624f2.png
-        image_sha256: sha256:8929d74712dc5cde8cad358c316091373d182a66d2f2b7c2107bc49720cd0f17
+      - official_id: "11162110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f79eb8f1182e4c22bc81f859efe7ae46.png
+        image_sha256: sha256:40646a1478607f9859173c17054653cc8c46f81c1d756bdbb02a60030d7bc14f
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5cba0608fc015e4f8f3e5e792b34fbc4
     card_id: c:1f2c5b98fd7a573387129b2f9bd6cd0a
     face_id: f:4f88151f02715ab09d8ca37d660493ac
@@ -3868,10 +4003,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5cc3ac803811563bb6f2121d6df32782
     card_id: c:82ae526e6a565c8a8346c6e1d876575a
@@ -3905,10 +4040,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5cc93831dc4f580d9e3200677e94b9e9
     card_id: c:1db07ffc02855871ad9b5b4c092ffffb
@@ -3942,10 +4077,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5cde1709813b5f1ab2d397fb455f2baa
     card_id: c:d45069b7ac9c5095afcea2f81b4ae5f4
@@ -4041,10 +4176,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 9
   - art_id: a:5ce80ecc29175a58aa96f98b31092962
     card_id: c:50234c9508d1502e8717d7087ff2d215
@@ -4078,10 +4213,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 6
   - art_id: a:5ced2f1782115d578c55dc41ccc745b2
     card_id: c:3b27d05aa14f5f118edd08be0c1c04a2
@@ -4115,10 +4250,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 8
   - art_id: a:5d0860cf60e85cdbb3dc4f5f1ebf5c2a
     card_id: c:3d0768d71813515e83f321af7be5c349
@@ -4235,26 +4370,64 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10001120"
-        phase: evolved
-        style_key: alternate-002
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a45c37a7804f4a65b65e142581d7210e.png
-        image_sha256: sha256:c5a34d21e557a96424ee943167d3733c5050b56245ab94c62f3222ba83b7a9dc
+      - official_id: "10672310"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/57ef55db17a14e00b8e56d9daf46201e.png
+        image_sha256: sha256:937cc28ba5759cdfc4a88490d5a83e4bd03a644e3b66be635f1086ee9bc1bf5c
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 9
+        inliers: 28
+      - official_id: "10913110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/2fce8e6482df4f5a973d14903ef6ee76.png
+        image_sha256: sha256:7a0b63abe67b2ce9f5ec1963c89825db62ef73b7acdf5e04f7c1ddca7cb9dfcb
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 18
+      - official_id: "10964110"
+        phase: evolved
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/c063a1236bef4ed483f1b95fb5a756c6.png
+        image_sha256: sha256:739761161898851d10588c31ab86cc48a71c0e67faaf6925f4c36cdb3f9f81fb
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 22
+      - official_id: "11144110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/1f218d59c8b049219171352db59d4856.png
+        image_sha256: sha256:f047dbe624dd803f80ea5ff454c80f339cbd74a24029ef756cf04e745d1a1fcf
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 17
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 9
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 28
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5d2b25baf60b5e38bdbe83af8ce4213b
     card_id: c:0fb20cc97190546689836152c7e509d9
     face_id: f:04a50c42740b5fb0b1993a14cce43515
@@ -4287,10 +4460,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5d2ce6a70ab35ce598e1c39c374321c2
     card_id: c:562b5d484463569da1fd8cc9fd33f257
@@ -4309,26 +4482,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10152120"
+      - official_id: "90031120"
         phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/cf91ebecea5845f3873b817d895e9420.png
-        image_sha256: sha256:e1c4a1ac3aa72f1665b18b68be3546498f576dec39854279f25d82a7e8751735
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/028ab78560f64c99a02dabe42c16b0cc.png
+        image_sha256: sha256:fea823daa4e52e98372cf7b333d2a1d51e0cca1dc9cd2065723fbef7acaeb5e4
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 7
+        inliers: 9
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 7
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
+      max_inliers: 9
   - art_id: a:5d4ab7eaf4625eae8532fbb4fb6f85f5
     card_id: c:1046ac71eba650f68240a8170b214cc1
     face_id: f:e8572fd952c25bb5a51f283b0333820f
@@ -4361,10 +4534,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 9
   - art_id: a:5d4c3404d0fe5f6ab02a371f8440d9bb
     card_id: c:0e17f63e3b0d55bbb6c4c9709c748845
@@ -4398,10 +4571,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5d60dc3587d655d9867cfcf5b46188cd
     card_id: c:e66af0d4722457bda5aa82d421236350
@@ -4435,10 +4608,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5d619e7a5ab85e1ab455ee6a8671368c
     card_id: c:e20af83ea2315d14a917be08c39a9d01
@@ -4519,25 +4692,25 @@ records:
           - 495
           - 475
         inliers: 22
-      - official_id: "11071120"
+      - official_id: "11162110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3311bb9005734ee4b1e76fc51810eed4.png
-        image_sha256: sha256:d1dc4112592f9f9b37aa855f9b1e139c0806be3dfab0a8eb1551315666133071
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f79eb8f1182e4c22bc81f859efe7ae46.png
+        image_sha256: sha256:40646a1478607f9859173c17054653cc8c46f81c1d756bdbb02a60030d7bc14f
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 21
+        inliers: 26
     complete: true
-    review_level: sampled
-    reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆為不同插畫
+    review_level: model_reviewed
+    reason: 圖庫短名單與 2026-12 新增圖片仍有灰區分數，新增候選尚未目視。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 284
       max_inliers: 32
   - art_id: a:5d7f4a03c1fe57eea7c21409f3d93600
     card_id: c:e46368423883592ba53dc7ff710c247d
@@ -4571,10 +4744,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5d851fb1b2a45c6094e179d9e2e00b77
     card_id: c:e7b93196e1175515a42771a72c7b12da
@@ -4608,10 +4781,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5d915f7eb1d35c189e85829bed29a711
     card_id: c:f8e6794b351f5a4b887e19ea9f817de8
@@ -4692,26 +4865,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10644110"
-        phase: evolved
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/698865d6ecfd421fa75b3d732e0de1fe.png
-        image_sha256: sha256:718be61158ba37d5f9f18562ab89a66138c288372757672d2ab83870e99277e5
+      - official_id: "11112310"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9994e186e8634e758e462cc3377c54c4.png
+        image_sha256: sha256:ecc937b32a2fbd4f1a0b3e024e42255d7fecfabc2bd2601766bff97d70742fb7
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
+      max_inliers: 6
   - art_id: a:5d96ed7a526553e199d538743f6451a9
     card_id: c:b4e3ef207c9b5becaf039be786ec9e5a
     face_id: f:4b14a79dc51754129c04dc24b9eb3c47
@@ -4744,10 +4917,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5da7dfdb73a95a88ac7b2c1e300813e4
     card_id: c:528d76d638ce52a2ba0ceb7f8960a5e1
@@ -4817,10 +4990,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5de3fe68c3105fc4ba24bab596ec99cb
     card_id: c:49b2bad19feb566787d4d05432de45e7
@@ -4854,10 +5027,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5de4723f936659e28d316aa4553aafce
     card_id: c:105c655865745cbf9d60c1d4e4113955
@@ -4891,10 +5064,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 7
   - art_id: a:5dee94e554ef53fa89a35a6ee84b5755
     card_id: c:b4d459a49c225c419f64391a10e6bf09
@@ -4949,26 +5122,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10874110"
-        phase: evolved
+      - official_id: "10804110"
+        phase: normal
         style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/ac342f4bdb244117a7ae9c192c6f47b6.png
-        image_sha256: sha256:aaa5f1b39e9362339fc5a0a3b1af4788a2a6deafadb61d5a0caf90e27194ebe6
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/4f42c8cf5d2e4aeaa955ec9cca4a1db3.png
+        image_sha256: sha256:8f0679b71dc1116102a31e6f9763ac60829964982ce4440fb8934b663dbbd488
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 285
+      max_inliers: 6
   - art_id: a:5df15dabdd37546582d9386019bae48e
     card_id: c:12ca3774e3db5b119c90fd2eb3787279
     face_id: f:95c912f056d85a23bfbb33be6add41c6
@@ -5037,10 +5210,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5df5be96cb775c2886a91353d85f3bc5
     card_id: c:a3de0e22d7ab57b08b3b47a43a9d9a69
@@ -5074,10 +5247,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5dfaeb68768857d28e80f59bbee6c0ee
     card_id: c:aea7ee18579e5c94840495c0cefceecb
@@ -5147,26 +5320,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "90071120"
+      - official_id: "90011110"
         phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/c4df386765ab42a9a83a44a3eaaa15fe.png
-        image_sha256: sha256:9e8dc7ed61e44b6fe8dfea23503f34b664becb0caf83539548e38dfb69f825d6
+        style_key: alternate-002
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/0d338e99daa24c4d9e9f7b9c6a13b19f.png
+        image_sha256: sha256:8e68caed64cd9ea1e98e458dd7db6a6242a471a8686791d820e5bc424976b7ce
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 8
   - art_id: a:5e0f8dc35d415a0e8c021109d6f85343
     card_id: c:a14fa89faae75b009202dd876b8fc8c8
     face_id: f:1eb2e286bd4c5f6fb64f438ff06ee628
@@ -5199,10 +5372,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 6
   - art_id: a:5e1f43291837553f990076d810c1ba2a
     card_id: c:5b70c7caa4ca58e5bc4daa9e4b9c3cf9
@@ -5236,10 +5409,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 8
   - art_id: a:5e31477f4bed5f35992bbb7bb7ded1bf
     card_id: c:7b1e7601efee5d45af5a3de29951dfd1
@@ -5309,10 +5482,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 5
   - art_id: a:5e328ea960d257468cd36ef0d7da6b13
     card_id: c:b9c6398e08995f4cb8b4a3e939f71bb2
@@ -5346,10 +5519,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5e5445af0fba5bbb9a709bea4d3c99e9
     card_id: c:5d86543853de5135b0db95c600f397b9
@@ -5405,10 +5578,10 @@ records:
     review_level: sampled
     reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆為不同插畫
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 10
   - art_id: a:5e6971fef7ab535681e4f5e1cfa55b81
     card_id: c:865f938ccd825e22b03b295d1b26432b
@@ -5478,10 +5651,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5e72176c907953e699a99c3ad6aa327d
     card_id: c:683c818a57015864895680d450fb1379
@@ -5559,26 +5732,64 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10851120"
-        phase: evolved
+      - official_id: "10133310"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/832564c7fb8e4b1790cbeef541c6f111.png
-        image_sha256: sha256:54bffd39104b96299c2f788bdc6d2181f14784298385758d5454809735e6ae2c
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f5bf482d1816450681f8713a01ac053b.png
+        image_sha256: sha256:47669c3c300b92acfed26fa01edd64160781b224ddb4124ffb3a3f84af078f61
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 8
+        inliers: 13
+      - official_id: "10464110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/450aae62978644c3926c3f6b53e3caf4.png
+        image_sha256: sha256:d666e198fadb86cba0bce80410df940ea32f56ada0a72e2198b5cc034ab4564f
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 13
+      - official_id: "10762110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/4985dba3a79745d2aef86b538decfa65.png
+        image_sha256: sha256:af3bdc623758955e60e8c78a4fec233979c43d888687d91884c5c2a2e4ab0a2e
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 14
+      - official_id: "11122110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/403fb4e08cb4422facd224811631115c.png
+        image_sha256: sha256:5ea82411c9f13768d163037dc416f8ae300ff34c0e4811d3755dd9cdf3f0d8fa
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 11
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 8
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 14
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5e732b14f4ad58508e0d0fa659e13bd6
     card_id: c:57ec7ac07fdc5430aa17dbed6ec0184e
     face_id: f:71c484ffcd0853979903dcdb9969e669
@@ -5596,26 +5807,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10424110"
-        phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3666c4a7f4f34a5c8cb1da39f7f5c96b.png
-        image_sha256: sha256:ed2afc3091af860db2b48eb08662b334dc057518bca3ea9cda19cffac93d07fc
+      - official_id: "10804110"
+        phase: evolved
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9d78100273b44b879cfaef7be88523d7.png
+        image_sha256: sha256:f7fd8e78a48a8d386c8a2e378dc003a968b807b20846c521f453467ad45e227f
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
+      max_inliers: 7
   - art_id: a:5e744f5db75758749456262402959fa4
     card_id: c:9a7af14b34285c38ad885c3d74ac6d0e
     face_id: f:888f8831a364525c9567c3e6b8b575a5
@@ -5648,10 +5859,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5e761e001be257779d3e446f7feb17fc
     card_id: c:3713ba735d8c5052b68d6a3d0a78cdd5
@@ -5685,10 +5896,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5e8b9129ebbe5cbeb864e08b6188dae5
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
@@ -5769,26 +5980,42 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "90071130"
+      - official_id: "10901110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/54b127b2c01a435db4fae9fcb13af98c.png
-        image_sha256: sha256:7c7947157d94385ccb3f53642cc6ec0ccae3f29e276bca9840436d4e64b473ee
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/2decb914b8234a349fed17e744a31fbc.png
+        image_sha256: sha256:2eca64a6b1c0f94a5cb4398104c667c039bc55a57a749b73f136ad526b6c4534
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 9
+        inliers: 11
+      - official_id: "11131120"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/f5cf04ed310041ef8ea8d23048379b0a.png
+        image_sha256: sha256:eeb23a78577a4f36465183d388f7ccc3b220942134f2e4559aa45711920b0f0f
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 12
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 9
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 12
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5ea467b357e8565795f8c3adb2bf4ec7
     card_id: c:4123942b17845edcb67ebb9c1e842e96
     face_id: f:2a4691556d47574bb9dbb6fe6b4e952a
@@ -5806,26 +6033,27 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10734110"
+      - official_id: "10942110"
         phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/91dc78b228f74195aa0997e311e7dba3.png
-        image_sha256: sha256:1b6164ac45467605d401e243ace81f21280fa34679a8a849b1acbb2a8550ba76
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/b10062cf2fa143f0be6e76852b24b3ac.png
+        image_sha256: sha256:2852413799a0c1b6de8f78864139dfe675c2e8af00572e2e73bcb70c784f8922
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    reason: 二代 2,149 張圖逐對驗證。全體候選低於 10。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 6
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
   - art_id: a:5ed47eb763b552558d77322d33593dd8
     card_id: c:0f71d1b1f69951f1844146af9aad1aeb
     face_id: f:c39ef6918bdf5ff0be5561a36d976603
@@ -5858,10 +6086,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5f0a2f7bc5e35a49bb2ffeca8eab6fea
     card_id: c:554c2bc6ff705f3782af3aa20c20b667
@@ -5946,10 +6174,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 0
   - art_id: a:5f4e3428d6c55d0991866b88f0b2f2d6
     card_id: c:abac0e51ae0f535081caf03bd33ac62a
@@ -5983,10 +6211,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 285
       max_inliers: 6
   - art_id: a:5f6a3716d37954d98b8dd8f227d35c68
     card_id: c:83a19ebc706450f8a5ab7c91c78df775
@@ -6005,28 +6233,6 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10101110"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3e0ee0e903fc4cb8aba9483609050353.png
-        image_sha256: sha256:7703c275ac824d85a83e1693b0a6b48c5607e5b2ce427c145c8a1d0527f1f53e
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 10
-      - official_id: "10721310"
-        phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9c0b080bf1d7409fb8f5f3758cd38cd4.png
-        image_sha256: sha256:0d23a62b9e4e8e39dfa9d01731a5f60e2b5c3fc50a8c042b3d6b0a5262125928
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 9
       - official_id: "10851120"
         phase: evolved
         style_key: base
@@ -6038,15 +6244,37 @@ records:
           - 495
           - 475
         inliers: 11
+      - official_id: "11171110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/686d2f616ee54e2b821ceb70219608f1.png
+        image_sha256: sha256:eedbb70c27accde5570b21ec4914ee2e4d045bfed90e2b891c1d2f0bc66c7a8a
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 11
+      - official_id: "11173110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/b0e8202ea210488f88d23183ee64388c.png
+        image_sha256: sha256:23d5c614bf2fc7a40c24a35cf765c2c146549f6eb052a9018607785304ed21a9
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 12
     complete: true
-    review_level: sampled
-    reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆為不同畫作
+    review_level: model_reviewed
+    reason: 圖庫短名單與 2026-12 新增圖片仍有灰區分數，新增候選尚未目視。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 11
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 12
   - art_id: a:5f7c012c1dc15a399bd350ea4490e20a
     card_id: c:ddbb267cfcaa530b91adf1d2e8fbcbd6
     face_id: f:6d9d460ea13d5483a6e72110a4d22db1
@@ -6115,26 +6343,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10403120"
-        phase: normal
+      - official_id: "90001120"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/6db021a252cc475b84b47605816682b7.png
-        image_sha256: sha256:67d63ecc1601719706f798a2ee0fc8e7a8e807679f4c9ad5c28993a9ed1f4aa6
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3a1cfd03ea6246c499edb5ae703ee032.png
+        image_sha256: sha256:e7273564049bef93fd70c8e0fb71dc4559f0b30912ea944206823d9e52fbf4cb
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 7
+        inliers: 8
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 7
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 8
   - art_id: a:5f93def808305807ba0714fe5f804051
     card_id: c:709c6d0ccbd85d289c904e9fa4c3b744
     face_id: f:66ed594e96475801a6cc5b20a3d0b683
@@ -6167,10 +6395,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:5f9987bdaf325c7e8824889ed4b60236
     card_id: c:c87a91b7b03f5dab88b3b87f5840554b
@@ -6189,26 +6417,64 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10172110"
-        phase: normal
+      - official_id: "10114110"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/cd24e3f780684c84b377ec8f1411910a.png
-        image_sha256: sha256:3848e89ecdf7a483ca1bf0b9233add1f5d97793aee42e26824bf86735a21b399
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/37a819920a0f41b7be311879f229db07.png
+        image_sha256: sha256:edc378afba9542df1547b2b9fabb6cd51b20c8856f7cc49ba5a0425b082cbe7b
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 8
+        inliers: 11
+      - official_id: "10932120"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/588602813e9540daa217d76e9461fb6a.png
+        image_sha256: sha256:f3e374cb85e5a8ded6351da268ebc72890f0bb5dbae93184634cc18b7a43a0ea
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 11
+      - official_id: "10933110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/7947e814b6dc4b55909e320364e1dfed.png
+        image_sha256: sha256:f4b40fa310aadceb89cd7f6c78a4359e5af428319158db00f3192007fa1255de
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
+      - official_id: "11003210"
+        phase: normal
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/bcb15b3a5fb44c848234b6ca2b9bab41.png
+        image_sha256: sha256:31e2d9984d2f19e6c74c29a866231ac2a934726a3d3ac4e180d38c033519ff49
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 8
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 11
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:5f99c7e7b5b758bca6a9b43a5f89c7cb
     card_id: c:719bb15fa2c15ac29898d9e64704027b
     face_id: f:e3de03c996045b4488ac2e8564f74b2b
@@ -6277,10 +6543,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5f9f9a1551a55f06a34d5dfa8bfb4624
     card_id: c:d1721401c929519ab52a17426a910185
@@ -6358,17 +6624,6 @@ records:
         - 911
         - 818
     candidates:
-      - official_id: "10652120"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/359d0dd78a81441fab25eb6a65049f7d.png
-        image_sha256: sha256:07f4ed3ba7bce821123fa148042b46ef920bfe4e46b6cf2e3b3f5906b5456c2c
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 9
       - official_id: "10851130"
         phase: evolved
         style_key: alternate-001
@@ -6380,25 +6635,36 @@ records:
           - 495
           - 475
         inliers: 10
-      - official_id: "11054120"
+      - official_id: "11144110"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/b2ee510acaf746f08a0da9b7e8e2c6cc.png
-        image_sha256: sha256:df64f9a689a277ed18f32ac9e78b6fa088ffdc162f622ece41a85c25a461bbe7
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/dd55c44f83e24fa1a18423c4e74a65a5.png
+        image_sha256: sha256:368705df8b8a028dbb8c00f3e7c411bd2e4ebbbe986e2dea5ff5529620fb5283
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 8
+        inliers: 10
+      - official_id: "90011110"
+        phase: normal
+        style_key: alternate-002
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/0d338e99daa24c4d9e9f7b9c6a13b19f.png
+        image_sha256: sha256:8e68caed64cd9ea1e98e458dd7db6a6242a471a8686791d820e5bc424976b7ce
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
     complete: true
-    review_level: sampled
-    reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆為不同畫作
+    review_level: model_reviewed
+    reason: 圖庫短名單與 2026-12 新增圖片仍有灰區分數，新增候選尚未目視。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 10
   - art_id: a:5fa407c23ff65a0a865a9865e7b51d30
     card_id: c:a19edcf766ae5c1eb8549ff04c0e27e1
@@ -6417,26 +6683,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10752110"
-        phase: evolved
+      - official_id: "11124120"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/27a9d1a90ac24d74b8247d209eed7416.png
-        image_sha256: sha256:84ba89aac702aca4bbd4fabed291776faabc6ad1470f072f68a8626d4c29bbcc
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/fae142977ef54f5187b64eb71221e6e4.png
+        image_sha256: sha256:b764a860bfda947cd7ec0b16c0f0a6c4b86ccc9c661cfe03c832c9a5e39e084e
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 7
   - art_id: a:5fa51e993e7e516a804e710ee1de52be
     card_id: c:1716adf866a259259254bbbf362b38d4
     face_id: f:2045714d732b516eb2e24f6d45917ade
@@ -6454,17 +6720,6 @@ records:
         - 911
         - 818
     candidates:
-      - official_id: "10132310"
-        phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/83a64e2eafec4fa494cf9f78fdd1f77f.png
-        image_sha256: sha256:51fed97822483ea62b98b6e96209a64b844b7f743abc9f49f8d5f0041177ab24
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 14
       - official_id: "10561110"
         phase: normal
         style_key: base
@@ -6487,14 +6742,25 @@ records:
           - 495
           - 475
         inliers: 42
+      - official_id: "11101110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a1407db5867c42c9a16ef7eac8508f95.png
+        image_sha256: sha256:4788f915a078981f4f3499d1800fa2c367cacd87e9bd1e793b7ef94fba83a1e0
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 37
     complete: true
-    review_level: sampled
-    reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆為不同插畫
+    review_level: model_reviewed
+    reason: 圖庫短名單與 2026-12 新增圖片仍有灰區分數，新增候選尚未目視。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 42
   - art_id: a:5fb13fdb563d5408a18505bf732321ff
     card_id: c:4aab16986bcc5769a17380954bc4e124
@@ -6590,10 +6856,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 6
   - art_id: a:5fc571051e015a938a6ce16de9deb0a8
     card_id: c:ed32fb5e84b75d2bb69053fd6a03fc91
@@ -6627,10 +6893,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:5fcb7b551604527189fb6cea5b6d2804
     card_id: c:0ed78cc3a44d50d9a8ca87bbf820db7b
@@ -6649,26 +6915,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10664110"
-        phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/efbecd7e97b84f89a335293a1ee96e2b.png
-        image_sha256: sha256:ab636620744d76c11f232d28d8cf1b3df3c729511e34799d7a0e153ba3e3ed75
+      - official_id: "11152110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/26c4366cb20f4ffa8a28d515ffb7da28.png
+        image_sha256: sha256:64187da4916a78bcb39d0cda0c237549e1139912869f814fd2fc9391cfaea9d5
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 6
   - art_id: a:5fde55cdc0e35e3ea0bcb8daeb98dbb5
     card_id: c:d6239f5ce5135aa7bcbaaf83115e300e
     face_id: f:b4ece99c5c655349b8b716f31bf1cbfd
@@ -6701,10 +6967,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:5fe554944ccb58969d23700aba60cd67
     card_id: c:ed8ad617cf785336a925becf9ebbc284
@@ -6759,26 +7025,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10702110"
-        phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/191fd6c6ada54faa82d2f6f168491a57.png
-        image_sha256: sha256:1a9e66df76c146bd73e1407ed1cdbba4f9d19cc0db0777148e3b6cc76688bf66
+      - official_id: "11144110"
+        phase: evolved
+        style_key: alternate-002
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/7762c2708efe4ce583392273f36cce4e.png
+        image_sha256: sha256:6e15fce22f4da26c462d59b928e743fe425992adf737f8371b21f364568757bd
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
+      max_inliers: 6
   - art_id: a:5ffd63f76c475c1e8ebcb37555055222
     card_id: c:b65f643150425497aa51b10e47d5cc86
     face_id: f:6852442a73115bd29f5a4df687e53818
@@ -6847,10 +7113,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 284
       max_inliers: 6
   - art_id: a:5ffec3e83a5b52e1932803b8969045c3
     card_id: c:8bf4e142290f59da8fd42409740a58dc
@@ -6909,26 +7175,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10743310"
-        phase: normal
+      - official_id: "11112110"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/0a2e052f25d64b00b1dd5ca1de1815f1.png
-        image_sha256: sha256:00bd6489de7a43d715898caff953636969480567d788c39172a17a3d3ac93d77
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/2aa41a93ae90423faa8e82daee11f9a1.png
+        image_sha256: sha256:8db34012e403b8d593df409e70ed5fb2f5b2f9b29e7f75f14786bb350a2c2926
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 9
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
+      max_inliers: 9
   - art_id: a:60024aadc7fd514790ea8294e4197fa5
     card_id: c:3a267d9880535d8a85a1e7620ed37e22
     face_id: f:5d138fee4271541890c181bdec3e51f8
@@ -6946,26 +7212,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10162220"
-        phase: normal
+      - official_id: "11153110"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/fe04121acdd14c48a15841d28de7bcc6.png
-        image_sha256: sha256:8850b2d3a696d6a731d276a3675ad3b97f8d967b75a8a7b66022b1a6cb55cb7d
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/863db1b7dcfa4b3fba70fe855284f960.png
+        image_sha256: sha256:ae2c43eab283c70d9023244a474b801eab3ef63557b96c244ddbdf84f2dc30e2
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 285
+      max_inliers: 8
   - art_id: a:60119e5f0b5250a7b35b186684d179b5
     card_id: c:42230eb3e5c15780acac8810b3723a43
     face_id: f:b6dce2da4e5b5c0cbd314d96b092f274
@@ -6983,26 +7249,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "90024320"
+      - official_id: "11141110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/d84da7cb42bd4f2385e87a186d8c6be5.png
-        image_sha256: sha256:f753c79f1e2d950f27c82f2b34ed3eec9c1008bba2d41b0bf2cbc42504e7b3ac
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/7963e38dd5f642b5861bb6f4ce7a11b1.png
+        image_sha256: sha256:16504c49706158f35680955057a72197cab80f24375c85f266df389b5fb07d95
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
+      max_inliers: 6
   - art_id: a:6016e1c0965d501db1a11cc126a787db
     card_id: c:7aaa997e803b5c8d90afc1048d28d784
     face_id: f:02890f271b8b5745a5ddaa6e42d0fe20
@@ -7035,10 +7301,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 7
   - art_id: a:6025d84dcb555a229d247998a4d03a35
     card_id: c:3cbcfa54caba550eb268541fdd8cd04f
@@ -7057,26 +7323,53 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10174120"
-        phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/8ca528458f5e42478cd80fb496d5f81a.png
-        image_sha256: sha256:9bf3f4335f8a638e07fa14195f812ddeb7295fe506b1ac7480c7df8d96ab7f7f
+      - official_id: "10214110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/2f719073379c4c4cba9a3a122d253c10.png
+        image_sha256: sha256:ed53f4ff3f6ab6e5a3a2603621f6b35fe97fe8475df81f0a0f8273fbb901417d
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
+        inliers: 10
+      - official_id: "10923310"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/471d208295444cf98cbdea9fdfd61789.png
+        image_sha256: sha256:a76a8899aef10f8b958cf7b2237ad4b69aef66452edf01f83070be33261dca7e
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
+      - official_id: "11101110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a1407db5867c42c9a16ef7eac8508f95.png
+        image_sha256: sha256:4788f915a078981f4f3499d1800fa2c367cacd87e9bd1e793b7ef94fba83a1e0
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    review_level: confirmed
+    reason: 二代 2,149 張圖逐對驗證。目視判定前 4 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 6
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 10
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
+    manual_review:
+      source: 2026-12-24 二代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-12-24"
+      matched_candidates: []
   - art_id: a:6036fcbb33d15434bcb507a92310689a
     card_id: c:2ec27a2321ca517fb85802d19002be64
     face_id: f:dedd63a4513559929c018191ff1587fc
@@ -7094,26 +7387,27 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "11043110"
-        phase: normal
+      - official_id: "10223110"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/62eb684e9abb4d639b99864c32e8f7f8.png
-        image_sha256: sha256:5fbe6693595252cf18759d0f7edd0a91985fa48dbd258e134be97843ec39e0eb
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/48b7f14e3872452cb4c92bed486a3837.png
+        image_sha256: sha256:1b4a72d37cd8ea513c615c5a472e1909bc1ab3e1e7f74083cc2c048ee2af63ec
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
-    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    reason: 二代 2,149 張圖逐對驗證。全體候選低於 10。
     scope: catalogue
-    as_of: "2026-11-29"
-    shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
-      max_inliers: 5
+    as_of: "2026-12-24"
+    catalogue_coverage:
+      catalogue_sha256: sha256:5d6267b122836ebb78fcc88b62f0702d7bc0bd1b6b5ece0540a48e5dc48ebd98
+      max_inliers: 6
+      image_set_sha256: sha256:72b1e7e502f5a8bec483d772312eb0de772ad60c1f7f2bec797a1ac165d9fd1b
+      compared: 2149
   - art_id: a:603891678dd557638ae8cd78604f2870
     card_id: c:eb04ea2d87595ef4aabb3fcce77d1f0b
     face_id: f:3a198d7dd7ee5d5898c1aa03bfbdd393
@@ -7146,10 +7440,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 5
   - art_id: a:606eb641e6ac5f33bc5f4a5737cc48b2
     card_id: c:c2fff5ceb85a50cebfdf977d3ba798d0
@@ -7183,10 +7477,10 @@ records:
     review_level: model_reviewed
     reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 287
       max_inliers: 6
   - art_id: a:6072f84db51952f28ddabfd5a40aa343
     card_id: c:c614bbb251015e90ba52e9a8d5cf6c47
@@ -7242,10 +7536,10 @@ records:
     review_level: sampled
     reason: 協調者目視前三候選為異圖，圖庫短名單仍有灰區分數。候選皆為不同畫作
     scope: catalogue
-    as_of: "2026-11-29"
+    as_of: "2026-12-24"
     shortlist:
-      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
-      compared: 100
+      run: sha256:43c702b758b4998d65526a4f7aa432f6b4086ed84a240719562e49ad7a25a587
+      compared: 286
       max_inliers: 11
   - art_id: a:60839456b96751c18d90c811e0dd37b8
     card_id: c:1bb856395b2b5516b19df4e828356da2

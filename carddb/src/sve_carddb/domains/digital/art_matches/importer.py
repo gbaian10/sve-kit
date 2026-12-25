@@ -39,6 +39,7 @@ def read_catalogue(
     """Read the pinned Japanese catalogue and fingerprint complete API scopes."""
     result = {}
     pages: dict[str, dict[str, tuple[int, str]]] = {}
+    listed: dict[str, set[str]] = {}
     for ref in configured_refs(sources):
         lang, document, source = sources.document(ref)
         if lang != "ja":
@@ -62,6 +63,11 @@ def read_catalogue(
                     count,
                     source.sha256,
                 )
+            # SVWB card_details also carries related cards outside the counted list.
+            if game == "svwb":
+                listed.setdefault(game, set()).update(
+                    str(integer(card)) for card in array(data["sort_card_id_list"])
+                )
         for raw in entries:
             item = object_value(raw)
             common = item if game == "sv1" else object_value(item["common"])
@@ -69,7 +75,7 @@ def read_catalogue(
     required = {}
     for game, game_pages in pages.items():
         cards = [item for (g, _), item in result.items() if g == game]
-        count = len(cards)
+        count = len(listed.get(game, cards))
         expected_urls = (
             {official_sv1.api_url("ja")}
             if game == "sv1"
@@ -111,9 +117,10 @@ def _images(game: str, item: dict[str, JsonValue]) -> set[tuple[str, str]]:
 
 def svwb_renders(item: dict[str, JsonValue]) -> tuple[tuple[Phase, str, str], ...]:
     """Share the API's render coverage and its normal/evolved style pairing."""
-    images: list[tuple[Phase, str, str]] = [
-        ("normal", string(object_value(item["common"])["card_image_hash"]), "base")
-    ]
+    images: list[tuple[Phase, str, str]] = []
+    # The crawler accepts an empty hash only on related cards outside the list.
+    if base := string(object_value(item["common"])["card_image_hash"]):
+        images.append(("normal", base, "base"))
     if item["evo"]:
         images.append(
             ("evolved", string(object_value(item["evo"])["card_image_hash"]), "base")

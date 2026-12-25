@@ -136,6 +136,51 @@ records:
             source_version_id: src:v1:f4fffa20e0b95711ec314a53431ec850fc84124316e020d103ad36f387b93bd1
             text_hash: sha256:3c32cc452eb32ab8417bd67c4143ccc5c770a341f2dc285a7546fdc6ee0ef010
           printing_id: p:71277606abb35729adad58fe2d861dd6
+  - subject:
+      card_id: c:0294131b1f82598098d80534d648e98d
+      face_id:
+      game: svwb
+      official_id: "11113110"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:71277606abb35729adad58fe2d861dd6
+          face_id: f:170ebb1516c65d06af225b9efdb2d268
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:f4fffa20e0b95711ec314a53431ec850fc84124316e020d103ad36f387b93bd1
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:3c32cc452eb32ab8417bd67c4143ccc5c770a341f2dc285a7546fdc6ee0ef010
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:aafdd9e22a8cd8adc113ff41303fe7e819d633e2a438b4390ace50575fd2d383
+            parser: translation-svwb-v1
+            locator: /data/card_details/11113110/common/name
+            text_hash: sha256:c0b7f15a49ac7b18ce6ea577ff43c038d0cb36dd7ecc884b4ed5a5ca00c5bc85
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:a725960f820edcad6a2bb31ee8f0b9f3dc3fdafc7620dc7f9e943e51ef7eb769
+            parser: translation-svwb-v1
+            locator: /data/card_details/11113110/common/name
+            text_hash: sha256:d6743ed7f310ede639f6dfbc227198e26105c939d72158c11c106f20b9db2f63
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:26eabebee4cbbe76e7d1ba7fc75364f80cf79c981237a914bb33e629bf114fea
+            parser: translation-svwb-v1
+            locator: /data/card_details/11113110/common/name
+            text_hash: sha256:e8914cc49f04db017efaa4d32d72a544e535a1dd4f76c95ab2b0ca03cbed7f52
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
   - reason: 名稱差一段，看圖判讀同角色不同版本
     review_level: model_reviewed
     subject:
@@ -651,6 +696,75 @@ records:
             source_version_id: src:v1:d560273882fbd04666b701eaca0fafd8174b73a10cc22b2be2ae7c3c9a4309e1
             text_hash: sha256:a2c6888a5fbe04dbe8517bec61cc3268b0268e3b6064a8e9d712a23799827c54
           printing_id: p:ed7d7c2dc1b959f2a379913c5b184b10
+  - subject:
+      card_id: c:1bb856395b2b5516b19df4e828356da2
+      face_id:
+      game: svwb
+      official_id: "11124110"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:24926b1b12935516b10c6e9e0bbc6df7
+          face_id: f:ab4a1958ed435ac794cbbb39a28f7887
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:a01083d8e0f146a31e86635b3aca66c8584e4133d5d92927334edb0584031308
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:a2c6888a5fbe04dbe8517bec61cc3268b0268e3b6064a8e9d712a23799827c54
+        - printing_id: p:53e4e81ebc9d532bb36ecd86d46bd329
+          face_id: f:ab4a1958ed435ac794cbbb39a28f7887
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:a4a7d4d2ea700ee575d024f750fd9fb606d62bebaabc3e8cf2158d1db37a416d
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:a2c6888a5fbe04dbe8517bec61cc3268b0268e3b6064a8e9d712a23799827c54
+        - printing_id: p:686cee5d3baa54ea8db49f7bfa12578d
+          face_id: f:ab4a1958ed435ac794cbbb39a28f7887
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:b1f7aafdc5dbf00f002946debd2ce8b58f487371e3826a1bff303d9d1b6eda57
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:a2c6888a5fbe04dbe8517bec61cc3268b0268e3b6064a8e9d712a23799827c54
+        - printing_id: p:ed7d7c2dc1b959f2a379913c5b184b10
+          face_id: f:ab4a1958ed435ac794cbbb39a28f7887
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:d560273882fbd04666b701eaca0fafd8174b73a10cc22b2be2ae7c3c9a4309e1
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:a2c6888a5fbe04dbe8517bec61cc3268b0268e3b6064a8e9d712a23799827c54
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:d1f194ec91fa9b57e07e47e34e1e6aea8c81e9f31e209a4aea988bb80622e9a6
+            parser: translation-svwb-v1
+            locator: /data/card_details/11124110/common/name
+            text_hash: sha256:b95be0da1bcd98cbbb7d778e28481a79b787a5df9c69c0961aebdad566ff289a
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:917b1622770cb6ba854c26b77bf93c1b686aae8dd8e9d21765d97b2fce506b21
+            parser: translation-svwb-v1
+            locator: /data/card_details/11124110/common/name
+            text_hash: sha256:09bd6ebd5f232314a369f5938ee6dfcdc0e838ba346b365f8f447d5aee0cf13d
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:cb558ecf235610c55857311603acc51a90bd9c3274217a65f2cfaf98bf9da154
+            parser: translation-svwb-v1
+            locator: /data/card_details/11124110/common/name
+            text_hash: sha256:1876c6dd172bd26b1bd6668d3c073cad08eb685e4d77f6753a3d247677e8a4c4
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
   - reason: 名稱差一段，看圖判讀同角色不同版本
     review_level: model_reviewed
     subject:
@@ -1814,6 +1928,51 @@ records:
             source_version_id: src:v1:967aab98d429f0876565a318ca421d95e1d0dff9bccde4bc111332341c3bbbc5
             text_hash: sha256:01776d54b4a3dfe0030807baaa16c81afb10e61a5a32078f2d7fa3e3ba506577
           printing_id: p:81c5539af7605b649fec5b2b1e6c6a42
+  - subject:
+      card_id: c:90c1c1f417e559669357844c6cd5aa5a
+      face_id:
+      game: svwb
+      official_id: "11143110"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:81c5539af7605b649fec5b2b1e6c6a42
+          face_id: f:ba755b656e835f99b7a1ac1653b0fc59
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:967aab98d429f0876565a318ca421d95e1d0dff9bccde4bc111332341c3bbbc5
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:01776d54b4a3dfe0030807baaa16c81afb10e61a5a32078f2d7fa3e3ba506577
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:869cf19736fefe887409aef05b8247d16f1605aec08014f0a6c1844c834cd0af
+            parser: translation-svwb-v1
+            locator: /data/card_details/11143110/common/name
+            text_hash: sha256:b79ece6f23b27cfb6c16c320457667b79394e3817eff6c0f973f0a6c7b17f9f6
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:00617c56b6df33a33a9a05900d90bc1d977e3aa68ccc9c1791e24990f6479dc1
+            parser: translation-svwb-v1
+            locator: /data/card_details/11143110/common/name
+            text_hash: sha256:959c222697632dc251fb726a740edbedfa57ab8854f93ed49766e9c4fb728037
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:520c6c6831b872b65dcd2cf1c97d9e3ecf86db8aefc67f744ec32719f53b420d
+            parser: translation-svwb-v1
+            locator: /data/card_details/11143110/common/name
+            text_hash: sha256:d79dc0b378b8a7e10bcae68448185831a26d630995ccba3b45aa93334801df5b
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
   - reason: 名稱差一段，看圖判讀同角色不同版本
     review_level: model_reviewed
     subject:
@@ -3171,6 +3330,51 @@ records:
             source_version_id: src:v1:4de0c604ae54118a8486eca5a032c35d33f78248dbfe55b6b8c48e731267fa41
             text_hash: sha256:01776d54b4a3dfe0030807baaa16c81afb10e61a5a32078f2d7fa3e3ba506577
           printing_id: p:622534e144e3530c896ec8d2a2eb2c4b
+  - subject:
+      card_id: c:cd0bf4b1e38e5a9cb8506227e997a4da
+      face_id:
+      game: svwb
+      official_id: "11143110"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:622534e144e3530c896ec8d2a2eb2c4b
+          face_id: f:736c40c23a9c5096a3a3aa7d9d1603b2
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:4de0c604ae54118a8486eca5a032c35d33f78248dbfe55b6b8c48e731267fa41
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:01776d54b4a3dfe0030807baaa16c81afb10e61a5a32078f2d7fa3e3ba506577
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:869cf19736fefe887409aef05b8247d16f1605aec08014f0a6c1844c834cd0af
+            parser: translation-svwb-v1
+            locator: /data/card_details/11143110/common/name
+            text_hash: sha256:b79ece6f23b27cfb6c16c320457667b79394e3817eff6c0f973f0a6c7b17f9f6
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:00617c56b6df33a33a9a05900d90bc1d977e3aa68ccc9c1791e24990f6479dc1
+            parser: translation-svwb-v1
+            locator: /data/card_details/11143110/common/name
+            text_hash: sha256:959c222697632dc251fb726a740edbedfa57ab8854f93ed49766e9c4fb728037
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:520c6c6831b872b65dcd2cf1c97d9e3ecf86db8aefc67f744ec32719f53b420d
+            parser: translation-svwb-v1
+            locator: /data/card_details/11143110/common/name
+            text_hash: sha256:d79dc0b378b8a7e10bcae68448185831a26d630995ccba3b45aa93334801df5b
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
   - reason: 名稱差一段，看圖判讀同角色不同版本
     review_level: model_reviewed
     subject:
@@ -4471,6 +4675,83 @@ records:
             source_version_id: src:v1:04976cb190d672ee2cafbc0d06ef990bacd6bbcaffa629d48c51ab88728c9678
             text_hash: sha256:281823a0f5ed0a56dd7b3fd3ac327d36b221572c424277e7f8534908df015048
           printing_id: p:fabcb95bb9d752868124e42970852f27
+  - subject:
+      card_id: c:e926c73e3d825601b500da2269a6e107
+      face_id:
+      game: svwb
+      official_id: "11154120"
+      digital_phase:
+    value:
+      relation: same_character
+      effect_similarity:
+      sve_names:
+        - printing_id: p:1ac258ebda9152ce8120ff9768168719
+          face_id: f:1b7cfb9c09c45a49be361251e16797ac
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:6ef92f282a7056c9d8286174506ae6e7a03b5c5b6d558d354a11c6549401e556
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:281823a0f5ed0a56dd7b3fd3ac327d36b221572c424277e7f8534908df015048
+        - printing_id: p:459a32225f135d2ba3f3363ded4fb822
+          face_id: f:1b7cfb9c09c45a49be361251e16797ac
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:7a9a13be8081382a8080db5dfae83d29535d913ad78f4eeea4c8c41a68088f3d
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:281823a0f5ed0a56dd7b3fd3ac327d36b221572c424277e7f8534908df015048
+        - printing_id: p:ced2f1994a8b5297935c6be1a31547e1
+          face_id: f:1b7cfb9c09c45a49be361251e16797ac
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:7433692f3934ee8e8d69a041ebf29d5f5ae16e3d8fc421b3c193e15556f2597c
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:281823a0f5ed0a56dd7b3fd3ac327d36b221572c424277e7f8534908df015048
+        - printing_id: p:e6cf5d19124657e68385553134c35196
+          face_id: f:1b7cfb9c09c45a49be361251e16797ac
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:7ea067102b3d7b1171f362e6f62c8a72d97be5ff8f5a2fde7d38b8ff055afdf4
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:281823a0f5ed0a56dd7b3fd3ac327d36b221572c424277e7f8534908df015048
+        - printing_id: p:fabcb95bb9d752868124e42970852f27
+          face_id: f:1b7cfb9c09c45a49be361251e16797ac
+          name_ref:
+            batch_id: sha256:139be07a281797f06baeb00b6aa8da56265ccd22ba4b42246630ba3d283e9ac3
+            source_version_id: src:v1:04976cb190d672ee2cafbc0d06ef990bacd6bbcaffa629d48c51ab88728c9678
+            parser: translation-jp-v1
+            locator: /faces/0/name
+            text_hash: sha256:281823a0f5ed0a56dd7b3fd3ac327d36b221572c424277e7f8534908df015048
+      digital_names:
+        - phase: normal
+          lang: en
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:fcc49c15b5596e5d3b50a5a1a53ffeb8f3e84f55a13203e6e036d49dd68c66c1
+            parser: translation-svwb-v1
+            locator: /data/card_details/11154120/common/name
+            text_hash: sha256:28e14d7092d4c09d9edfb91f7e03103a0f0646cf3c769eb929a3f5abeae19c79
+        - phase: normal
+          lang: ja
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:c11707375dae70ae742d38e84fdd592cec659faa21e4ae4ffdfc69eef3d17eef
+            parser: translation-svwb-v1
+            locator: /data/card_details/11154120/common/name
+            text_hash: sha256:7c5fbb048f3ae4a7a74514d3d6fba02a8b82f50676f8fe5b13d064347acfbee7
+        - phase: normal
+          lang: zh-Hant
+          name_ref:
+            batch_id: sha256:c9efc91ce793c8538ceb598450f2d4bfab0e4a63e57bf20d57806070cac8f732
+            source_version_id: src:v1:2ad801262f3b3dda634674a8ba6802513102c571e6400e639d255cc31fcd39d7
+            parser: translation-svwb-v1
+            locator: /data/card_details/11154120/common/name
+            text_hash: sha256:0bef13dffcaacf01df2336a17ef89b809af872056ce27c1f5c4be6214c83b6db
+    review_level: model_reviewed
+    reason: 名稱差一段，看圖判讀同角色不同版本
   - reason: 名稱差一段，看圖判讀同角色不同版本
     review_level: model_reviewed
     subject:
