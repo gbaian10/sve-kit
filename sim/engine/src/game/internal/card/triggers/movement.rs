@@ -2,18 +2,25 @@
 use super::{
     Ability, AbilityKind, AbilityOrigin, Cause, EventHeader, EventPattern, EventPayload,
     EventSnapshotPolicy, Frame, Game, LeaveFieldEvent, LimitSpec, Object, PendingOccurrence,
-    Result, RuntimeZoneRef, SnapshotId, SourceInformation, TriggerAggregation, TriggerCondition,
-    ZoneKind, invalid, optional_payment, player_id, unsupported,
+    PendingSource, Result, RuntimeZoneRef, SnapshotId, SourceInformation, TriggerAggregation,
+    TriggerCondition, ZoneKind, invalid, optional_payment, player_id, unsupported,
 };
 use crate::game::Zone;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant::EffectiveAbility;
 use crate::game::movement::MovementDestinations;
+use crate::game::object_table::ObjectSnapshot;
 use crate::ir::events::subject::{SubjectFields, SubjectFilter, SubjectInformation};
 use crate::ir::events::zone_gate::{DepartureGate, ZoneCountGate};
 use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::{DestroyEvent, EnterExEvent, EntryOrigin, KeywordId, PlayerId};
+
+pub(in crate::game) struct DepartingExObserver {
+    holder: String,
+    ability: EffectiveAbility,
+    source: PendingSource,
+}
 
 pub(super) fn filter(ability: &Ability) -> Option<SubjectFilter> {
     if !matches!(ability.source.origin, AbilityOrigin::Printed { .. }) {
@@ -253,6 +260,48 @@ impl Game {
         Ok(observers)
     }
 
+    pub(in crate::game) fn internal_before_ex_entries(
+        &mut self,
+        leaving: &[ObjectSnapshot],
+        destinations: &MovementDestinations<'_>,
+        before: SnapshotId,
+    ) -> Result<Vec<DepartingExObserver>> {
+        let mut observers = Vec::new();
+        if self.card_runtime.is_empty() {
+            return Ok(observers);
+        }
+        for object in leaving {
+            let holder = &object.id;
+            if !destinations
+                .get(holder)
+                .is_some_and(|zone| *zone != Zone::Field)
+            {
+                continue;
+            }
+            for ability in &self.internal_effective_abilities(holder)? {
+                if ability.node.active_zones != [ZoneKind::Field] || !observer(ability, false) {
+                    continue;
+                }
+                // CR 10.7.4.2 keeps the instance that was active before the batch moved it.
+                let reference = self.internal_effective_source(holder, ability)?;
+                let mut information = SourceInformation::current(self, reference)?;
+                information.seal(Some(
+                    self.information_snapshot(reference.holder)?.at(before),
+                ));
+                let mut source = self.pending_source(holder, reference, information)?;
+                if let Some(grant) = &ability.grant {
+                    source.card.clone_from(&grant.provider().card);
+                }
+                observers.push(DepartingExObserver {
+                    holder: holder.clone(),
+                    ability: ability.clone(),
+                    source,
+                });
+            }
+        }
+        Ok(observers)
+    }
+
     fn departure_destination(
         previous: &Object,
         destination: &str,
@@ -434,6 +483,7 @@ impl Game {
     pub(in crate::game) fn internal_ex_events(
         &mut self,
         previous: &[&Object],
+        departed: &[DepartingExObserver],
         before: SnapshotId,
         frame: &Frame,
     ) -> Result<()> {
@@ -454,9 +504,15 @@ impl Game {
                 observers.push((old.id.clone(), own));
             }
         }
-        if observers.iter().all(|(_, abilities)| abilities.is_empty()) {
+        if departed.is_empty() && observers.iter().all(|(_, abilities)| abilities.is_empty()) {
             return Ok(());
         }
+        let current = observers.iter().flat_map(|(holder, abilities)| {
+            abilities.iter().map(move |ability| (holder, ability, None))
+        });
+        let departed = departed
+            .iter()
+            .map(|entry| (&entry.holder, &entry.ability, Some(&entry.source)));
         let active = player_id(self.active())?;
         let mut candidates = Vec::new();
         for old in previous {
@@ -472,45 +528,56 @@ impl Game {
             let controller = player_id(&self.object(&old.id)?.controller)?;
             let characters = self.internal_characteristics(&old.id)?;
             let mut shared_header: Option<EventHeader> = None;
-            for (holder, abilities) in &observers {
-                let actor = player_id(&self.object(holder)?.controller)?;
-                for ability in abilities {
-                    let plan = ability
-                        .movement_filter()
-                        .ok_or_else(|| invalid("missing EX filter"))?;
-                    if !subject_condition::matches(
-                        plan,
-                        &SubjectInformation::from_characters(&characters, None),
-                        *holder == old.id,
-                        actor,
-                        controller,
-                        active,
-                        false,
-                    )? {
-                        continue;
-                    }
-                    let header = if let Some(header) = &shared_header {
-                        header.clone()
-                    } else {
-                        let generated = self.movement_header(&old.id, before, frame, active)?;
-                        shared_header = Some(generated.clone());
-                        generated
-                    };
-                    let pending = self.timing_occurrence(
-                        holder,
-                        ability.clone(),
-                        &header,
-                        EventPayload::EnterEx {
-                            event: EnterExEvent {
-                                object,
-                                from: origin(old)?,
-                                controller,
-                                characters: characters.clone(),
-                            },
-                        },
-                    )?;
-                    candidates.push(pending);
+            for (holder, ability, source) in current.clone().chain(departed.clone()) {
+                let actor = match source {
+                    Some(source) => source.reference.controller,
+                    None => player_id(&self.object(holder)?.controller)?,
+                };
+                let plan = ability
+                    .movement_filter()
+                    .ok_or_else(|| invalid("missing EX filter"))?;
+                if !subject_condition::matches(
+                    plan,
+                    &SubjectInformation::from_characters(&characters, None),
+                    *holder == old.id,
+                    actor,
+                    controller,
+                    active,
+                    false,
+                )? {
+                    continue;
                 }
+                let header = if let Some(header) = &shared_header {
+                    header.clone()
+                } else {
+                    let generated = self.movement_header(&old.id, before, frame, active)?;
+                    shared_header = Some(generated.clone());
+                    generated
+                };
+                let event = EventPayload::EnterEx {
+                    event: EnterExEvent {
+                        object,
+                        from: origin(old)?,
+                        controller,
+                        characters: characters.clone(),
+                    },
+                };
+                let pending = if let Some(source) = source {
+                    let mut pending = self.pending_from_source(
+                        holder,
+                        source.clone(),
+                        ability.definition.clone(),
+                        header,
+                        None,
+                    )?;
+                    pending.timing = Some(event);
+                    pending.capture_subject_information(self)?;
+                    pending.capture_history(self)?;
+                    pending
+                } else {
+                    self.timing_occurrence(holder, ability.clone(), &header, event)?
+                };
+                candidates.push(pending);
             }
         }
         self.internal_admit_pending(candidates)

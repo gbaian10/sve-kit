@@ -218,6 +218,11 @@ impl Game {
             self.internal_before_ex_departures(movable, typed_entry_before, frame)?;
         let typed_departures =
             self.internal_before_departures(movable, &destinations, side, frame)?;
+        let departed_ex_observers = if zone == "ex" {
+            self.internal_before_ex_entries(&leaving, &destinations, typed_entry_before)?
+        } else {
+            Vec::new()
+        };
         let banish_zone = self.internal_before_banish_zone(movable, &destinations, frame)?;
         let player_before = self.player_movement_before(movable);
         let plans = self.place_zone_batch(movable, &destinations, side, position, frame)?;
@@ -382,7 +387,12 @@ impl Game {
             })
             .map(|plan| &*plan.previous)
             .collect::<Vec<_>>();
-        self.internal_ex_events(&ex_previous, typed_entry_before, frame)?;
+        self.internal_ex_events(
+            &ex_previous,
+            &departed_ex_observers,
+            typed_entry_before,
+            frame,
+        )?;
         let milled = plans
             .iter()
             .filter(|plan| {

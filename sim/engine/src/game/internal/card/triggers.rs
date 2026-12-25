@@ -157,6 +157,14 @@ pub(in crate::game::internal) struct PendingOccurrence {
     entry_cause: Option<EventCause>,
 }
 
+#[derive(Clone)]
+struct PendingSource {
+    reference: RuntimeAbilitySource,
+    information: SourceInformation,
+    card: String,
+    position: u64,
+}
+
 pub(in crate::game) struct DeparturePlan {
     history: Vec<super::super::SubjectHistoryFact>,
     updates: Vec<PendingSourceDeparture>,
@@ -325,42 +333,68 @@ impl Game {
         header: EventHeader,
         leave: Option<LeaveFieldEvent>,
     ) -> Result<PendingOccurrence> {
+        let source = self.pending_source(holder, source, information)?;
+        self.pending_from_source(holder, source, ability, header, leave)
+    }
+
+    fn pending_source(
+        &self,
+        holder: &str,
+        reference: RuntimeAbilitySource,
+        information: SourceInformation,
+    ) -> Result<PendingSource> {
+        let (card, _) = self.internal_effective_print(holder)?;
+        let position = self
+            .zone_ids(
+                super::seat_name(reference.controller)?,
+                &self.object(holder)?.zone,
+            )
+            .position(|id| id == holder)
+            .ok_or_else(|| invalid("trigger source has no public position"))?;
+        Ok(PendingSource {
+            reference,
+            information,
+            card,
+            position: u64::try_from(position)
+                .map_err(invalid)?
+                .checked_add(1)
+                .ok_or_else(|| invalid("source position overflow"))?,
+        })
+    }
+
+    fn pending_from_source(
+        &mut self,
+        holder: &str,
+        source: PendingSource,
+        ability: super::admission::PlannedAbility,
+        header: EventHeader,
+        leave: Option<LeaveFieldEvent>,
+    ) -> Result<PendingOccurrence> {
         self.card_runtime.control_mut().next_pending = self
             .card_runtime
             .control
             .next_pending
             .checked_add(1)
             .ok_or_else(|| invalid("pending identities exhausted"))?;
-        let (card, _) = self.internal_effective_print(holder)?;
-        let origin = information.origin().clone();
+        let origin = source.information.origin().clone();
         let mut pending = PendingOccurrence {
             origin,
             id: self.card_runtime.control.next_pending,
             holder: holder.into(),
-            source,
+            source: source.reference,
             ability,
-            information,
+            information: source.information,
             subject_information: None,
             header,
             leave,
             movement_after: None,
-            card,
+            card: source.card,
             timing: None,
             captures: vec![],
             installed: false,
             #[cfg(feature = "runner")]
             entry_cause: None,
-            source_position: u64::try_from(
-                self.zone_ids(
-                    super::seat_name(source.controller)?,
-                    &self.object(holder)?.zone,
-                )
-                .position(|id| id == holder)
-                .ok_or_else(|| invalid("trigger source has no public position"))?,
-            )
-            .map_err(invalid)?
-            .checked_add(1)
-            .ok_or_else(|| invalid("source position overflow"))?,
+            source_position: source.position,
         };
         if pending.leave.is_some() {
             pending.capture_subject_information(self)?;
