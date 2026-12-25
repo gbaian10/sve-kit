@@ -11,7 +11,6 @@ use crate::ir::{
     ReceiptLocation, ReceiptReference, Selector, TraitId, ZoneKind,
 };
 use alloc::collections::BTreeSet;
-use core::result;
 
 /// The member information a receipt condition may read.
 pub(super) struct MemberCard {
@@ -376,7 +375,10 @@ fn successful_move_members(
         .moved
         .iter()
         .filter(|movement| {
+            // A redirected card never reached the cemetery for this effect's follow-up.
             movement.after.is_some()
+                && (movement.requested_to.kind != ZoneKind::Cemetery
+                    || movement.actual_to == Some(movement.requested_to))
                 && destination
                     .is_none_or(|zone| movement.actual_to.is_some_and(|to| to.kind == zone))
         })
@@ -389,12 +391,6 @@ fn successful_move_members(
                     _ => None,
                 })
                 .ok_or_else(|| invalid("missing receipt movement fact"))?;
-            if fact.from.kind == ZoneKind::Deck
-                && movement.requested_to.kind == ZoneKind::Cemetery
-                && movement.actual_to != Some(movement.requested_to)
-            {
-                return Ok(None);
-            }
             let information = match fact.from.kind {
                 ZoneKind::Deck => {
                     MemberInformation::Properties(printed_card(game, execution, movement.before)?)
@@ -413,12 +409,11 @@ fn successful_move_members(
                 }
                 _ => return Err(unsupported("receipt member movement origin or destination")),
             };
-            Ok(Some(MemberView {
+            Ok(MemberView {
                 before: movement.before,
                 information,
-            }))
+            })
         })
-        .filter_map(result::Result::transpose)
         .collect()
 }
 
@@ -610,39 +605,55 @@ impl Execution {
         }))
     }
 
-    /// Successful before members; a same-deck reorder keeps generations, so all ordered cards count.
+    /// Named actions report their own successes even when the same card physically moved for a different action.
     pub(super) fn movement_before(&self, receipt: &MovementReceipt) -> Result<Vec<ObjectRef>> {
-        if let MovementReceipt::Banish { receipt } = receipt {
-            let Some(InstructionOutcome::Banish(outcome)) =
-                self.receipts.get(local_id(receipt.location())?)
-            else {
-                return Err(invalid("missing successful banish outcome"));
-            };
-            return outcome
-                .successful
-                .iter()
-                .map(|member| {
-                    member
-                        .before
-                        .map(|view| view.object)
-                        .ok_or_else(|| invalid("missing banish before member"))
-                })
-                .collect();
-        }
-        let MovementReceipt::Order { receipt } = receipt else {
-            return Ok(self
-                .successful_moves(receipt)?
-                .map(|movement| movement.before)
-                .collect());
+        let successful = match receipt {
+            MovementReceipt::Discard { receipt } => {
+                match self.receipts.get(local_id(receipt.location())?) {
+                    Some(InstructionOutcome::Discard(outcome)) => &outcome.successful,
+                    _ => return Err(invalid("missing discard receipt")),
+                }
+            }
+            MovementReceipt::Destroy { receipt } => {
+                match self.receipts.get(local_id(receipt.location())?) {
+                    Some(InstructionOutcome::Destroy(outcome)) => &outcome.successful,
+                    _ => return Err(invalid("missing destroy receipt")),
+                }
+            }
+            MovementReceipt::Banish { receipt } => {
+                match self.receipts.get(local_id(receipt.location())?) {
+                    Some(InstructionOutcome::Banish(outcome)) => &outcome.successful,
+                    _ => return Err(invalid("missing successful banish outcome")),
+                }
+            }
+            MovementReceipt::Order { receipt } => {
+                let Some(InstructionOutcome::Order(outcome)) =
+                    self.receipts.get(local_id(receipt.location())?)
+                else {
+                    return Err(invalid("missing order receipt"));
+                };
+                return Ok(outcome
+                    .successful
+                    .iter()
+                    .filter_map(|member| member.before.map(|view| view.object))
+                    .collect());
+            }
+            _ => {
+                return Ok(self
+                    .successful_moves(receipt)?
+                    .map(|movement| movement.before)
+                    .collect());
+            }
         };
-        match self.receipts.get(local_id(receipt.location())?) {
-            Some(InstructionOutcome::Order(outcome)) => Ok(outcome
-                .successful
-                .iter()
-                .filter_map(|member| member.before.map(|view| view.object))
-                .collect()),
-            _ => Err(invalid("missing order receipt")),
-        }
+        successful
+            .iter()
+            .map(|member| {
+                member
+                    .before
+                    .map(|view| view.object)
+                    .ok_or_else(|| invalid("missing movement before member"))
+            })
+            .collect()
     }
 }
 
