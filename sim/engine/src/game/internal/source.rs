@@ -71,6 +71,20 @@ impl PublicCharacteristics {
     }
 }
 
+pub(super) fn public_card_kind(card_type: &str) -> Option<CardKind> {
+    match card_type {
+        kind if kind.contains("フォロワー") => Some(CardKind::Follower),
+        "スペル" | "スペル・トークン" | "スペル・アドバンス" => {
+            Some(CardKind::Spell)
+        }
+        "アミュレット" | "アミュレット・トークン" | "アミュレット・エボルヴ" => {
+            Some(CardKind::Amulet)
+        }
+        TREASURE => Some(CardKind::Treasure),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct EventObject {
     pub(super) expression: Expr<ObjectRef>,
@@ -604,19 +618,8 @@ impl Game {
         names: Vec<CardName>,
     ) -> Result<PublicCharacteristics> {
         let card_type = self.object_type(source)?;
-        let kind = match card_type {
-            kind if kind.contains("フォロワー") => Some(CardKind::Follower),
-            "スペル" | "スペル・トークン" | "スペル・アドバンス" => {
-                Some(CardKind::Spell)
-            }
-            "アミュレット" | "アミュレット・トークン" | "アミュレット・エボルヴ" => {
-                Some(CardKind::Amulet)
-            }
-            TREASURE => Some(CardKind::Treasure),
-            _ => None,
-        };
         Ok(PublicCharacteristics {
-            kind,
+            kind: public_card_kind(card_type),
             token: card_type.contains("トークン"),
             names,
             class: self.face(source)?["card_class"]

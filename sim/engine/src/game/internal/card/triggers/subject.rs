@@ -80,7 +80,7 @@ impl Game {
                 .get("destroyed_subjects")
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|members| members.iter().any(|value| value.as_str() == Some(id)));
-        self.internal_subject_history(id, HistoryEvent::Leave, Some(to), destroyed)
+        self.internal_subject_history(id, HistoryEvent::Leave, Some(to), destroyed, None)
             .map(Some)
     }
 
@@ -90,6 +90,7 @@ impl Game {
         event: HistoryEvent,
         destination: Option<&str>,
         destroyed: bool,
+        kind_before: Option<CardKind>,
     ) -> Result<SubjectHistoryFact> {
         let names = match self.card_names(source) {
             Ok(names) => Some(names),
@@ -106,7 +107,7 @@ impl Game {
             generation: object.generation.0,
             controller: super::player_id(&self.object(source)?.controller)?.seat,
             active: super::player_id(self.active())?.seat,
-            kind: match information.kind {
+            kind: match kind_before.unwrap_or(information.kind) {
                 CardKind::Follower => "follower",
                 CardKind::Spell => "spell",
                 CardKind::Amulet => "amulet",

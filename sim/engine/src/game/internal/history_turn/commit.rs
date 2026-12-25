@@ -176,9 +176,11 @@ impl Game {
         &mut self,
         source: &str,
         event: HistoryEvent,
+        kind_before: Option<CardKind>,
     ) -> Result<()> {
         if !self.card_runtime.is_empty() {
-            let observation = self.internal_subject_history(source, event, None, false)?;
+            let observation =
+                self.internal_subject_history(source, event, None, false, kind_before)?;
             Arc::make_mut(&mut self.state.ir_subject_history).push(observation);
         }
         Ok(())

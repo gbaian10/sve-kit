@@ -198,3 +198,43 @@ fn bp18_014_requires_a_real_prior_effect_evolution_and_then_evolves_for_zero_pp(
     assert_eq!(state["objects"]["source"]["hp"], 2_u8);
     assert_eq!(state["P1"]["pp"]["current"], 10_u8);
 }
+
+#[test]
+fn soul_mini_devil_sees_a_follower_evolve_into_an_amulet() {
+    for (base, form) in [("SD01-009", "SD01-010"), ("BP08-089", "BP08-090")] {
+        let mut initial = evolution_position(base, form);
+        initial["players"]["P1"]["zones"]["field"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"devil","card":"BP02-083"}));
+        let mut game = game(&initial);
+
+        evolve_source(&mut game, 2);
+        if form == "BP08-090" {
+            trigger(&mut game, form);
+        }
+        let Some(question) = game.internal_pending_choice().unwrap() else {
+            panic!("Soul Mini Devil must see the follower evolve");
+        };
+        let InputDomain::Pending(options) = &question.domain else {
+            panic!("expected a pending evolution observer");
+        };
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].card, "BP02-083");
+        trigger(&mut game, "BP02-083");
+        assert_eq!(state(&game)["P2"]["leader"]["life"], 18_u8);
+    }
+}
+
+#[test]
+fn an_amulet_form_still_satisfies_follower_evolution_history() {
+    let mut initial = evolution_position("BP08-089", "BP08-090");
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"rina","card":"CP02-082"}]);
+    let mut game = game(&initial);
+
+    evolve_source(&mut game, 2);
+    trigger(&mut game, "BP08-090");
+    let entered = game.play_internal_card("rina", actor()).unwrap();
+    assert!(matches!(entered, CardPlay::Entered(_)));
+    assert_eq!(state(&game)["P1"]["pp"]["current"], 7_u8);
+}
