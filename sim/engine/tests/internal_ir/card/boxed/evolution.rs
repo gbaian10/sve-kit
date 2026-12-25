@@ -11,12 +11,25 @@ fn input() -> Value {
         .as_array_mut()
         .unwrap()
         .push(evolve);
+    let mut named = input["cards"]["unit-follower"]["abilities"][1].clone();
+    named["line"] = json!(10);
+    named["activate"] = json!({"cost":{"pp":0},"targets":[{
+        "bind":"named","from":{"who":"self","zone":"field","kind":"follower","name":"new-name"},"n":1
+    }],"do":[{"life":{"who":"self","delta":1}}]});
+    input["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(named);
     let mut form = input["cards"]["unit-follower"].clone();
     let mut trigger = form["abilities"][1].clone();
     trigger.as_object_mut().unwrap().remove("activate");
     trigger["line"] = json!(2);
     trigger["evolve_time"] = json!({"do":[{"life":{"who":"self","delta":1}}]});
-    form["abilities"] = json!([form["abilities"][0], trigger]);
+    let mut alias = trigger.clone();
+    alias.as_object_mut().unwrap().remove("evolve_time");
+    alias["line"] = json!(3);
+    alias["static"] = json!({"effects":[{"also_named":{"name":"new-name"}}]});
+    form["abilities"] = json!([form["abilities"][0], trigger, alias]);
     input["cards"]["unit-form"] = form;
     input
 }
@@ -68,6 +81,18 @@ fn box_suppresses_the_evolved_print_until_it_expires() {
     assert_eq!(state["objects"]["enemy"]["keywords"], json!([]));
     assert!(game.internal_pending_choice().unwrap().is_none());
     assert_eq!(state["P2"]["leader"]["life"], 20);
+    let alias = card
+        .card()
+        .abilities
+        .iter()
+        .find(|ability| ability.source.line == 10)
+        .unwrap()
+        .node
+        .id;
+    assert!(matches!(
+        game.activate_internal_card("helper", alias, PlayerId { seat: 2 }),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
     // The unboxed helper still has Ward, so the turn asks which Ward followers to act.
     for action in [
         json!({"do":"end-phase"}),
