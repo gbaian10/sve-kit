@@ -91,6 +91,7 @@ impl Game {
     ) -> bool {
         self.suppression_state(holder).is_some_and(|state| {
             state.effects.iter().any(|effect| {
+                // Q1967 applies Box to the evolved print as well as the original one.
                 effect.window.active()
                     && (effect.boxed || (effect.printed.0 == card && effect.printed.1 == face))
             })
@@ -195,7 +196,6 @@ impl Game {
                 // Underlying grants remain captured when another box currently suppresses them.
                 origins: self.internal_suppression_origins(&id)?,
                 racing_rush: self.internal_racing_rush(&id)?,
-                // Q1967 applies Box to the evolved print as well as the original one.
                 printed: self.internal_effective_print(&id)?,
             };
             let state = self

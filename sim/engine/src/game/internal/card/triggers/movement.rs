@@ -203,14 +203,16 @@ impl Game {
         Ok(gate.admits(count))
     }
 
-    fn movement_observers(&self, exit: bool) -> Result<Vec<(String, Vec<PlannedAbility>)>> {
-        if !self
-            .card_runtime
+    fn has_movement_observers(&self, exit: bool) -> bool {
+        self.card_runtime
             .definitions
             .cards
             .values()
             .any(|program| program.observes_movement(exit))
-        {
+    }
+
+    fn movement_observers(&self, exit: bool) -> Result<Vec<(String, Vec<PlannedAbility>)>> {
+        if !self.has_movement_observers(exit) {
             return Ok(Vec::new());
         }
         self.field_ids()
@@ -262,19 +264,24 @@ impl Game {
 
     pub(in crate::game) fn internal_before_ex_entries(
         &mut self,
+        requested_zone: &str,
         leaving: &[ObjectSnapshot],
         destinations: &MovementDestinations<'_>,
         before: SnapshotId,
     ) -> Result<Vec<DepartingExObserver>> {
-        let mut observers = Vec::new();
-        if self.card_runtime.is_empty() {
-            return Ok(observers);
+        if requested_zone != "ex"
+            || leaving.is_empty()
+            || self.card_runtime.is_empty()
+            || (!self.internal_has_granted_definitions() && !self.has_movement_observers(false))
+        {
+            return Ok(Vec::new());
         }
+        let mut observers = Vec::new();
         for object in leaving {
             let holder = &object.id;
-            if !destinations
+            if destinations
                 .get(holder)
-                .is_some_and(|zone| *zone != Zone::Field)
+                .is_none_or(|zone| *zone == Zone::Field)
             {
                 continue;
             }

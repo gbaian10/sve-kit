@@ -288,7 +288,8 @@ fn paula_to_ex(board: &mut Game, cards: &[&str]) {
             }))
             .unwrap()
             .outcome,
-        "resolved"
+        "resolved",
+        "Paula must evolve to the face that sends cards to EX"
     );
     finish_checks(board);
     let pending = resolve_pending_card(board, "BP09-005");
