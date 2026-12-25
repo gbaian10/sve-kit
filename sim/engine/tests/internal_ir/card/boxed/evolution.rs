@@ -11,31 +11,18 @@ fn input() -> Value {
         .as_array_mut()
         .unwrap()
         .push(evolve);
-    let mut named = input["cards"]["unit-follower"]["abilities"][1].clone();
-    named["line"] = json!(10);
-    named["activate"] = json!({"cost":{"pp":0},"targets":[{
-        "bind":"named","from":{"who":"self","zone":"field","kind":"follower","name":"new-name"},"n":1
-    }],"do":[{"life":{"who":"self","delta":1}}]});
-    input["cards"]["unit-follower"]["abilities"]
-        .as_array_mut()
-        .unwrap()
-        .push(named);
     let mut form = input["cards"]["unit-follower"].clone();
     let mut trigger = form["abilities"][1].clone();
     trigger.as_object_mut().unwrap().remove("activate");
     trigger["line"] = json!(2);
     trigger["evolve_time"] = json!({"do":[{"life":{"who":"self","delta":1}}]});
-    let mut alias = trigger.clone();
-    alias.as_object_mut().unwrap().remove("evolve_time");
-    alias["line"] = json!(3);
-    alias["static"] = json!({"effects":[{"also_named":{"name":"new-name"}}]});
-    form["abilities"] = json!([form["abilities"][0], trigger, alias]);
+    form["abilities"] = json!([form["abilities"][0], trigger]);
     input["cards"]["unit-form"] = form;
     input
 }
 
 #[test]
-fn evolution_keeps_box_but_gains_the_new_printed_abilities_after_its_cutoff() {
+fn box_suppresses_the_evolved_print_until_it_expires() {
     let input = input();
     let (mut game, card) = board_in_zones(
         &input,
@@ -77,53 +64,18 @@ fn evolution_keeps_box_but_gains_the_new_printed_abilities_after_its_cutoff() {
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["objects"]["enemy"]["boxed"], true);
     assert_eq!(state["objects"]["enemy"]["generation"], 0);
-    assert_eq!(state["objects"]["enemy"]["keywords"], json!(["guard"]));
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else {
-        panic!("newly gained evolution trigger")
-    };
-    assert_eq!(options.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        21
-    );
-    game.resume_internal_card().unwrap();
-    let alias = card
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.source.line == 10)
-        .unwrap()
-        .node
-        .id;
-    let CardPlay::Awaiting(question) = game
-        .activate_internal_card("helper", alias, PlayerId { seat: 2 })
-        .unwrap()
-    else {
-        panic!("new printed alias")
-    };
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("alias target")
-    };
-    assert_eq!(domain.members.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        22
-    );
+    // Q1967: the evolved print is the base value, and Box then removes its abilities too.
+    assert_eq!(state["objects"]["enemy"]["keywords"], json!([]));
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    assert_eq!(state["P2"]["leader"]["life"], 20);
+    // The unboxed helper still has Ward, so the turn asks which Ward followers to act.
+    for action in [
+        json!({"do":"end-phase"}),
+        json!({"do":"guard-act","select":[]}),
+    ] {
+        game.internal_rule_action(&action).unwrap();
+    }
+    quick::pass(&mut game);
+    // Expiry restores the evolved print and the Storm granted before Box.
+    assert_eq!(keywords(&game), json!(["guard", "storm"]));
 }
