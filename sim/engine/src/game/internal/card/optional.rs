@@ -836,7 +836,7 @@ impl Game {
         let Some(execution) = self.typed.as_ref() else {
             return Ok(false);
         };
-        if !execution.declines_required_head(answer) {
+        if execution.nested.is_some() || !execution.declines_required_head(answer) {
             return Ok(false);
         }
         let Some((view, _)) = &execution.waiting else {
@@ -965,12 +965,11 @@ impl Game {
 
 impl Execution {
     pub(super) fn declines_required_head(&self, answer: &Answer) -> bool {
-        self.nested.is_none()
-            && matches!(answer, Answer::OptionalCost(false))
+        matches!(answer, Answer::OptionalCost(false))
             && matches!(self.waiting, Some((_, Wait::OptionalCost)))
             && self
                 .play
-                .as_ref()
-                .is_some_and(|play| play.optional.iter().any(|payment| payment.required))
+                .as_deref()
+                .is_some_and(PlayState::required_head_pending)
     }
 }

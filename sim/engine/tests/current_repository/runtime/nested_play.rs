@@ -93,3 +93,72 @@ fn galmieux_all_printings_replay_a_two_cost_omen_and_defer_its_fanfare_until_aft
         );
     }
 }
+
+#[test]
+fn merlin_only_declares_the_spell_target_when_its_adjusted_cost_is_payable() {
+    for (taxed, remaining, discounted) in [
+        (false, 0_u8, false),
+        (true, 1, false),
+        (true, 0, true),
+        (true, 0, false),
+    ] {
+        let mut initial = position("EBD02-004");
+        let discount_setup = if discounted {
+            initial["players"]["P1"]["zones"]["hand"] =
+                json!([{"id":"miroro","card":"BP18-016"}]);
+            3_u8
+        } else {
+            0
+        };
+        initial["players"]["P1"]["pp"]["current"] = json!(2 + remaining + discount_setup);
+        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP01-053"}]);
+        initial["players"]["P1"]["zones"]["cemetery"] =
+            json!([{"id":"spell","card":"BP01-071"}]);
+        initial["players"]["P2"]["zones"]["field"] = if taxed {
+            json!([{"id":"lurenai","card":"BP05-070"}])
+        } else {
+            json!([{"id":"fighter","card":"BP01-173"}])
+        };
+        let mut game = game(&initial);
+        if discounted {
+            assert!(matches!(
+                game.play_internal_card("miroro", actor()).unwrap(),
+                CardPlay::Entered(_)
+            ));
+            resolved(pending(&mut game, "BP18-016"));
+            finish_checks(&mut game);
+        }
+        game.internal_rule_action(
+            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":2_u8}}),
+        )
+        .unwrap();
+        let selection = question(pending(&mut game, "BP01-053"));
+        let InputDomain::Targets(domain) = &selection.domain else {
+            panic!("Merlin chooses a spell from the cemetery");
+        };
+        assert_eq!(domain.members.len(), 1);
+        assert_eq!(domain.members[0].card.as_deref(), Some("BP01-071"));
+        let child = game
+            .answer_internal_card(selection.actor, selection.token, Answer::Targets(vec![domain.members[0].handle]))
+            .unwrap();
+        let payable = !taxed || remaining > 0 || discounted;
+        let result = if payable {
+            let targets = question(child);
+            let InputDomain::Targets(domain) = &targets.domain else {
+                panic!("Wind Blast declares its target after Merlin chooses it");
+            };
+            assert_eq!(domain.members.len(), 1);
+            resolved(game.answer_internal_card(
+                targets.actor,
+                targets.token,
+                Answer::Targets(vec![domain.members[0].handle]),
+            ).unwrap())
+        } else {
+            resolved(child)
+        };
+        assert_eq!(result.progress.facts.iter().any(|fact| matches!(fact, Fact::CardResolved { .. })), payable);
+        let after = game.projection(View::Referee).unwrap();
+        assert_eq!(after["P1"]["pp"]["current"], 0_u8);
+        assert_eq!(after["P1"]["cemetery"], json!(["spell"]));
+    }
+}

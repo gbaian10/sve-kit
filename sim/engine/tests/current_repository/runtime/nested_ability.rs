@@ -77,7 +77,7 @@ fn complete(game: &mut Game, mut play: CardPlay) -> Activation {
 #[test]
 fn jiemon_all_printings_pay_the_inner_gold_coins_and_keep_its_choice_order_discount_and_aura() {
     for card in aliases("BP14-023") {
-        for coins in [1_u8, 3] {
+        for coins in [3_u8, 1] {
             let mut initial = draw_position();
             initial["players"]["P1"]["zones"]["hand"] = json!([]);
             initial["players"]["P1"]["zones"]["field"] = json!([
@@ -96,7 +96,19 @@ fn jiemon_all_printings_pay_the_inner_gold_coins_and_keep_its_choice_order_disco
                 {"id":"rest3","card":"BP01-171"},{"id":"tail","card":"BP01-171"}
             ]);
             let mut game = seeded(&initial, "jiemon-replay");
-            let play = activate(&mut game, "source", &card);
+            let inner = question(activate(&mut game, "source", &card));
+            let InputDomain::Abilities(abilities) = &inner.domain else {
+                panic!("Jiemon's choice of evolution-time ability");
+            };
+            assert_eq!(abilities.len(), 1);
+            let play = game
+                .answer_internal_card(inner.actor, inner.token, Answer::Ability(abilities[0].handle))
+                .unwrap();
+            if coins == 1 {
+                assert!(matches!(&play, CardPlay::Resolved(_)), "one coin cannot pay the inner cost");
+            } else {
+                assert!(matches!(&play, CardPlay::Awaiting(question) if matches!(question.domain, InputDomain::OptionalCost)));
+            }
             let result = complete(&mut game, play);
             let state = game.projection(View::Referee).unwrap();
             assert_eq!(state["P1"]["pp"]["current"], 9_u8);

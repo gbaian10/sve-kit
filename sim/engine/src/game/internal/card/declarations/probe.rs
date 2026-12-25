@@ -36,7 +36,7 @@ impl Game {
         self,
         execution: Result<Execution>,
     ) -> Result<bool> {
-        // Exhausting the search cannot cancel an already triggered occurrence.
+        // Exhausting the search is insufficient to cancel a live declaration.
         Ok(self.declaration_availability(execution)?.unwrap_or(true))
     }
 

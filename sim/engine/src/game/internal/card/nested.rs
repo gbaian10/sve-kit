@@ -296,8 +296,8 @@ impl Game {
             committed: false,
         });
         match prepare(self, continuation) {
-            Ok(child) => *execution = child,
-            Err(crate::EngineFailure::IllegalPlay(_)) => {
+            Ok(child) if self.prepared_declaration_may_be_payable(&child)? => *execution = child,
+            Ok(_) | Err(crate::EngineFailure::IllegalPlay(_)) => {
                 let epoch = self.state.ir_epoch.value();
                 *self = Arc::unwrap_or_clone(before);
                 self.raise_ir_epoch(epoch);

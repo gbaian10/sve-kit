@@ -445,20 +445,7 @@ fn cancelled_child_cannot_retire_a_handle_only_revoked_by_unpublished_payment() 
             game.activate_internal_card("parent", definition, PlayerId { seat: 1 })
                 .unwrap(),
         );
-        let CardPlay::Awaiting(materials) = select(&mut game, &outer) else {
-            panic!("child material question");
-        };
-        assert!(matches!(materials.domain, InputDomain::CostMaterials(_)));
-        let victim = question(
-            game.answer_internal_card(
-                materials.actor,
-                materials.token,
-                Answer::CostMaterials(vec![0]),
-            )
-            .unwrap(),
-        );
         let viewer = Viewer::P2;
-        let before = game.observe(viewer).unwrap();
         let follower_handle = |observation: &Observation| {
             observation.players[0]
                 .zones
@@ -470,7 +457,26 @@ fn cancelled_child_cannot_retire_a_handle_only_revoked_by_unpublished_payment() 
                 .handle
                 .clone()
         };
-        let result = resolved(select(&mut game, &victim));
+        let before = game.observe(viewer).unwrap();
+        let child = select(&mut game, &outer);
+        let (result, before) = if fail {
+            (resolved(child), before)
+        } else {
+            let CardPlay::Awaiting(materials) = child else {
+                panic!("child material question");
+            };
+            assert!(matches!(materials.domain, InputDomain::CostMaterials(_)));
+            let victim = question(
+                game.answer_internal_card(
+                    materials.actor,
+                    materials.token,
+                    Answer::CostMaterials(vec![0]),
+                )
+                .unwrap(),
+            );
+            let before = game.observe(viewer).unwrap();
+            (resolved(select(&mut game, &victim)), before)
+        };
         let played = result
             .progress
             .facts

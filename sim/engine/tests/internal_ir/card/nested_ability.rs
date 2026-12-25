@@ -101,14 +101,23 @@ fn normal_ability_replay_pays_the_original_head_and_resumes_the_parent_without_e
 }
 
 #[test]
-fn declining_or_failing_the_child_head_keeps_the_mother_payment_and_earlier_body() {
-    for (pp, accepted) in [(5_u8, false), (2_u8, true)] {
+fn declining_or_skipping_the_child_head_keeps_the_mother_payment_and_earlier_body() {
+    for (pp, payable) in [(5_u8, true), (2_u8, false)] {
         let (mut game, definition) = build(pp);
-        let payment = awaiting(choose(&mut game, definition));
-        let result = resolved(
-            game.answer_internal_card(payment.actor, payment.token, Answer::OptionalCost(accepted))
+        let child = choose(&mut game, definition);
+        let result = if payable {
+            let payment = awaiting(child);
+            resolved(
+                game.answer_internal_card(
+                    payment.actor,
+                    payment.token,
+                    Answer::OptionalCost(false),
+                )
                 .unwrap(),
-        );
+            )
+        } else {
+            resolved(child)
+        };
         let state = game.projection(View::Referee).unwrap();
         assert_eq!(state["P1"]["pp"]["current"], pp - 1);
         assert_eq!(state["P1"]["leader"]["life"], 31_u8);

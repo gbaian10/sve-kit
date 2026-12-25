@@ -233,7 +233,7 @@ impl PlayState {
         })
     }
 
-    /// A pending ability with no cost, parameter, mode, or optional payment to declare.
+    /// A play with no cost, parameter, mode, or optional payment to declare.
     fn declares_nothing(&self) -> bool {
         matches!(&*self.costs, CostSpec::Ordered { steps } if steps.is_empty())
             && !self.quick_activation
@@ -1568,10 +1568,19 @@ impl Game {
         {
             return Ok(false);
         }
-        if execution
-            .play
-            .as_deref()
-            .is_some_and(PlayState::declares_nothing)
+        self.prepared_declaration_may_be_payable(execution)
+    }
+
+    pub(super) fn prepared_declaration_may_be_payable(
+        &self,
+        execution: &Execution,
+    ) -> Result<bool> {
+        if !execution.spell
+            && !execution.field_entry
+            && execution
+                .play
+                .as_deref()
+                .is_some_and(PlayState::declares_nothing)
         {
             // Nothing to pay or declare: the live run fails wherever the probe would, with the same
             // cancellation.
@@ -1590,7 +1599,7 @@ impl Game {
             .declaration_may_be_payable(Ok(execution.clone()));
         debug_assert!(
             matches!(probed, Ok(true)),
-            "declaration-free pending ability probed as {probed:?}"
+            "declaration-free play probed as {probed:?}"
         );
     }
 
