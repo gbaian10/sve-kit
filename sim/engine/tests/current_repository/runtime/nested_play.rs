@@ -144,14 +144,14 @@ fn merlin_only_declares_the_spell_target_when_its_adjusted_cost_is_payable() {
         let payable = !taxed || remaining > 0 || discounted;
         let result = if payable {
             let targets = question(child);
-            let InputDomain::Targets(domain) = &targets.domain else {
+            let InputDomain::Targets(spell_targets) = &targets.domain else {
                 panic!("Wind Blast declares its target after Merlin chooses it");
             };
-            assert_eq!(domain.members.len(), 1);
+            assert_eq!(spell_targets.members.len(), 1);
             resolved(game.answer_internal_card(
                 targets.actor,
                 targets.token,
-                Answer::Targets(vec![domain.members[0].handle]),
+                    Answer::Targets(vec![spell_targets.members[0].handle]),
             ).unwrap())
         } else {
             resolved(child)
