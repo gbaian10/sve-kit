@@ -115,7 +115,9 @@ pub(super) fn check_card(card: &WellFormedCardProgram) -> Result<()> {
                         || hand_pp_payment(&ability.node).is_some()))
                 && !(ability.node.kind == AbilityKind::Triggered
                     && ability.node.active_zones == [ZoneKind::Field]
-                    && resolution_costs(body, &super::hand_payment::resolution_cost))
+                    && resolution_costs(body, &|costs| {
+                        super::hand_payment::resolution_count(costs).is_some()
+                    }))
                 && !(ability.node.kind == AbilityKind::Triggered
                     && matches!(
                         &ability.node.source.origin,
@@ -441,7 +443,7 @@ fn source_resolution_cost(costs: &CostSpec) -> bool {
     earth_rite_cost(costs)
         || player_pp(costs).is_some()
         || maximum_pp(costs)
-        || super::hand_payment::resolution_cost(costs)
+        || super::hand_payment::resolution_count(costs).is_some()
         || matches!(costs, CostSpec::Ordered { steps } if !steps.is_empty()
             && steps.iter().all(|cost| super::material::source_field_cost(&cost.instruction.action)))
 }
@@ -655,7 +657,7 @@ pub(in crate::game::internal) fn check_control(control: &Control) -> Result<()> 
         if (positive_pp(costs) && discard_return(on_paid).is_some())
             || player_pp(costs).is_some()
             || maximum_pp(costs)
-            || super::hand_payment::resolution_cost(costs)
+            || super::hand_payment::resolution_count(costs).is_some()
             || (!steps.is_empty()
                 && steps
                     .iter()
@@ -676,6 +678,21 @@ pub(in crate::game::internal) fn check_control(control: &Control) -> Result<()> 
 }
 
 impl Game {
+    pub(super) fn resolution_payment_available(
+        &self,
+        execution: &Execution,
+        costs: &CostSpec,
+    ) -> Result<bool> {
+        if let Some(count) = super::hand_payment::resolution_count(costs) {
+            // The opponent can see whether play stops for the payment, even without its domain.
+            let seat = seat_name(execution.context.controller)?;
+            return Ok(self.zone_count(seat, "hand") >= i64::try_from(count.0).map_err(invalid)?);
+        }
+        let mut probe = self.declaration_probe();
+        probe.card_runtime.control_mut().active_source = execution.ability;
+        probe.internal_payment_probe(&mut execution.clone(), costs, false)
+    }
+
     pub(in crate::game::internal) fn begin_internal_payment(
         &mut self,
         execution: &mut Execution,
@@ -698,6 +715,9 @@ impl Game {
                 .objects(self, &Selector::Bound { reference })?
                 .is_empty();
             return self.resolve_internal_payment(execution, &costs, on_paid, receipt, accepted);
+        }
+        if !self.resolution_payment_available(execution, &costs)? {
+            return self.resolve_internal_payment(execution, &costs, on_paid, receipt, false);
         }
         // The payer answers its own payment; source costs stay with the effect controller.
         let payer = match player_pp(&costs) {
@@ -725,7 +745,7 @@ impl Game {
         payment: ResolutionPayment,
         accepted: bool,
     ) -> Result<()> {
-        if accepted && super::hand_payment::resolution_cost(&payment.costs) {
+        if accepted && super::hand_payment::resolution_count(&payment.costs).is_some() {
             match self.internal_hand_cost_materials(execution, &payment.costs) {
                 Ok(true) => {
                     let Some((_, Wait::CostDiscard(wait))) = &mut execution.waiting else {
@@ -814,7 +834,7 @@ impl Game {
         let Some(execution) = self.typed.as_ref() else {
             return Ok(false);
         };
-        if !execution.declines_required_head(answer) {
+        if execution.nested.is_some() || !execution.declines_required_head(answer) {
             return Ok(false);
         }
         let Some((view, _)) = &execution.waiting else {
@@ -943,12 +963,11 @@ impl Game {
 
 impl Execution {
     pub(super) fn declines_required_head(&self, answer: &Answer) -> bool {
-        self.nested.is_none()
-            && matches!(answer, Answer::OptionalCost(false))
+        matches!(answer, Answer::OptionalCost(false))
             && matches!(self.waiting, Some((_, Wait::OptionalCost)))
             && self
                 .play
-                .as_ref()
-                .is_some_and(|play| play.optional.iter().any(|payment| payment.required))
+                .as_deref()
+                .is_some_and(PlayState::required_head_pending)
     }
 }

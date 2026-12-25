@@ -233,7 +233,7 @@ impl PlayState {
         })
     }
 
-    /// A pending ability with no cost, parameter, mode, or optional payment to declare.
+    /// A play with no cost, parameter, mode, or optional payment to declare.
     fn declares_nothing(&self) -> bool {
         matches!(&*self.costs, CostSpec::Ordered { steps } if steps.is_empty())
             && !self.quick_activation
@@ -243,6 +243,35 @@ impl PlayState {
             && self.additional.is_none()
             && self.exchange.is_none()
             && self.resource_entry.is_none()
+    }
+
+    fn uses_private_materials(&self) -> bool {
+        let private = |decision: &Decision| decision.visibility != (Visibility::Public {});
+        self.resource_entry.is_some()
+            || self
+                .exchange
+                .as_ref()
+                .is_some_and(super::exchange::ExchangeState::uses_private_materials)
+            || self.parameters.iter().any(private)
+            || uses_private_cost(&self.costs)
+            || self
+                .additional
+                .as_deref()
+                .is_some_and(|(_, payment)| uses_private_cost(&payment.play.costs))
+            || self
+                .optional
+                .iter()
+                .any(|payment| uses_private_cost(&payment.costs))
+            || self
+                .groups
+                .iter()
+                .flat_map(|group| &group.modes)
+                .any(|mode| {
+                    mode.parameters.iter().any(private)
+                        || uses_private_cost(&mode.costs)
+                        || optional_payment::mode_declaration(&mode.body)
+                            .is_some_and(|(costs, _, _)| uses_private_cost(costs))
+                })
     }
 
     fn prepare_modes(&mut self) -> Result<()> {
@@ -312,6 +341,17 @@ impl PlayState {
         }
         Ok(())
     }
+}
+
+fn uses_private_cost(costs: &CostSpec) -> bool {
+    let CostSpec::Ordered { steps } = costs else {
+        return true;
+    };
+    steps.iter().any(|step| {
+        let action = &step.instruction.action;
+        matches!(action, Action::Discard { .. } | Action::Fusion { .. })
+            || super::super::movement::own_deck_top_banish(action).is_some()
+    })
 }
 
 // A variable reveal is paid after targets. Its available cards bound the target question,
@@ -1562,7 +1602,30 @@ impl Game {
         execution: &Execution,
         resolution_cost: Option<&CostSpec>,
     ) -> Result<bool> {
-        if resolution_cost.is_none()
+        // The discard ability's formal target is used only by its paid branch.
+        if let Some(costs) = resolution_cost
+            && !self.resolution_payment_available(execution, costs)?
+        {
+            return Ok(false);
+        }
+        self.prepared_declaration_may_be_payable(execution)
+    }
+
+    pub(super) fn prepared_declaration_may_be_payable(
+        &self,
+        execution: &Execution,
+    ) -> Result<bool> {
+        if execution.nested.is_some()
+            && execution
+                .play
+                .as_deref()
+                .is_some_and(PlayState::uses_private_materials)
+        {
+            // An in-progress resolution exposes its input stops to both seats.
+            return Ok(true);
+        }
+        if !execution.spell
+            && !execution.field_entry
             && execution
                 .play
                 .as_deref()
@@ -1574,16 +1637,8 @@ impl Game {
             self.check_declaration_free(execution);
             return Ok(true);
         }
-        let probe = self.declaration_probe();
-        // The discard ability's formal target is used only by its paid branch.
-        if let Some(costs) = resolution_cost
-            && !probe
-                .clone()
-                .internal_payment_probe(&mut execution.clone(), costs, false)?
-        {
-            return Ok(false);
-        }
-        probe.declaration_may_be_payable(Ok(execution.clone()))
+        self.declaration_probe()
+            .declaration_may_be_payable(Ok(execution.clone()))
     }
 
     #[cfg(debug_assertions)]
@@ -1593,7 +1648,7 @@ impl Game {
             .declaration_may_be_payable(Ok(execution.clone()));
         debug_assert!(
             matches!(probed, Ok(true)),
-            "declaration-free pending ability probed as {probed:?}"
+            "declaration-free play probed as {probed:?}"
         );
     }
 

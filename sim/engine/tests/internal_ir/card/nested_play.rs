@@ -47,7 +47,7 @@ pub(super) enum Scenario {
     FullField,
     TwoLayers,
     ParentDeparture,
-    ReturnMaterial { fail: bool },
+    ReturnMaterial,
 }
 
 #[expect(
@@ -86,33 +86,19 @@ fn use_parent_source_cost(programs: &mut BTreeMap<String, WellFormedCardProgram>
     );
 }
 
-fn return_child_material(programs: &mut BTreeMap<String, WellFormedCardProgram>, fail: bool) {
+fn return_child_material(programs: &mut BTreeMap<String, WellFormedCardProgram>) {
     let mut child = programs.remove("unit-spell").unwrap().card().clone();
     let payment = child.card_play_costs[0].node.additional.as_mut().unwrap();
     let CostSpec::Ordered { steps } = &mut payment.node.play.costs else {
         panic!("ordered additional payment");
     };
     let first = &mut steps[0];
-    let Action::Move {
-        objects, movement, ..
-    } = &mut first.instruction.action
-    else {
+    let Action::Move { movement, .. } = &mut first.instruction.action else {
         panic!("material movement payment");
     };
     movement.to = MoveDestination::Owners {
         zone: OwnerZone::Hand,
     };
-    let action = Action::Posture {
-        objects: objects.clone(),
-        posture: Posture::Acted,
-    };
-    if fail {
-        let mut second = first.clone();
-        second.instruction.id = InstructionId(900);
-        second.instruction.receipt = ReceiptId(900);
-        second.instruction.action = action;
-        steps.push(second);
-    }
     programs.insert(
         "unit-spell".into(),
         WellFormedCardProgram::check(child).unwrap(),
@@ -128,13 +114,16 @@ fn build_programs(
         scenario,
         Scenario::AdditionalCost { .. }
             | Scenario::MandatoryReveal { .. }
-            | Scenario::ReturnMaterial { .. }
+            | Scenario::ReturnMaterial
     );
     let stale = matches!(scenario, Scenario::StaleSelection);
     let mut input = tree(side, child, extra_cost, stale);
-    if matches!(scenario, Scenario::ReturnMaterial { .. }) {
+    if matches!(scenario, Scenario::ReturnMaterial) {
         input["cards"]["unit-spell"]["abilities"][0]["spell"]["targets"][0]["from"]["who"] =
             json!("self");
+        let material = json!({"sel":{"who":"self","zone":"field","kind":"follower"},"n":1});
+        input["cards"]["unit-spell"]["abilities"][1]["play"]["additional_cost"] =
+            json!({"steps":[{"to_cemetery":material},{"act":material}]});
     }
     if matches!(scenario, Scenario::MandatoryReveal { .. }) {
         input["cards"]["unit-spell"]["abilities"][1]["play"]["additional_cost"] =
@@ -157,8 +146,8 @@ fn build_programs(
             &BTreeMap::from([("unit-spell".into(), Nat(1)), ("unit-leaf".into(), Nat(1))]),
         )
         .unwrap();
-    if let Scenario::ReturnMaterial { fail } = scenario {
-        return_child_material(&mut programs, fail);
+    if matches!(scenario, Scenario::ReturnMaterial) {
+        return_child_material(&mut programs);
     }
     if matches!(scenario, Scenario::ParentDeparture) {
         use_parent_source_cost(&mut programs);
@@ -187,12 +176,18 @@ pub(super) fn build_position(
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"parent","card":"unit-amulet"}]);
     if matches!(
         scenario,
-        Scenario::AdditionalCost { material: true } | Scenario::ReturnMaterial { .. }
+        Scenario::AdditionalCost { material: true } | Scenario::ReturnMaterial
     ) {
         initial["players"]["P1"]["zones"]["field"]
             .as_array_mut()
             .unwrap()
             .push(json!({"id":"material","card":"unit-follower"}));
+    }
+    if matches!(scenario, Scenario::ReturnMaterial) {
+        initial["players"]["P1"]["zones"]["field"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"spare","card":"unit-follower"}));
     }
     initial["players"]["P2"]["zones"]["field"] = if enemy {
         json!([{"id":"enemy","card":"unit-follower"}])
@@ -435,30 +430,12 @@ fn full_field_cancels_the_child_entry_without_undoing_the_parent() {
 #[test]
 fn cancelled_child_cannot_retire_a_handle_only_revoked_by_unpublished_payment() {
     for fail in [false, true] {
-        let (mut game, definition) = build(
-            "self",
-            "unit-spell",
-            false,
-            Scenario::ReturnMaterial { fail },
-        );
+        let (mut game, definition) = build("self", "unit-spell", false, Scenario::ReturnMaterial);
         let outer = question(
             game.activate_internal_card("parent", definition, PlayerId { seat: 1 })
                 .unwrap(),
         );
-        let CardPlay::Awaiting(materials) = select(&mut game, &outer) else {
-            panic!("child material question");
-        };
-        assert!(matches!(materials.domain, InputDomain::CostMaterials(_)));
-        let victim = question(
-            game.answer_internal_card(
-                materials.actor,
-                materials.token,
-                Answer::CostMaterials(vec![0]),
-            )
-            .unwrap(),
-        );
         let viewer = Viewer::P2;
-        let before = game.observe(viewer).unwrap();
         let follower_handle = |observation: &Observation| {
             observation.players[0]
                 .zones
@@ -470,6 +447,33 @@ fn cancelled_child_cannot_retire_a_handle_only_revoked_by_unpublished_payment() 
                 .handle
                 .clone()
         };
+        let CardPlay::Awaiting(returned) = select(&mut game, &outer) else {
+            panic!("the child can pay by choosing two different followers");
+        };
+        assert!(matches!(returned.domain, InputDomain::CostMaterials(_)));
+        let CardPlay::Awaiting(acted) = game
+            .answer_internal_card(
+                returned.actor,
+                returned.token,
+                Answer::CostMaterials(vec![0]),
+            )
+            .unwrap()
+        else {
+            panic!("the second field material");
+        };
+        let InputDomain::CostMaterials(domain) = &acted.domain else {
+            panic!("the follower to act");
+        };
+        assert_eq!(domain.members.len(), 2);
+        let victim = question(
+            game.answer_internal_card(
+                acted.actor,
+                acted.token,
+                Answer::CostMaterials(vec![u64::from(!fail)]),
+            )
+            .unwrap(),
+        );
+        let before = game.observe(viewer).unwrap();
         let result = resolved(select(&mut game, &victim));
         let played = result
             .progress
@@ -482,9 +486,11 @@ fn cancelled_child_cannot_retire_a_handle_only_revoked_by_unpublished_payment() 
             assert!(!played);
             assert_eq!(follower_handle(&after), follower_handle(&before));
             assert_eq!(state["P1"]["hand"], json!([]));
+            assert_eq!(state["P1"]["field"], json!(["parent", "material", "spare"]));
         } else {
             assert!(played);
             assert_eq!(state["P1"]["hand"], json!(["material"]));
+            assert_eq!(state["objects"]["spare"]["acted"], true);
             assert!(
                 after.players[0]
                     .zones

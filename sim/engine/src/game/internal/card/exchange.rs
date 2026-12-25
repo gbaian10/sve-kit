@@ -22,7 +22,7 @@ use crate::ir::{
     Action, Cardinality, ChoiceDomain, CostSpec, Decision, DecisionId, DiscardOutcome, FaceId, Int,
     KeywordId, MoveMethod, MoveOutcome, Nat, ObjectProperty, ObjectRef, PlayCostExchange,
     PlayCostExchangeChange, PlayerId, Posture, PostureEvent, Quantity, QuantityUnit, RuntimeHolder,
-    SelectionConstraint, Selector, ZoneKind,
+    SelectionConstraint, Selector, Visibility, ZoneKind,
 };
 use crate::ir::{BanishOutcome, Bool, Instruction, PaymentResult, ReceiptId, RuntimeReceiptId};
 use crate::ir::{flip_cost, material_sets};
@@ -35,6 +35,15 @@ pub(super) struct ExchangeState {
     route: Option<usize>,
     selected: Option<Vec<ObjectRef>>,
     pay_pp: Option<i64>,
+}
+
+impl ExchangeState {
+    pub(super) fn uses_private_materials(&self) -> bool {
+        self.definition
+            .materials
+            .iter()
+            .any(|decision| decision.visibility != (Visibility::Public {}))
+    }
 }
 
 #[derive(Clone, Debug)]

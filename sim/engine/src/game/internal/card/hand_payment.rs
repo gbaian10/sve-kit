@@ -143,19 +143,19 @@ pub(super) fn check_cost(action: &Action) -> bool {
         || selection(action).is_ok()
 }
 
-pub(super) fn resolution_cost(costs: &CostSpec) -> bool {
+pub(super) fn resolution_count(costs: &CostSpec) -> Option<Nat> {
     let CostSpec::Ordered { steps } = costs else {
-        return false;
+        return None;
     };
     let [step] = steps.as_slice() else {
-        return false;
+        return None;
     };
-    selection(&step.instruction.action).is_ok_and(|plan| {
-        !plan.source
-            && plan.groups.len() == 1
-            && plan.cardinality.minimum.0 > 0
-            && plan.cardinality.maximum == Some(plan.cardinality.minimum)
-    })
+    let plan = selection(&step.instruction.action).ok()?;
+    (!plan.source
+        && plan.groups.len() == 1
+        && plan.cardinality.minimum.0 > 0
+        && plan.cardinality.maximum == Some(plan.cardinality.minimum))
+    .then_some(plan.cardinality.minimum)
 }
 
 pub(super) fn single_additional(costs: &CostSpec) -> bool {

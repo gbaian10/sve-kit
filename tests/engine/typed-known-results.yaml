@@ -674,11 +674,6 @@ known:
     status: ineligible
     error: "待官方回覆（svestats）"
     reason: 'status is "disputed"'
-  - question: "flow-main-stand-r3-01"
-    scenario: "先處理第一隻並選 execute"
-    status: fail
-    error: "typed-gap: after-decision-5 awaiting (#2008)"
-    reason: "after-decision-5 omniscient awaiting"
   - question: "flow-missed-trigger-01"
     scenario: "A 打出デモンビーター後跳過ファンファーレ直接攻擊 → 拒絕；處理完待機後攻擊成功"
     status: unsupported

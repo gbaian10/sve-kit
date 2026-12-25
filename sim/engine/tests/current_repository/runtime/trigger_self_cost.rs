@@ -88,7 +88,18 @@ fn bp09_092_healing_trigger_acts_only_a_standing_source_and_can_be_declined() {
                     Answer::Targets(vec![domain.members[0].handle]),
                 )
                 .unwrap();
-            pay(&mut game, play, accept);
+            if acted {
+                let activation = resolved(play);
+                assert!(
+                    activation
+                        .progress
+                        .facts
+                        .iter()
+                        .any(|fact| matches!(fact, Fact::AbilityPlayed { .. }))
+                );
+            } else {
+                pay(&mut game, play, accept);
+            }
             let state = game.projection(View::Referee).unwrap();
             assert_eq!(
                 state["objects"]["source"]["acted"],

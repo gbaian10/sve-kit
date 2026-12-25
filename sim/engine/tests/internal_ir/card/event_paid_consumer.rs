@@ -106,7 +106,7 @@ pub(super) fn question(play: CardPlay) -> DecisionView {
     question
 }
 
-fn payment(game: &mut Game) -> DecisionView {
+fn trigger(game: &mut Game) -> CardPlay {
     assert!(
         matches!(
             game.play_internal_card("incoming", PlayerId { seat: 2 })
@@ -119,14 +119,12 @@ fn payment(game: &mut Game) -> DecisionView {
     let InputDomain::Pending(options) = &pending.domain else {
         panic!("entry occurrence")
     };
-    question(
-        game.answer_internal_card(
-            pending.actor,
-            pending.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
+    game.answer_internal_card(
+        pending.actor,
+        pending.token,
+        Answer::Pending(options[0].handle),
     )
+    .unwrap()
 }
 
 #[test]
@@ -138,11 +136,16 @@ fn only_successful_payment_reads_the_subject_origin_and_local_draw_receipt() {
         (true, true, false),
     ] {
         let mut game = board(&program, acted);
-        let cost = payment(&mut game);
-        let result = resolved(
-            game.answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(accept))
-                .unwrap(),
-        );
+        let play = trigger(&mut game);
+        let result = if acted {
+            resolved(play)
+        } else {
+            let cost = question(play);
+            resolved(
+                game.answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(accept))
+                    .unwrap(),
+            )
+        };
         let view = game.projection(View::Referee).unwrap();
         assert_eq!(view["P1"]["leader"]["life"], if paid { 22 } else { 20 });
         assert_eq!(
@@ -198,11 +201,7 @@ fn a_departed_source_cannot_pay_for_an_event_subject_continuation() {
         .steps
         .insert(0, departure);
     let mut game = board(&WellFormedCardProgram::check(raw).unwrap(), false);
-    let cost = payment(&mut game);
-    let result = resolved(
-        game.answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(true))
-            .unwrap(),
-    );
+    let result = resolved(trigger(&mut game));
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(view["P1"]["cemetery"], json!(["observer"]));
     assert_eq!(view["P1"]["leader"]["life"], 20);
@@ -218,7 +217,7 @@ fn nested_payments_keep_each_continuation_behind_its_own_payment() {
     ]}}]));
     for accept_inner in [false, true] {
         let mut game = board(&program, false);
-        let outer = payment(&mut game);
+        let outer = question(trigger(&mut game));
         let inner = question(
             game.answer_internal_card(outer.actor, outer.token, Answer::OptionalCost(true))
                 .unwrap(),

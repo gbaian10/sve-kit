@@ -1579,11 +1579,13 @@ impl Game {
     ) -> Result<()> {
         loop {
             match self.internal_run_current(execution) {
+                // Resuming the parent would hide the failed payment from the declaration probe.
                 Err(EngineFailure::IllegalPlay(_))
-                    if execution
-                        .nested
-                        .as_ref()
-                        .is_some_and(|nested| !nested.committed) =>
+                    if !execution.probing_declaration()
+                        && execution
+                            .nested
+                            .as_ref()
+                            .is_some_and(|nested| !nested.committed) =>
                 {
                     self.cancel_nested_card(execution, published)?;
                 }

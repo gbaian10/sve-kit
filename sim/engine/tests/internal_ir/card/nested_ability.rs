@@ -1,7 +1,8 @@
 use super::*;
 use sve_engine::game::internal::{DecisionView, InputDomain};
+use sve_engine::game::player::{Input, Viewer, Waiting};
 
-fn build(pp: u8) -> (Game, AbilityId) {
+fn build(pp: u8, material: &str) -> (Game, AbilityId) {
     let mut tree = fanfare::expanded::tree().clone();
     let mut card = tree["cards"]["BP01-041"].clone();
     let mut parent = card["abilities"][0].clone();
@@ -9,14 +10,17 @@ fn build(pp: u8) -> (Game, AbilityId) {
     parent["activate"] = json!({"cost":{"pp":1},"do":[{"life":{"who":"self","delta":1}},{"play_ability":{"of":"this","trigger":"evolve_time"}},{"life":{"who":"self","delta":10}}]});
     child.as_object_mut().unwrap().remove("activate");
     child["line"] = json!(4);
-    child["evolve_time"] = json!({"cost":{"pp":2},"do":[{"life":{"who":"self","delta":2}}]});
+    child["evolve_time"] = json!({
+        "cost":{"steps":[{"pp":2},{"discard":{"sel":{"who":"self","zone":"hand","kind":"follower"},"n":1}}]},
+        "do":[{"life":{"who":"self","delta":2}}]
+    });
     card["abilities"] = json!([parent, child]);
     tree["cards"] = json!({"unit-follower":card});
     let programs = lowerer().lower(&tree).unwrap();
     let definition = programs["unit-follower"].card().abilities[0].node.id;
     let mut initial = setup(1, json!([]));
     initial["players"]["P1"]["pp"] = json!({"current":pp,"max":pp});
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"material","card":material}]);
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-follower"}]);
     let mut game = Game::new(
         catalog(),
@@ -27,6 +31,8 @@ fn build(pp: u8) -> (Game, AbilityId) {
     )
     .unwrap();
     game.load_internal_card("unit-follower", &programs["unit-follower"])
+        .unwrap();
+    game.load_internal_card("unit-spell", &super::card(vec![]))
         .unwrap();
     (game, definition)
 }
@@ -71,15 +77,28 @@ fn choose(game: &mut Game, definition: AbilityId) -> CardPlay {
 
 #[test]
 fn normal_ability_replay_pays_the_original_head_and_resumes_the_parent_without_evolving() {
-    let (mut game, definition) = build(5);
+    let (mut game, definition) = build(5, "unit-follower");
     let payment = awaiting(choose(&mut game, definition));
     assert!(matches!(payment.domain, InputDomain::OptionalCost));
-    let result = resolved(
+    let material = awaiting(
         game.answer_internal_card(payment.actor, payment.token, Answer::OptionalCost(true))
             .unwrap(),
     );
+    let InputDomain::CostMaterials(domain) = &material.domain else {
+        panic!("the accepted child payment asks for a hand card");
+    };
+    assert_eq!(domain.members.len(), 1);
+    let result = resolved(
+        game.answer_internal_card(
+            material.actor,
+            material.token,
+            Answer::CostMaterials(vec![domain.members[0].handle]),
+        )
+        .unwrap(),
+    );
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["pp"]["current"], 2_u8);
+    assert_eq!(state["P1"]["cemetery"], json!(["material"]));
     assert_eq!(state["P1"]["leader"]["life"], 33_u8);
     assert_eq!(result.source.definition, definition);
     assert_eq!(
@@ -102,15 +121,25 @@ fn normal_ability_replay_pays_the_original_head_and_resumes_the_parent_without_e
 
 #[test]
 fn declining_or_failing_the_child_head_keeps_the_mother_payment_and_earlier_body() {
-    for (pp, accepted) in [(5_u8, false), (2_u8, true)] {
-        let (mut game, definition) = build(pp);
+    for (material, accept) in [("unit-follower", false), ("unit-spell", true)] {
+        let (mut game, definition) = build(5, material);
         let payment = awaiting(choose(&mut game, definition));
+        assert_eq!(payment.domain, InputDomain::OptionalCost);
+        assert_eq!(
+            game.input(Viewer::P2),
+            Input::Waiting(Waiting {
+                actor: Viewer::P1,
+                dice: None
+            }),
+        );
         let result = resolved(
-            game.answer_internal_card(payment.actor, payment.token, Answer::OptionalCost(accepted))
+            game.answer_internal_card(payment.actor, payment.token, Answer::OptionalCost(accept))
                 .unwrap(),
         );
         let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["pp"]["current"], pp - 1);
+        assert_eq!(state["P1"]["pp"]["current"], 4_u8);
+        assert_eq!(state["P1"]["hand"], json!(["material"]));
+        assert_eq!(state["P1"]["cemetery"], json!([]));
         assert_eq!(state["P1"]["leader"]["life"], 31_u8);
         assert_eq!(result.source.definition, definition);
         assert_eq!(

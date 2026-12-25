@@ -349,3 +349,55 @@ fn bp06_121_the_attacking_followers_player_pays_to_destroy_p1s_gate() {
         "paid, so no damage"
     );
 }
+
+#[test]
+fn bp06_121_damages_the_attacker_without_asking_at_zero_pp() {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["pp"]["current"] = json!(0_u8);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"attacker","card":"BP01-171"}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"gate","card":"BP06-121"}]);
+    let mut game = loaded(&initial);
+    act(&mut game, Viewer::P1, &|kind| match kind {
+        MainIntentKind::Attack { targets, .. } => {
+            Some(MainActionAnswer::Attack(targets[0].clone()))
+        }
+        _ => None,
+    });
+    let asked = settle(&mut game, &mut |_, viewer, domain| {
+        panic!("the gate targets nothing: {viewer:?} {domain:?}")
+    });
+    assert!(!asked.iter().any(|(_, kind)| *kind == "payment"));
+    assert_eq!(ids(&game, "P2", "field"), ["gate"]);
+    assert_eq!(ids(&game, "P1", "cemetery"), ["attacker"]);
+}
+
+#[test]
+fn bp10_004_only_offers_its_act_cost_if_sylvia_leaves_it_in_play() {
+    for destroy_relic in [true, false] {
+        let mut initial = position("BP08-105");
+        initial["players"]["P2"]["zones"]["field"] = json!([
+            {"id":"relic","card":"BP10-004"},
+            {"id":"fighter","card":"BP01-173"}
+        ]);
+        let mut game = loaded(&initial);
+        play(&mut game, "BP08-105");
+        let asked = settle(&mut game, &mut |_, viewer, domain| {
+            assert_eq!(viewer, Viewer::P1);
+            let target = if destroy_relic { "BP10-004" } else { "BP01-173" };
+            Answer::Targets(vec![handle(domain, target)])
+        });
+        let payments = asked.iter().filter(|(_, kind)| *kind == "payment");
+        assert_eq!(payments.copied().collect::<Vec<_>>(), if destroy_relic {
+            vec![]
+        } else {
+            vec![(Viewer::P2, "payment")]
+        });
+        if destroy_relic {
+            assert_eq!(ids(&game, "P1", "field"), ["source"]);
+            assert_eq!(ids(&game, "P2", "field"), ["fighter"]);
+        } else {
+            assert_eq!(ids(&game, "P1", "cemetery"), ["source"]);
+            assert_eq!(game.projection(View::Referee).unwrap()["objects"]["relic"]["acted"], true);
+        }
+    }
+}
