@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import httpx
-import orjson
+import msgspec
 import pytest
 import stamina
 from typer.testing import CliRunner
@@ -144,7 +144,7 @@ def test_extract_cards_after_crawl(site: FakeSite, data_dir: Path) -> None:
     assert result.exit_code == 0, result.output
     lines = (data_dir / "derived" / "jp" / "cards.jsonl").read_bytes().splitlines()
     assert len(lines) == sum(site.sets.values())
-    first = orjson.loads(lines[0])
+    first = msgspec.json.decode(lines[0])
     assert first["number"] == "BP01-001"
     assert first["faces"][0]["card_type"] == "フォロワー"
 

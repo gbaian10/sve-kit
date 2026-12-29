@@ -5,7 +5,7 @@ from functools import lru_cache
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
-import orjson
+import msgspec
 from jsonschema import Draft202012Validator, ValidationError
 from pydantic import JsonValue
 
@@ -182,7 +182,7 @@ def decode(
         raise TypeError("SQLite returned a non-text storage class")
     if column.kind == Kind.JSON:
         if trusted:
-            return Json(cast("JsonValue", orjson.loads(value)))
+            return Json(cast("JsonValue", msgspec.json.decode(value)))
         parsed = Json(parse(value.encode()))
         encode(column, parsed, rules)
         return parsed

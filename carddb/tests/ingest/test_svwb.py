@@ -3,7 +3,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 import httpx
-import orjson
+import msgspec
 import pytest
 
 from sve_carddb.core.regions import SourceRegion
@@ -44,7 +44,9 @@ def page_body(**data: object) -> bytes:
         "sort_card_id_list": [1],
         "card_details": {"1": {}},
     }
-    return orjson.dumps({"data_headers": {"result_code": 1}, "data": base | data})
+    return msgspec.json.encode(
+        {"data_headers": {"result_code": 1}, "data": base | data}
+    )
 
 
 # --- URLs and parsing ---------------------------------------------------------
@@ -108,7 +110,7 @@ def test_image_hashes_of_a_synthetic_page() -> None:
 
 def test_image_hashes_cover_evolved_and_styles() -> None:
     card = FakeWb.details(10, "x")
-    body = orjson.dumps({"data": {"card_details": {"10": card}}})
+    body = msgspec.json.encode({"data": {"card_details": {"10": card}}})
     assert svwb.image_hashes(body) == [
         image_hash(10, "c"),
         image_hash(10, "e"),
@@ -116,7 +118,7 @@ def test_image_hashes_cover_evolved_and_styles() -> None:
     ]
     card["common"] = {"card_image_hash": "not-a-hash"}
     with pytest.raises(ValidationError, match="image hash"):
-        svwb.image_hashes(orjson.dumps({"data": {"card_details": {"10": card}}}))
+        svwb.image_hashes(msgspec.json.encode({"data": {"card_details": {"10": card}}}))
 
 
 def test_parses_a_synthetic_page() -> None:
@@ -151,7 +153,7 @@ def test_parses_a_synthetic_two_card_short_page_and_image_hashes() -> None:
     ("body", "reason"),
     [
         (b"<html>", "not JSON"),
-        (orjson.dumps({"data_headers": {"result_code": 0}}), "result_code"),
+        (msgspec.json.encode({"data_headers": {"result_code": 0}}), "result_code"),
         (page_body(sort_card_id_list=[1, "2"]), "list of ints"),
     ],
     ids=lambda value: value if isinstance(value, str) else "body",
@@ -178,7 +180,7 @@ async def test_every_page_of_every_language_is_stored(
     resource = manifest.resources.get(last)
     assert resource is not None
     assert (resource.region, resource.kind) == (SourceRegion.SVWB, Kind.API)
-    body = orjson.loads((tmp_path / resource.path).read_bytes())
+    body = msgspec.json.decode((tmp_path / resource.path).read_bytes())
     assert body["data"]["card_details"][str(site.ids[-1])]["common"]["name"].startswith(
         "en "
     )
@@ -239,7 +241,7 @@ def test_image_hashes_keep_style_evolution_and_remove_duplicates() -> None:
         {"hash": image_hash(10, "s"), "evo_hash": ""},
     ]
     assert svwb.image_hashes(
-        orjson.dumps({"data": {"card_details": {"10": card}}})
+        msgspec.json.encode({"data": {"card_details": {"10": card}}})
     ) == [
         image_hash(10, "c"),
         image_hash(10, "e"),
@@ -261,7 +263,7 @@ def test_image_hash_validation_is_precise(value: object, message: str) -> None:
     card = FakeWb.details(1, "Synthetic digital card")
     card["common"] = {"card_image_hash": value}
     with pytest.raises(ValidationError, match="^" + re.escape(message) + "$"):
-        svwb.image_hashes(orjson.dumps({"data": {"card_details": {"1": card}}}))
+        svwb.image_hashes(msgspec.json.encode({"data": {"card_details": {"1": card}}}))
 
 
 def test_only_unlisted_related_cards_may_lack_an_image() -> None:
@@ -281,16 +283,16 @@ def test_image_style_list_is_required_even_when_empty() -> None:
     card = FakeWb.details(1, "Synthetic digital card")
     card["style_card_list"] = {}
     with pytest.raises(ValidationError, match=r"^API style_card_list is not a list$"):
-        svwb.image_hashes(orjson.dumps({"data": {"card_details": {"1": card}}}))
+        svwb.image_hashes(msgspec.json.encode({"data": {"card_details": {"1": card}}}))
 
 
 def test_api_mapping_keys_do_not_make_a_list_an_object() -> None:
     with pytest.raises(ValidationError, match=r"^API response has no 'data_headers'$"):
-        svwb.parse_list(orjson.dumps(["data_headers"]))
+        svwb.parse_list(msgspec.json.encode(["data_headers"]))
     with pytest.raises(ValidationError, match=r"^API response has no 'data'$"):
-        svwb.image_hashes(orjson.dumps(["data"]))
+        svwb.image_hashes(msgspec.json.encode(["data"]))
 
 
 def test_image_card_details_are_an_object() -> None:
     with pytest.raises(ValidationError, match=r"^API card_details is not an object$"):
-        svwb.image_hashes(orjson.dumps({"data": {"card_details": []}}))
+        svwb.image_hashes(msgspec.json.encode({"data": {"card_details": []}}))

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-import orjson
+import msgspec
 
 from sve_carddb.core.regions import SourceRegion
 from sve_carddb.core.validate import ValidationError
@@ -78,7 +78,7 @@ def extract_cards(
                 except (ValidationError, MissingElementError) as exc:
                     report.failed[number] = type(exc).__name__
                     continue
-                out.write(orjson.dumps(record, option=orjson.OPT_APPEND_NEWLINE))
+                out.write(msgspec.json.encode(record) + b"\n")
                 report.written += 1
         tmp.chmod(0o644)  # mkstemp creates 0600; match the other data files
         tmp.replace(dest)

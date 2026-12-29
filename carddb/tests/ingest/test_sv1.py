@@ -3,7 +3,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 import httpx
-import orjson
+import msgspec
 import pytest
 
 from sve_carddb.core.regions import SourceRegion
@@ -135,7 +135,7 @@ def test_api_cards_and_faces() -> None:
 def api_body(
     cards: list[dict[str, object]], errors: list[object] | None = None
 ) -> bytes:
-    return orjson.dumps({"data": {"cards": cards, "errors": errors or []}})
+    return msgspec.json.encode({"data": {"cards": cards, "errors": errors or []}})
 
 
 @pytest.mark.parametrize(
@@ -173,7 +173,7 @@ async def test_api_is_stored_as_json_and_recorded(
         ETAG,
     )
     stored = (root / resource.path).read_bytes()
-    assert orjson.loads(stored)["data"]["cards"][0]["card_id"] == FOLLOWER
+    assert msgspec.json.decode(stored)["data"]["cards"][0]["card_id"] == FOLLOWER
 
 
 async def test_api_is_rechecked_with_its_etag(
@@ -494,7 +494,7 @@ def test_api_card_fields_are_checked(field: str, value: object, message: str) ->
 
 def test_api_mapping_keys_do_not_make_a_list_an_object() -> None:
     with pytest.raises(ValidationError, match=r"^API response has no 'data'$"):
-        sv1.parse_cards(orjson.dumps(["data"]))
+        sv1.parse_cards(msgspec.json.encode(["data"]))
 
 
 def test_template_requires_digits_and_face_prefix() -> None:
