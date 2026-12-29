@@ -243,10 +243,13 @@ def test_write_rejects_without_any_writes(  # ruff: ignore[complex-structure, to
                 )
             )
             workspace = replace(workspace, authored=output_root)
-            body = object_value(object_value(definition["body"])["attack_time"])
-            array(body["do"]).append(
+            array(
+                object_value(object_value(definition["body"])["attack_time"])["do"]
+            ).append(
                 {"counter": {"on": "this", "name": "fairy_tale_counter", "delta": 1}}
             )
+        case _:
+            raise AssertionError("Unknown synthetic mutation")
     main.write_bytes(authoring.format_yaml(main_tree))
     bodies.write_bytes(authoring.format_yaml(body_tree))
     before = fingerprint(output_root)
