@@ -8,8 +8,8 @@ dependencies = [
     "sve-carddb",
     "boto3>=1.44.13",
     "jsonschema>=4.26.0",
-    # Match carddb's pin for the RootModel regex regression since 2.14.2.
-    "pydantic==2.14.1",
+    # Match carddb's pin.
+    "pydantic==2.14.4",
     "typer>=0.29.3",
 ]
 

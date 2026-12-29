@@ -56,6 +56,8 @@ def main() -> int:
             return 0
         case ["--printings", *_]:
             sys.exit("Usage: run_sampled.py --printings OUTPUT")
+        case _:
+            pass
     if not os.environ.get("SVE_BENCH_SAMPLED"):
         sys.exit("Set SVE_BENCH_SAMPLED to a sampled set or action.")
     with TemporaryDirectory(prefix="sve-bench-printings-") as temporary:
