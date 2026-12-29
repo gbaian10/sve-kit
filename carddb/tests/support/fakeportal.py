@@ -3,7 +3,7 @@
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-import orjson
+import msgspec
 
 from sve_carddb.parse.pages import official_sv1 as sv1
 
@@ -71,7 +71,7 @@ class FakePortal:
     def api(self, request: httpx.Request) -> httpx.Response:
         if request.headers.get("if-none-match") == ETAG:
             return httpx.Response(304, headers={"ETag": ETAG})
-        body = orjson.dumps(
+        body = msgspec.json.encode(
             {"data_headers": {}, "data": {"cards": self.cards, "errors": []}}
         )
         return httpx.Response(

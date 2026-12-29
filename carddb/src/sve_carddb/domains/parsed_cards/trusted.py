@@ -6,7 +6,7 @@ from functools import cache
 from types import UnionType
 from typing import Annotated, Literal, Union, cast, get_args, get_origin, get_type_hints
 
-import orjson
+import msgspec
 from pydantic import BaseModel
 
 
@@ -114,4 +114,4 @@ def construct[T](model: type[T], data: object) -> T:
 
 def decode[T](model: type[T], raw: bytes) -> T:
     """Parse trusted JSON without canonicalization, hashes or duplicate-key scans."""
-    return construct(model, orjson.loads(raw))
+    return construct(model, msgspec.json.decode(raw))

@@ -4,7 +4,7 @@ import hashlib
 import json
 from typing import TYPE_CHECKING, Never, cast
 
-import orjson
+import msgspec
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
 SAFE_INTEGER = 9007199254740991
+_ENCODER = msgspec.json.Encoder(order="sorted")
 _SHORT_ESCAPES = (
     (b"\\b", b"\\u0008"),
     (b"\\t", b"\\u0009"),
@@ -104,7 +105,7 @@ def _check(value: JsonValue) -> None:
 def canonical(value: JsonValue) -> bytes:
     """Encode the contract's exact canonical bytes, including control escapes."""
     _check(value)
-    data = orjson.dumps(value, option=orjson.OPT_SORT_KEYS | orjson.OPT_STRICT_INTEGER)
+    data = _ENCODER.encode(value)
     # JSON cannot contain literal NUL; protect paired backslashes before rewriting escapes.
     data = data.replace(b"\\\\", b"\x00")
     for short, long in _SHORT_ESCAPES:

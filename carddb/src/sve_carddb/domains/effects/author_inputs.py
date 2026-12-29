@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal, cast, get_args
 
 import jsonschema_rs
-import orjson
+import msgspec
 import yamlrocks
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
@@ -353,13 +353,9 @@ def parse_document(raw: bytes) -> ParsedDocument:
     """Decode identical bytes once; every caller still receives its own value tree."""
     cached = _DECODED.get(raw)
     if cached is not None:
-        return ParsedDocument(_locations(raw), orjson.loads(cached))
+        return ParsedDocument(_locations(raw), msgspec.json.decode(cached))
     document = _parse_document(raw)
-    try:
-        encoded = orjson.dumps(document.value)
-    except orjson.JSONEncodeError:
-        # Deeper than orjson's nesting limit: such documents are decoded every time.
-        return document
+    encoded = msgspec.json.encode(document.value)
     if len(_DECODED) >= _DECODED_LIMIT:
         _DECODED.clear()
     _DECODED[raw] = encoded

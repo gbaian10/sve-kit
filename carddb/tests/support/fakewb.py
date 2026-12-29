@@ -3,7 +3,7 @@
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-import orjson
+import msgspec
 
 from sve_carddb.parse.pages import official_svwb as svwb
 
@@ -39,7 +39,7 @@ class FakeWb:
             self.grow_after = None
         offset = 0 if self.repeat else int(query["offset"][0])
         ids = self.ids[offset : offset + svwb.PAGE_SIZE]
-        body = orjson.dumps(
+        body = msgspec.json.encode(
             {
                 "data_headers": {"result_code": 1},
                 "data": {

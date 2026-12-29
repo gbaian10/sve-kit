@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypeIs
 from urllib.parse import parse_qs, urlsplit
 
-import orjson
+import msgspec
 
 from sve_carddb.core.paths import relpath
 from sve_carddb.core.regions import SourceRegion
@@ -100,7 +100,7 @@ def image_path(url: str) -> PurePosixPath:
 
 def image_hashes(body: bytes) -> list[str]:
     """Every image on a list page: base, evolved and alternate styles, in page order."""
-    details = _member(orjson.loads(body), "data")
+    details = _member(msgspec.json.decode(body), "data")
     cards = _member(details, "card_details")
     if not isinstance(cards, dict):
         msg = "API card_details is not an object"
@@ -150,8 +150,8 @@ def _hash(value: object) -> str:
 def parse_list(body: bytes) -> ListPage:
     """A list page: success code, a plausible total and details for each card."""
     try:
-        document: object = orjson.loads(body)
-    except orjson.JSONDecodeError as exc:
+        document: object = msgspec.json.decode(body)
+    except msgspec.DecodeError as exc:
         msg = "API response is not JSON"
         raise ValidationError(msg) from exc
     code = _member(_member(document, "data_headers"), "result_code")

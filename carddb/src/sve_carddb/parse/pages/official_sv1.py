@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
-import orjson
+import msgspec
 
 from sve_carddb.core.paths import relpath
 from sve_carddb.core.regions import SourceRegion
@@ -153,8 +153,8 @@ def image_path(url: str) -> PurePosixPath:
 def parse_cards(body: bytes) -> list[ApiCard]:
     """The API response: no errors, and enough well-formed, unique cards."""
     try:
-        document: object = orjson.loads(body)
-    except orjson.JSONDecodeError as exc:
+        document: object = msgspec.json.decode(body)
+    except msgspec.DecodeError as exc:
         msg = "API response is not JSON"
         raise ValidationError(msg) from exc
     data = _member(document, "data")
