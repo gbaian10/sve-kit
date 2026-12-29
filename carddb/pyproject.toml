@@ -7,7 +7,7 @@ license = "Apache-2.0"
 requires-python = ">=3.14.10,<3.15"
 dependencies = [
     # 2.14.2+ builds RootModel regex definitions before the python-re config applies.
-    "pydantic==2.14.1",
+    "pydantic==2.14.4",
     "orjson>=3.13.0",
     "jsonschema>=4.26.0",
     "brotli==1.2.1",
