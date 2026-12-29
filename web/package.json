@@ -40,24 +40,24 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.1",
-    "@sentry/cloudflare": "^11.27.0",
-    "@sentry/core": "^11.27.0",
-    "@sentry/react": "^11.27.0",
+    "@sentry/cloudflare": "^11.29.0",
+    "@sentry/core": "^11.29.0",
+    "@sentry/react": "^11.29.0",
     "clsx": "^2.1.1",
-    "i18next": "^27.2.13",
+    "i18next": "^27.2.16",
     "jose": "^6.3.1",
-    "lucide-react": "^1.92.0",
+    "lucide-react": "^1.95.0",
     "onnxruntime-web": "^1.31.1",
     "p-queue": "^10.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-i18next": "^18.0.3",
-    "react-router": "^8.5.4"
+    "react-i18next": "^18.0.4",
+    "react-router": "^8.5.5"
   },
   "devDependencies": {
     "@codecov/vite-plugin": "^2.0.1",
-    "@sentry/cli": "^4.8.0",
-    "@sentry/vite-plugin": "^11.27.0",
+    "@sentry/cli": "^4.9.0",
+    "@sentry/vite-plugin": "^11.29.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
@@ -77,8 +77,8 @@
     "jsdom": "^31.0.1",
     "json-schema-to-typescript": "^16.0.0",
     "jsonc-parser": "^3.3.1",
-    "knip": "^6.56.0",
-    "playwright": "^1.66.0",
+    "knip": "^6.57.0",
+    "playwright": "^1.66.1",
     "postcss": "^8.5.35",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
@@ -86,8 +86,8 @@
     "stylelint": "^18.2.0",
     "stylelint-config-standard": "^41.1.0",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.3",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.176.2"
   }
 }
